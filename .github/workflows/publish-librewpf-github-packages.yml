@@ -358,6 +358,12 @@ jobs:
         env:
           PROGPU_PACKAGE_OUTPUT: ${{ runner.temp }}/progpu-mobile-feed
           PROGPU_PACKAGE_GROUP: mobile
+          # progpu-pack verifies every shipping project, including the LibreWPF/LibreWinForms ones it
+          # resolves through these roots. dist.local.sh normally exports them (and its source-first
+          # preparation leaves the links in the work tree), but this job never runs dist.local.sh.
+          LibreWpfSourceRoot: ${{ github.workspace }}/LibreWPF
+          LibreWinFormsSourceRoot: ${{ github.workspace }}/LibreWPF/external/LibreWinForms
+          ProGpuNativeRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-native/package
         run: |
           set -euo pipefail
           PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
