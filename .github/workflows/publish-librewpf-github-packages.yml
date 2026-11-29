@@ -322,17 +322,50 @@ jobs:
           git config --global core.longpaths true
           git submodule sync --recursive
           git submodule update --init --force --recursive
-      - name: Verify the preinstalled Android NDK
+      - uses: actions/setup-dotnet@v6
+        with:
+          # Pack with the same SDK family and targeting packs as the final
+          # closure, but do it while the native mobile build is in flight.
+          dotnet-version: |
+            11.0.100-rc.2.26504.105
+            10.0.x
+          architecture: arm64
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Apple and Android workloads
         shell: bash
-        run: test -f "${ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake"
+        run: dotnet workload install android ios macos
+      - name: Select the preinstalled Android NDK
+        shell: bash
+        run: |
+          for ndk_root in "${ANDROID_NDK_ROOT:-}" "${ANDROID_NDK_HOME:-}"; do
+            if [[ -n "${ndk_root}" && -f "${ndk_root}/build/cmake/android.toolchain.cmake" ]]; then
+              echo "ANDROID_NDK_ROOT=${ndk_root}" >> "${GITHUB_ENV}"
+              exit 0
+            fi
+          done
+          echo "Neither ANDROID_NDK_ROOT nor ANDROID_NDK_HOME names an Android NDK." >&2
+          exit 1
       - name: Build the ProGPU Android and iOS native payloads
         shell: bash
-        run: LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
-      - name: Upload mobile native payloads
+        run: |
+          set -euo pipefail
+          LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
+      - name: Pack the ProGPU mobile package closure
+        shell: bash
+        env:
+          PROGPU_PACKAGE_OUTPUT: ${{ runner.temp }}/progpu-mobile-feed
+          PROGPU_PACKAGE_GROUP: mobile
+        run: |
+          set -euo pipefail
+          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
+      - name: Upload mobile package closure
         uses: actions/upload-artifact@v4
         with:
-          name: progpu-native-mobile
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          name: progpu-mobile-packages
+          path: ${{ runner.temp }}/progpu-mobile-feed
           if-no-files-found: error
 
   publish:
@@ -343,8 +376,6 @@ jobs:
       - stage-linux-native
       - stage-macos-native
       - stage-mobile-native
-    # The mobile native slices add four CMake/Xcode builds and Android SDK/NDK
-    # provisioning to the existing cross-desktop closure work.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -364,22 +395,6 @@ jobs:
             11.0.100-rc.2.26504.105
             10.0.x
           architecture: arm64
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install Apple and Android workloads and select the preinstalled Android NDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          # ProGPU.Apple.Media multi-targets net10.0-ios and net10.0-macos.
-          dotnet workload install android ios macos
-          # macos-15 already exposes command-line tools and NDK r27.3.  Do
-          # not use android-actions/setup-android: its default `tools`
-          # package was removed from the current SDK repository.
-          ndk_root="${ANDROID_NDK_ROOT}"
-          test -f "${ndk_root}/build/cmake/android.toolchain.cmake"
-          echo "ANDROID_NDK_ROOT=${ndk_root}" >> "${GITHUB_ENV}"
       - name: Show the pinned .NET 11 RC2 SDK
         run: dotnet --info
       - name: Expose the pinned SDK to LibreWPF canonical tools
@@ -407,11 +422,6 @@ jobs:
         with:
           name: progpu-native-macos-osx-arm64
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-      - name: Download the mobile native payloads
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-native-mobile
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
       - name: Aggregate native package input diagnostics
         run: python3 LibreWPF/external/ProGPU/eng/progpu-preflight-native-package.py --root LibreWPF/external/ProGPU/artifacts --rids win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
       - name: Verify the supported native payloads
@@ -461,17 +471,11 @@ jobs:
           PROGPU_PACKAGE_GROUP: opendevelop-crossdesktop
           ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
         run: ./dist.local.sh
-      - name: Pack the ProGPU mobile package closure
-        shell: bash
-        env:
-          # progpu-pack verifies that its output contains only the selected
-          # package group. Keep this separate from dist.local's full closure,
-          # then merge publishable packages after that verification passes.
-          PROGPU_PACKAGE_OUTPUT: ${{ runner.temp }}/progpu-mobile-feed
-          PROGPU_PACKAGE_GROUP: mobile
-        run: |
-          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
-          cp "${PROGPU_PACKAGE_OUTPUT}"/*.nupkg "${RUNNER_TEMP}/librewpf-github-feed/"
+      - name: Download the mobile package closure
+        uses: actions/download-artifact@v4
+        with:
+          name: progpu-mobile-packages
+          path: ${{ runner.temp }}/librewpf-github-feed
       - name: Verify LibreWPF.Sdk remains consumable by .NET 10
         shell: bash
         env:
