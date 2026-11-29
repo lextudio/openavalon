@@ -304,8 +304,32 @@ jobs:
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
       # The package preflight requires the FreeType and private EDIT ICU inputs
       # for every RID, so build them exactly as ProGPU's own release does.
+      - name: Install ccache for the macOS native build
+        run: brew install ccache
+      # Homebrew's ccache version drifts, and ccache's cache format follows it. Key the entry on the
+      # version actually installed so a format change misses instead of restoring an unusable cache.
+      - name: Read the ccache version
+        id: ccache
+        shell: bash
+        run: echo "version=$(ccache --version | awk 'NR==1 {print $3}')" >> "$GITHUB_OUTPUT"
+      # Same ccache setup the Windows staging jobs use: the macOS native stage is rebuilt on every
+      # publish even when ProGPU.Native did not change, and a warm cache makes that a relink.
+      - name: Cache native compiler objects (macOS)
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
+          key: progpu-ccache-osx-arm64-ccache${{ steps.ccache.outputs.version }}-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native.sh', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
+          restore-keys: |
+            progpu-ccache-osx-arm64-ccache${{ steps.ccache.outputs.version }}-
       - name: Build the ProGPU macOS ARM64 native payload
         shell: bash
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
+          CCACHE_MAXSIZE: 1G
+          CCACHE_COMPRESS: 'true'
+          CCACHE_COMPRESSLEVEL: '6'
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           progpu=LibreWPF/external/ProGPU
           # The FreeType producer verifies the release signature with gpg.
@@ -321,6 +345,15 @@ jobs:
             --font-manifest "${workspace}/freetype/install/progpu-freetype.json" \
             --edit-word-icu-archive "${icu_archive}" \
             --build-only --rid osx-arm64
+      # A hit rate that jumps or collapses is the first sign that an input the cache cannot see
+      # changed, so keep the counters in the log next to the build (same as the Windows lanes).
+      - name: Report ccache statistics
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
+        run: ccache --show-stats --verbose
       - name: Build the ProGPU Android and iOS native payloads
         shell: bash
         run: |
