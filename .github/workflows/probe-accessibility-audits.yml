@@ -1,0 +1,74 @@
+name: Probe hosted accessibility checks
+
+# Deliberately manual while the first hosted-run evidence is collected. The
+# macOS path follows Uno's CI strategy: exercise the product accessibility
+# mapping in-process, where TCC permission is not required. The Windows path
+# also probes the real, out-of-process UIA API.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  windows-uia:
+    name: Windows UIA audit
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.100-rc.2.26504.105
+            10.0.x
+      - name: Audit a classic Win32 window through UI Automation
+        shell: pwsh
+        run: |
+          $app = Start-Process "$env:WINDIR\System32\winver.exe" -PassThru
+          try {
+            dotnet build LibreWPF/tools/WindowsAccessibilityAudit/WindowsAccessibilityAudit.csproj -c Debug
+            for ($attempt = 1; $attempt -le 15; $attempt++) {
+              dotnet run --no-build -c Debug --project LibreWPF/tools/WindowsAccessibilityAudit/WindowsAccessibilityAudit.csproj -- $app.Id --verbose
+              if ($LASTEXITCODE -eq 0) { break }
+              if ($LASTEXITCODE -ne 3 -or $attempt -eq 15) { exit $LASTEXITCODE }
+              Start-Sleep -Seconds 1
+            }
+          }
+          finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+
+  macos-contract:
+    name: macOS accessibility contract
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.100-rc.2.26504.105
+            10.0.x
+      - name: Configure published LibreWPF package source
+        shell: bash
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          config="LibreWPF/NuGet.config"
+          perl -0pi -e 's#<clear />#<clear />\n    <add key="lextudio_github" value="https://nuget.pkg.github.com/lextudio/index.json" />#' "${config}"
+          printf 'NuGetPackageSourceCredentials_lextudio_github=Username=%s;Password=%s\n' \
+            "${GITHUB_ACTOR}" "${NUGET_AUTH_TOKEN}" >> "${GITHUB_ENV}"
+      - name: Verify WPF-to-Cocoa accessibility contract in-process
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build LibreWPF/tools/CocoaPeerAdapterSpike/CocoaPeerAdapterSpike.csproj -c Debug
+          DOTNET_ROLL_FORWARD=LatestMajor dotnet \
+            LibreWPF/artifacts/bin/CocoaPeerAdapterSpike/Debug/net10.0/CocoaPeerAdapterSpike.dll
