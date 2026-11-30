@@ -18,8 +18,12 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+      - name: Initialize nested submodules
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git submodule sync --recursive
+          git submodule update --init --force --recursive
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -28,6 +32,10 @@ jobs:
       - name: Audit a classic Win32 window through UI Automation
         shell: pwsh
         run: |
+          # The repository's Arcade targets build the local PresentationBuildTasks project, so restore it
+          # explicitly (as the Linux smoke does) before building anything that depends on it.
+          dotnet restore LibreWPF/src/Microsoft.DotNet.Wpf/src/PresentationBuildTasks/PresentationBuildTasks.csproj -p:TargetFramework=net10.0 -v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $app = Start-Process "$env:WINDIR\System32\winver.exe" -PassThru
           try {
             dotnet build LibreWPF/tools/WindowsAccessibilityAudit/WindowsAccessibilityAudit.csproj -c Debug
@@ -48,8 +56,12 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+      - name: Initialize nested submodules
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git submodule sync --recursive
+          git submodule update --init --force --recursive
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -69,6 +81,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Restore the local PresentationBuildTasks project explicitly, as the Linux smoke does.
+          dotnet restore LibreWPF/src/Microsoft.DotNet.Wpf/src/PresentationBuildTasks/PresentationBuildTasks.csproj \
+            -p:TargetFramework=net10.0 -v:minimal
           dotnet build LibreWPF/tools/CocoaPeerAdapterSpike/CocoaPeerAdapterSpike.csproj -c Debug
           DOTNET_ROLL_FORWARD=LatestMajor dotnet \
             LibreWPF/artifacts/bin/CocoaPeerAdapterSpike/Debug/net10.0/CocoaPeerAdapterSpike.dll
