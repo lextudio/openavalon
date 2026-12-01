@@ -58,6 +58,10 @@ NativeAOT are still planned; `XamlReader`/loose BAML, WinForms interop, and
 printing/XPS stay outside the AOT subset. See
 [LibreWPF's NativeAOT plan](LibreWPF/Documentation/NativeAotPlan.md).
 
+To port an existing Windows WPF app, see
+[Porting a WPF app to LibreWPF and NativeAOT](doc/nativeaot-wpf-app-porting.md), written from a real port
+(project change, source-generated COM recipe, framework COM status, size notes).
+
 ### F#
 
 F# has neither source generators nor partial classes, which used to make the
