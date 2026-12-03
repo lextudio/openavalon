@@ -51,8 +51,14 @@ stage_native_only="${DIST_LOCAL_STAGE_NATIVE_ONLY:-0}"
 # selects the part this job runs: winforms (canonical + bundle), managed (ProGPU/transport/WPF pack),
 # assembly (merge prebuilt feeds + verify + publish), or all (the local default). WINFORMS_PREBUILT
 # names the feed uploaded by the winforms job for assembly/all.
+# The winforms stage itself has two halves because only packing reads the native payloads:
+# winforms-build compiles and verifies the canonical managed graph from sources (it needs just the
+# osx-arm64 payload for the export check), so it can run while the Windows/Linux natives compile;
+# winforms, with DIST_LOCAL_WINFORMS_BUILT=1 on the workspace winforms-build produced, then packs
+# without rebuilding. Without DIST_LOCAL_WINFORMS_BUILT winforms still does both halves.
 closure_stage="${DIST_LOCAL_CLOSURE_STAGE:-all}"
 winforms_prebuilt="${DIST_LOCAL_WINFORMS_PREBUILT:-}"
+winforms_built="${DIST_LOCAL_WINFORMS_BUILT:-0}"
 windows_rids=(win-x64 win-arm64)
 
 # Expensive stages whose inputs have not changed since their last successful run are skipped
@@ -71,8 +77,9 @@ done
 # this closure is based on, followed by our own <publish run>.<attempt>. Every publish therefore
 # gets a new, higher version (0.1.0-preview.69.123.1 sorts above preview.69 and below preview.70)
 # instead of republishing over the upstream number, which NuGet caches cannot tell apart.
-# Update upstream_package_version when nuget.org moves on. CI sets the suffix from
-# github.run_number/run_attempt; a local run defaults to .0.0, below every published build.
+# Update upstream_package_version when nuget.org moves on. CI sets the suffix to
+# <github.run_number>.1 (the last number is fixed so a re-run of a run keeps its version); a local
+# run defaults to 0.0, below every published build.
 upstream_package_version="0.1.0-preview.69"
 package_version_suffix="${DIST_LOCAL_PACKAGE_VERSION_SUFFIX:-0.0}"
 if [[ ! "${package_version_suffix}" =~ ^[0-9]+\.[0-9]+$ ]]; then
@@ -139,9 +146,9 @@ if [[ "${stage_native_only}" == "1" && "${target_platform}" != "windows" ]]; the
   exit 1
 fi
 case "${closure_stage}" in
-  all|winforms|managed|assembly) ;;
+  all|winforms-build|winforms|managed|assembly) ;;
   *)
-    echo "DIST_LOCAL_CLOSURE_STAGE must be 'all', 'winforms', 'managed', or 'assembly'." >&2
+    echo "DIST_LOCAL_CLOSURE_STAGE must be 'all', 'winforms-build', 'winforms', 'managed', or 'assembly'." >&2
     exit 1
     ;;
 esac
@@ -149,7 +156,7 @@ if [[ "${closure_stage}" != "all" && "${target_platform}" != "macos" ]]; then
   echo "DIST_LOCAL_CLOSURE_STAGE=${closure_stage} is supported only by the macOS lane." >&2
   exit 1
 fi
-if [[ "${closure_stage}" == "winforms" || "${closure_stage}" == "managed" ]]; then
+if [[ "${closure_stage}" == "winforms-build" || "${closure_stage}" == "winforms" || "${closure_stage}" == "managed" ]]; then
   if [[ -n "${winforms_prebuilt}" ]]; then
     echo "DIST_LOCAL_CLOSURE_STAGE=${closure_stage} cannot be combined with DIST_LOCAL_WINFORMS_PREBUILT." >&2
     exit 1
@@ -845,14 +852,32 @@ canonical_sources_fingerprint="$({
 } | sha256_stdin)"
 
 build_canonical_winforms_slice() {
-  local output="$1" platform="$2" stage fingerprint produced=()
+  local output="$1" platform="$2" stage fingerprint produced=() phase=all
   stage="canonical-winforms-${platform:-anycpu}"
   fingerprint="$(printf '%s %s\n' "${canonical_sources_fingerprint}" "${platform}" | sha256_stdin)"
+  if [[ "${closure_stage}" == "winforms-build" ]]; then
+    # Compile and verify only. Nothing is packed, so there is no feed to reuse or record: the
+    # workspace itself is the product, and the winforms stage that packs it decides what to keep.
+    invalidate_stage "${stage}"
+    PROGPU_WPF_CANONICAL_PHASE=build \
+    PROGPU_WPF_CANONICAL_WINFORMS_PACKAGE_OUTPUT="${output}" \
+    PROGPU_WPF_CANONICAL_WINFORMS_PACKAGE_VERSION="${dev_package_version}" \
+    PROGPU_WPF_CANONICAL_PROGPU_PACKAGE_VERSION="${progpu_package_version}" \
+    PROGPU_WPF_CANONICAL_WINFORMS_PLATFORM="${platform}" \
+    DOTNET_INSTALL_DIR="${wpf_root}/.dotnet" \
+    PROGPU_WPF_RUN_DRAWING_QUALITY_GATES="${PROGPU_WPF_RUN_DRAWING_QUALITY_GATES:-0}" \
+      "${wpf_root}/eng/progpu-wpf-canonical-winforms-integration.sh"
+    return 0
+  fi
+  if [[ "${winforms_built}" == 1 ]]; then
+    phase=pack
+  fi
   if stage_is_current "${stage}" "${fingerprint}"; then
     return 0
   fi
   invalidate_stage "${stage}"
   rm -rf "${output}"
+  PROGPU_WPF_CANONICAL_PHASE="${phase}" \
   PROGPU_WPF_CANONICAL_WINFORMS_PACKAGE_OUTPUT="${output}" \
   PROGPU_WPF_CANONICAL_WINFORMS_PACKAGE_VERSION="${dev_package_version}" \
   PROGPU_WPF_CANONICAL_PROGPU_PACKAGE_VERSION="${progpu_package_version}" \
@@ -880,7 +905,9 @@ build_canonical_winforms() {
   fi
 }
 
-if [[ "${closure_stage}" == "winforms" ]]; then
+if [[ "${closure_stage}" == "winforms-build" ]]; then
+  section "Building the canonical WinForms managed graph"
+elif [[ "${closure_stage}" == "winforms" ]]; then
   section "Building canonical WinForms and LibreWinForms payload"
 elif [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
   section "Building the LibreWPF managed transport and theme payload"
@@ -888,8 +915,14 @@ fi
 # On macOS the canonical WinForms integration graph must run before the transport build, and it is
 # the only part the dedicated WinForms job needs. A closure that consumes the prebuilt feed skips
 # it entirely.
-if [[ "${closure_stage}" == "winforms" || ( "${closure_stage}" == "all" && -z "${winforms_prebuilt}" ) ]]; then
+if [[ "${closure_stage}" == "winforms-build" || "${closure_stage}" == "winforms" || ( "${closure_stage}" == "all" && -z "${winforms_prebuilt}" ) ]]; then
   build_canonical_winforms
+fi
+if [[ "${closure_stage}" == "winforms-build" ]]; then
+  # This lane only compiled the canonical graph in the workspace the packing lane resumes from.
+  publish_succeeded=1
+  section "Canonical WinForms build complete"
+  exit 0
 fi
 if [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
   # Restore must stay in its own process so package-generated properties are reevaluated before

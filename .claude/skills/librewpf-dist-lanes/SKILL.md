@@ -33,7 +33,9 @@ The macOS lane refuses to run on an Intel Mac: there is no osx-x64 release.
 - Versions: one version for the whole closure, computed at the top of `dist.local.sh`:
   `upstream_package_version` (the nuget.org preview it is based on, currently `0.1.0-preview.69`)
   plus `.<DIST_LOCAL_PACKAGE_VERSION_SUFFIX>`, which the publish workflow sets to
-  `<github.run_number>.<github.run_attempt>` (for example `0.1.0-preview.69.123.1`) and a local run
+  `<github.run_number>.1` (for example `0.1.0-preview.69.123.1`; the last number is fixed so a re-run,
+  including "Re-run failed jobs", keeps the version its staged artifacts already carry, and the publish
+  step replaces any package already uploaded at that version) and a local run
   defaults to `0.0`. Every publish is therefore a new, higher version: it sorts above the upstream
   `preview.69` and below a future `preview.70`, so update only `upstream_package_version` when
   nuget.org moves on. Never republish over an existing version (NuGet caches cannot tell two

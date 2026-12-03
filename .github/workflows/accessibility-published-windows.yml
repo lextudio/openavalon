@@ -75,10 +75,11 @@ jobs:
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             version="${{ inputs.package_version }}"
           else
-            # dist.local.sh owns the version: upstream preview plus <publish run>.<attempt>.
+            # dist.local.sh owns the version: upstream preview plus <publish run>.1 (the publish
+            # workflow fixes the last number so a re-run keeps its version).
             upstream="$(sed -n 's/^upstream_package_version="\(.*\)"/\1/p' dist.local.sh)"
             test -n "${upstream}"
-            version="${upstream}.${{ github.event.workflow_run.run_number }}.${{ github.event.workflow_run.run_attempt }}"
+            version="${upstream}.${{ github.event.workflow_run.run_number }}.1"
           fi
           if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "Resolved an invalid package version: '${version}'." >&2
