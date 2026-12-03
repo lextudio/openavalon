@@ -46,6 +46,13 @@ case "$(uname -s)" in
 esac
 target_platform="${DIST_LOCAL_TARGET_PLATFORM:-${host_platform}}"
 stage_native_only="${DIST_LOCAL_STAGE_NATIVE_ONLY:-0}"
+# The publish workflow splits the macOS closure because canonical WinForms (about 10 minutes) and
+# the LibreWinForms bundle (about 22 minutes) rebuild on every version/commit change. CLOSURE_STAGE
+# selects the part this job runs: winforms (canonical + bundle), managed (ProGPU/transport/WPF pack),
+# assembly (merge prebuilt feeds + verify + publish), or all (the local default). WINFORMS_PREBUILT
+# names the feed uploaded by the winforms job for assembly/all.
+closure_stage="${DIST_LOCAL_CLOSURE_STAGE:-all}"
+winforms_prebuilt="${DIST_LOCAL_WINFORMS_PREBUILT:-}"
 windows_rids=(win-x64 win-arm64)
 
 # Expensive stages whose inputs have not changed since their last successful run are skipped
@@ -130,6 +137,38 @@ fi
 if [[ "${stage_native_only}" == "1" && "${target_platform}" != "windows" ]]; then
   echo "DIST_LOCAL_STAGE_NATIVE_ONLY is supported only by the Windows lane." >&2
   exit 1
+fi
+case "${closure_stage}" in
+  all|winforms|managed|assembly) ;;
+  *)
+    echo "DIST_LOCAL_CLOSURE_STAGE must be 'all', 'winforms', 'managed', or 'assembly'." >&2
+    exit 1
+    ;;
+esac
+if [[ "${closure_stage}" != "all" && "${target_platform}" != "macos" ]]; then
+  echo "DIST_LOCAL_CLOSURE_STAGE=${closure_stage} is supported only by the macOS lane." >&2
+  exit 1
+fi
+if [[ "${closure_stage}" == "winforms" || "${closure_stage}" == "managed" ]]; then
+  if [[ -n "${winforms_prebuilt}" ]]; then
+    echo "DIST_LOCAL_CLOSURE_STAGE=${closure_stage} cannot be combined with DIST_LOCAL_WINFORMS_PREBUILT." >&2
+    exit 1
+  fi
+fi
+if [[ "${closure_stage}" == "assembly" && -z "${winforms_prebuilt}" ]]; then
+  echo "DIST_LOCAL_CLOSURE_STAGE=assembly requires DIST_LOCAL_WINFORMS_PREBUILT." >&2
+  exit 1
+fi
+if [[ -n "${winforms_prebuilt}" ]]; then
+  if [[ "${target_platform}" != "macos" ]]; then
+    echo "DIST_LOCAL_WINFORMS_PREBUILT is supported only by the macOS closure." >&2
+    exit 1
+  fi
+  if [[ ! -d "${winforms_prebuilt}/librewinforms-feed" ]]; then
+    echo "DIST_LOCAL_WINFORMS_PREBUILT does not contain librewinforms-feed: ${winforms_prebuilt}" >&2
+    exit 1
+  fi
+  winforms_prebuilt="$(cd "${winforms_prebuilt}" && pwd)"
 fi
 if [[ -n "${DIST_LOCAL_WINDOWS_RIDS:-}" ]]; then
   if [[ "${target_platform}" != "windows" || "${stage_native_only}" != "1" ]]; then
@@ -626,7 +665,7 @@ fi
 # cleanly and fails only at runtime, as an EntryPointNotFoundException from a managed call
 # into a native export that was added since the payload was built. Verify the exported
 # symbol allowlist before packing so the mismatch stops here instead.
-if [[ "${target_platform}" == "macos" ]]; then
+if [[ "${target_platform}" == "macos" && "${closure_stage}" != "assembly" ]]; then
   native_dir="${progpu_root}/artifacts/progpu-native/package/runtimes/osx-arm64/native"
   if [[ ! -s "${native_dir}/libprogpu_native.dylib" ]]; then
     echo "The ProGPU osx-arm64 native payload is missing: ${native_dir}/libprogpu_native.dylib" >&2
@@ -640,133 +679,129 @@ fi
 # The whole ProGPU packaging stage (progpu-pack.sh plus the loop below) is skipped when ProGPU's
 # sources, the staged native payloads it packs and the requested versions are all unchanged; the
 # packages it published last time are then still in the feed and are left exactly as they are.
-progpu_package_group="${PROGPU_PACKAGE_GROUP:-$([[ "${target_platform}" == "macos" ]] && echo opendevelop-macos || echo portable)}"
-if [[ "${target_platform}" == "macos" ]]; then
-  # The macOS publisher combines the downloaded Windows native/DX12 trees with
-  # its locally built osx-arm64 payload. Fingerprint all of them so a changed
-  # Windows artifact cannot be hidden behind a reusable macOS pack receipt.
-  progpu_native_payloads=(
-    "${progpu_root}/artifacts/progpu-native/package"
-    "${progpu_root}/artifacts/progpu-dx12/package")
-else
-  progpu_native_payloads=("${progpu_root}/artifacts/progpu-native/package" "${progpu_root}/artifacts/progpu-dx12/package")
-fi
-progpu_pack_fingerprint="$({
-  echo "${progpu_package_version} ${dev_package_version} ${progpu_package_group} ${target_platform}"
-  echo "${PROGPU_PACKAGE_WINDOWS_ONLY} ${ProGpuNativePackageWindowsOnly} $("${wpf_dotnet}" --version)"
-  repo_fingerprint "${progpu_root}"
-  files_fingerprint "${progpu_native_payloads[@]}"
-} | sha256_stdin)"
-progpu_pack_current=0
-if stage_is_current progpu-packages "${progpu_pack_fingerprint}"; then
-  progpu_pack_current=1
-fi
-
-if [[ "${progpu_pack_current}" == 0 ]]; then
-invalidate_stage progpu-packages
-section "Clearing ${progpu_package_version} packages from the local feed"
-shopt -s nullglob
-retire_feed_files "${local_feed}"/*."${progpu_package_version}".nupkg "${local_feed}"/*."${progpu_package_version}".snupkg \
-  "${local_feed}"/*."${dev_package_version}".nupkg "${local_feed}"/*."${dev_package_version}".snupkg
-shopt -u nullglob
-
-section "Packing ProGPU packages"
-# progpu-pack.sh verifies its whole output directory (package sizes, duplicate archive paths), so
-# it cannot write straight into the shared feed: older versions kept there are not its to judge
-# (preview.65's LibreWPF.Sdk carries a duplicate README.md). Pack into a directory of its own and
-# copy the result in. Plain cp, not -p, so a failed run still recognises these as this run's files.
-progpu_feed="${DIST_LOCAL_PROGPU_FEED:-${repo_root}/artifacts/progpu-feed}"
-rm -rf "${progpu_feed}"
-mkdir -p "${progpu_feed}"
-PROGPU_PACKAGE_VERSION="${progpu_package_version}" \
-PROGPU_PACKAGE_OUTPUT="${progpu_feed}" \
-PROGPU_PACKAGE_GROUP="${progpu_package_group}" \
-  "${progpu_root}/eng/progpu-pack.sh"
-shopt -s nullglob
-progpu_produced=("${progpu_feed}"/*.nupkg "${progpu_feed}"/*.snupkg)
-shopt -u nullglob
-if [[ "${#progpu_produced[@]}" -eq 0 ]]; then
-  echo "progpu-pack.sh produced no packages in ${progpu_feed}." >&2
-  exit 1
-fi
-cp -f "${progpu_produced[@]}" "${local_feed}/"
-
-section "Packing the ProGPU projects LibreWPF.Sdk depends on"
-nobuild_pack_pairs=()
-# LibreWPF.Sdk consumes these under the LibreWPF.* preview version, distinct
-# from the plain ProGPU.* packages above (which use ProGPU's own version).
-for pair in \
-  "external/ProGPU/src/ProGPU.Backend/ProGPU.Backend.csproj:ProGPU.Backend" \
-  "external/ProGPU/src/ProGPU.Backend.Dawn/ProGPU.Backend.Dawn.csproj:ProGPU.Backend.Dawn" \
-  "external/ProGPU/src/ProGPU.Text.Shaping/ProGPU.Text.Shaping.csproj:ProGPU.Text.Shaping" \
-  "external/ProGPU/src/ProGPU.DirectX/ProGPU.DirectX.csproj:ProGPU.DirectX" \
-  "external/ProGPU/src/ProGPU.Transpiler/ProGPU.Transpiler.csproj:ProGPU.Transpiler" \
-  "external/ProGPU/src/ProGPU.Compute/ProGPU.Compute.csproj:ProGPU.Compute" \
-  "external/ProGPU/src/ProGPU.Vector/ProGPU.Vector.csproj:ProGPU.Vector" \
-  "external/ProGPU/src/ProGPU.Text/ProGPU.Text.csproj:ProGPU.Text" \
-  "external/ProGPU/src/ProGPU.Scene/ProGPU.Scene.csproj:ProGPU.Scene" \
-  "external/ProGPU/src/ProGPU.Layout/ProGPU.Layout.csproj:ProGPU.Layout" \
-  "external/ProGPU/src/ProGPU.Virtualization/ProGPU.Virtualization.csproj:ProGPU.Virtualization" \
-  "external/ProGPU/src/ProGPU.WinRT/ProGPU.WinRT.csproj:ProGPU.WinRT" \
-  "external/ProGPU/src/ProGPU.Media/ProGPU.Media.csproj:ProGPU.Media" \
-  "external/ProGPU/src/ProGPU.Media.Scene/ProGPU.Media.Scene.csproj:ProGPU.Media.Scene" \
-  "external/ProGPU/src/ProGPU.WinUI/ProGPU.WinUI.csproj:ProGPU.WinUI" \
-  "external/ProGPU/src/ProGPU.Avalonia/ProGPU.Avalonia.csproj:ProGPU.Avalonia" \
-  "external/ProGPU/src/SkiaSharp/SkiaSharp.csproj:ProGPU.SkiaSharp" \
-  "external/LibreWinForms/src/ProGPU.Drawing/System.Drawing.Common/System.Drawing.Common.csproj:ProGPU.System.Drawing.Common" \
-  "src/ProGPU.Wpf.Interop/ProGPU.Wpf.Interop.csproj:LibreWPF.Interop" \
-; do
-  project="${pair%%:*}"
-  package_id="${pair##*:}"
-  # These overwrite the verified progpu-pack.sh output of the same id and version, so pin the
-  # PE machine field the same way progpu-pack.sh does: Platform alone does not stamp it.
-  #
-  # progpu-pack.sh already built and packed this project a moment ago, at the same id and version
-  # and with the same AnyCPU pin, so reuse that build instead of compiling it a second time. Only
-  # ProGPU.Avalonia and ProGPU.DirectX are outside the opendevelop-macos group; they are the only
-  # ones that still have to build here. Keep the pack itself, because the package must be
-  # republished with this loop's properties.
-  if [[ "${package_id}" != "ProGPU.Avalonia" && "${package_id}" != "ProGPU.DirectX" ]]; then
-    nobuild_pack_pairs+=("${pair}")
-    continue
+# The macOS publisher combines the downloaded Windows native/DX12 trees with its osx-arm64 payload.
+progpu_native_payloads=(
+  "${progpu_root}/artifacts/progpu-native/package"
+  "${progpu_root}/artifacts/progpu-dx12/package")
+if [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
+  progpu_package_group="${PROGPU_PACKAGE_GROUP:-$([[ "${target_platform}" == "macos" ]] && echo opendevelop-macos || echo portable)}"
+  progpu_pack_fingerprint="$({
+    echo "${progpu_package_version} ${dev_package_version} ${progpu_package_group} ${target_platform}"
+    echo "${PROGPU_PACKAGE_WINDOWS_ONLY} ${ProGpuNativePackageWindowsOnly} $("${wpf_dotnet}" --version)"
+    repo_fingerprint "${progpu_root}"
+    files_fingerprint "${progpu_native_payloads[@]}"
+  } | sha256_stdin)"
+  progpu_pack_current=0
+  if stage_is_current progpu-packages "${progpu_pack_fingerprint}"; then
+    progpu_pack_current=1
   fi
-  pack_wpf_project "${project}" "${package_id}" "${progpu_package_version}" -p:PlatformTarget=AnyCPU
-done
-pack_wpf_projects_nobuild "${progpu_package_version}" "${nobuild_pack_pairs[@]}"
 
-progpu_published=()
-while IFS= read -r published; do
-  progpu_published+=("${published}")
-done < <(find "${local_feed}" -maxdepth 1 -type f -newer "${run_marker}" \
-  \( -name "*.${progpu_package_version}.nupkg" -o -name "*.${progpu_package_version}.snupkg" \) | LC_ALL=C sort)
+  if [[ "${progpu_pack_current}" == 0 ]]; then
+  invalidate_stage progpu-packages
+  section "Clearing ${progpu_package_version} packages from the local feed"
+  shopt -s nullglob
+  retire_feed_files "${local_feed}"/*."${progpu_package_version}".nupkg "${local_feed}"/*."${progpu_package_version}".snupkg \
+    "${local_feed}"/*."${dev_package_version}".nupkg "${local_feed}"/*."${dev_package_version}".snupkg
+  shopt -u nullglob
 
-# Keep the finished packages outside the feed. A failed later stage rolls the feed back and would
-# delete every file this stage wrote, and the receipt would then point at nothing, so the ~10
-# minute pack (and the verification after it) would repeat on every retry. The receipt lists the
-# copies in progpu_stage instead, which a rollback never touches.
-progpu_stage="${repo_root}/artifacts/progpu-stage"
-rm -rf "${progpu_stage}"
-mkdir -p "${progpu_stage}"
-cp -fp "${progpu_published[@]}" "${progpu_stage}/"
-progpu_staged=()
-for published in "${progpu_published[@]}"; do
-  progpu_staged+=("${progpu_stage}/$(basename "${published}")")
-done
-record_stage progpu-packages "${progpu_pack_fingerprint}" "${progpu_staged[@]}"
-# progpu_stage holds the same files and is what the receipt lists.
-rm -rf "${progpu_feed}"
-else
-  # Reusing the previous pack: put its packages back into the feed. A failed run removes what it
-  # wrote, so they are not necessarily still there. Plain cp, not -p, so a failed run treats them
-  # as its own files again.
-  progpu_reused=()
-  while IFS= read -r published; do
-    progpu_reused+=("${published}")
-  done < <(tail -n +2 "$(stage_receipt progpu-packages)")
-  for published in "${progpu_reused[@]}"; do
-    retire_feed_files "${local_feed}/$(basename "${published}")"
+  section "Packing ProGPU packages"
+  # progpu-pack.sh verifies its whole output directory (package sizes, duplicate archive paths), so
+  # it cannot write straight into the shared feed: older versions kept there are not its to judge
+  # (preview.65's LibreWPF.Sdk carries a duplicate README.md). Pack into a directory of its own and
+  # copy the result in. Plain cp, not -p, so a failed run still recognises these as this run's files.
+  progpu_feed="${DIST_LOCAL_PROGPU_FEED:-${repo_root}/artifacts/progpu-feed}"
+  rm -rf "${progpu_feed}"
+  mkdir -p "${progpu_feed}"
+  PROGPU_PACKAGE_VERSION="${progpu_package_version}" \
+  PROGPU_PACKAGE_OUTPUT="${progpu_feed}" \
+  PROGPU_PACKAGE_GROUP="${progpu_package_group}" \
+    "${progpu_root}/eng/progpu-pack.sh"
+  shopt -s nullglob
+  progpu_produced=("${progpu_feed}"/*.nupkg "${progpu_feed}"/*.snupkg)
+  shopt -u nullglob
+  if [[ "${#progpu_produced[@]}" -eq 0 ]]; then
+    echo "progpu-pack.sh produced no packages in ${progpu_feed}." >&2
+    exit 1
+  fi
+  cp -f "${progpu_produced[@]}" "${local_feed}/"
+
+  section "Packing the ProGPU projects LibreWPF.Sdk depends on"
+  nobuild_pack_pairs=()
+  # LibreWPF.Sdk consumes these under the LibreWPF.* preview version, distinct
+  # from the plain ProGPU.* packages above (which use ProGPU's own version).
+  for pair in \
+    "external/ProGPU/src/ProGPU.Backend/ProGPU.Backend.csproj:ProGPU.Backend" \
+    "external/ProGPU/src/ProGPU.Backend.Dawn/ProGPU.Backend.Dawn.csproj:ProGPU.Backend.Dawn" \
+    "external/ProGPU/src/ProGPU.Text.Shaping/ProGPU.Text.Shaping.csproj:ProGPU.Text.Shaping" \
+    "external/ProGPU/src/ProGPU.DirectX/ProGPU.DirectX.csproj:ProGPU.DirectX" \
+    "external/ProGPU/src/ProGPU.Transpiler/ProGPU.Transpiler.csproj:ProGPU.Transpiler" \
+    "external/ProGPU/src/ProGPU.Compute/ProGPU.Compute.csproj:ProGPU.Compute" \
+    "external/ProGPU/src/ProGPU.Vector/ProGPU.Vector.csproj:ProGPU.Vector" \
+    "external/ProGPU/src/ProGPU.Text/ProGPU.Text.csproj:ProGPU.Text" \
+    "external/ProGPU/src/ProGPU.Scene/ProGPU.Scene.csproj:ProGPU.Scene" \
+    "external/ProGPU/src/ProGPU.Layout/ProGPU.Layout.csproj:ProGPU.Layout" \
+    "external/ProGPU/src/ProGPU.Virtualization/ProGPU.Virtualization.csproj:ProGPU.Virtualization" \
+    "external/ProGPU/src/ProGPU.WinRT/ProGPU.WinRT.csproj:ProGPU.WinRT" \
+    "external/ProGPU/src/ProGPU.Media/ProGPU.Media.csproj:ProGPU.Media" \
+    "external/ProGPU/src/ProGPU.Media.Scene/ProGPU.Media.Scene.csproj:ProGPU.Media.Scene" \
+    "external/ProGPU/src/ProGPU.WinUI/ProGPU.WinUI.csproj:ProGPU.WinUI" \
+    "external/ProGPU/src/ProGPU.Avalonia/ProGPU.Avalonia.csproj:ProGPU.Avalonia" \
+    "external/ProGPU/src/SkiaSharp/SkiaSharp.csproj:ProGPU.SkiaSharp" \
+    "external/LibreWinForms/src/ProGPU.Drawing/System.Drawing.Common/System.Drawing.Common.csproj:ProGPU.System.Drawing.Common" \
+    "src/ProGPU.Wpf.Interop/ProGPU.Wpf.Interop.csproj:LibreWPF.Interop" \
+  ; do
+    project="${pair%%:*}"
+    package_id="${pair##*:}"
+    # These overwrite the verified progpu-pack.sh output of the same id and version, so pin the
+    # PE machine field the same way progpu-pack.sh does: Platform alone does not stamp it.
+    #
+    # progpu-pack.sh already built and packed this project a moment ago, at the same id and version
+    # and with the same AnyCPU pin, so reuse that build instead of compiling it a second time. Only
+    # ProGPU.Avalonia and ProGPU.DirectX are outside the opendevelop-macos group; they are the only
+    # ones that still have to build here. Keep the pack itself, because the package must be
+    # republished with this loop's properties.
+    if [[ "${package_id}" != "ProGPU.Avalonia" && "${package_id}" != "ProGPU.DirectX" ]]; then
+      nobuild_pack_pairs+=("${pair}")
+      continue
+    fi
+    pack_wpf_project "${project}" "${package_id}" "${progpu_package_version}" -p:PlatformTarget=AnyCPU
   done
-  cp -f "${progpu_reused[@]}" "${local_feed}/"
+  pack_wpf_projects_nobuild "${progpu_package_version}" "${nobuild_pack_pairs[@]}"
+
+  progpu_published=()
+  while IFS= read -r published; do
+    progpu_published+=("${published}")
+  done < <(find "${local_feed}" -maxdepth 1 -type f -newer "${run_marker}" \
+    \( -name "*.${progpu_package_version}.nupkg" -o -name "*.${progpu_package_version}.snupkg" \) | LC_ALL=C sort)
+
+  # Keep the finished packages outside the feed. A failed later stage rolls the feed back and would
+  # delete every file this stage wrote, and the receipt would then point at nothing, so the ~10
+  # minute pack (and the verification after it) would repeat on every retry. The receipt lists the
+  # copies in progpu_stage instead, which a rollback never touches.
+  progpu_stage="${repo_root}/artifacts/progpu-stage"
+  rm -rf "${progpu_stage}"
+  mkdir -p "${progpu_stage}"
+  cp -fp "${progpu_published[@]}" "${progpu_stage}/"
+  progpu_staged=()
+  for published in "${progpu_published[@]}"; do
+    progpu_staged+=("${progpu_stage}/$(basename "${published}")")
+  done
+  record_stage progpu-packages "${progpu_pack_fingerprint}" "${progpu_staged[@]}"
+  # progpu_stage holds the same files and is what the receipt lists.
+  rm -rf "${progpu_feed}"
+  else
+    # Reusing the previous pack: put its packages back into the feed. A failed run removes what it
+    # wrote, so they are not necessarily still there. Plain cp, not -p, so a failed run treats them
+    # as its own files again.
+    progpu_reused=()
+    while IFS= read -r published; do
+      progpu_reused+=("${published}")
+    done < <(tail -n +2 "$(stage_receipt progpu-packages)")
+    for published in "${progpu_reused[@]}"; do
+      retire_feed_files "${local_feed}/$(basename "${published}")"
+    done
+    cp -f "${progpu_reused[@]}" "${local_feed}/"
+  fi
 fi
 
 # LibreWPF.Transport is zipped from a staging tree, not from a project's build output, and that
@@ -777,15 +812,17 @@ fi
 # API the stale copy did not have - the consumer then died in
 # ProGpuWpfSdkPortableBootstrap.Initialize() with a MissingMethodException that reads like a
 # version-pin problem. Clear the staging tree so every pack starts from what this build produced.
-transport_staging="${wpf_root}/artifacts/packaging/Release/LibreWPF.Transport"
-if [[ -d "${transport_staging}" ]]; then
-  section "Clearing stale LibreWPF.Transport staging payload"
-  rm -rf "${transport_staging}/lib" "${transport_staging}/ref"
-  # Earlier packs shipped a per-RID PresentationCore/DirectWriteForwarder under runtimes/<rid>/lib. Nothing
-  # produces that payload any more, so a copy left in an incremental staging tree would be re-shipped
-  # (the audit rejects runtimes/*/lib, but fail before packing rather than after). Native assets under
-  # runtimes/<rid>/native are pack items and stay untouched.
-  rm -rf "${transport_staging}"/runtimes/*/lib
+if [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
+  transport_staging="${wpf_root}/artifacts/packaging/Release/LibreWPF.Transport"
+  if [[ -d "${transport_staging}" ]]; then
+    section "Clearing stale LibreWPF.Transport staging payload"
+    rm -rf "${transport_staging}/lib" "${transport_staging}/ref"
+    # Earlier packs shipped a per-RID PresentationCore/DirectWriteForwarder under runtimes/<rid>/lib. Nothing
+    # produces that payload any more, so a copy left in an incremental staging tree would be re-shipped
+    # (the audit rejects runtimes/*/lib, but fail before packing rather than after). Native assets under
+    # runtimes/<rid>/native are pack items and stay untouched.
+    rm -rf "${transport_staging}"/runtimes/*/lib
+  fi
 fi
 
 # canonical_feed is the one librewinforms-pack.sh qualifies against. On Windows it is the ARM64
@@ -843,38 +880,57 @@ build_canonical_winforms() {
   fi
 }
 
-section "Building the LibreWPF managed transport and theme payload"
-# On macOS the canonical WinForms integration graph must run before the transport build.
-if [[ "${target_platform}" == "macos" ]]; then
+if [[ "${closure_stage}" == "winforms" ]]; then
+  section "Building canonical WinForms and LibreWinForms payload"
+elif [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
+  section "Building the LibreWPF managed transport and theme payload"
+fi
+# On macOS the canonical WinForms integration graph must run before the transport build, and it is
+# the only part the dedicated WinForms job needs. A closure that consumes the prebuilt feed skips
+# it entirely.
+if [[ "${closure_stage}" == "winforms" || ( "${closure_stage}" == "all" && -z "${winforms_prebuilt}" ) ]]; then
   build_canonical_winforms
 fi
-# Restore must stay in its own process so package-generated properties are reevaluated before
-# compiling, but both restores share one process and both builds another: two MSBuild starts and
-# graph evaluations instead of four, and the themes reuse the transport projects' cached results.
-# Targets run in the listed order, exactly as the four separate invocations did.
-run_wpf_msbuild \
-  "${wpf_root}/eng/ProGPU.Wpf.ValidationGraphs.proj" \
-  "-target:RestoreManagedTransport;RestoreThemes" \
-  -property:Configuration=Release \
-  -verbosity:minimal
-run_wpf_msbuild \
-  "${wpf_root}/eng/ProGPU.Wpf.ValidationGraphs.proj" \
-  "-target:BuildManagedTransport;BuildThemes" \
-  -property:Configuration=Release \
-  -verbosity:minimal
+if [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
+  # Restore must stay in its own process so package-generated properties are reevaluated before
+  # compiling, but both restores share one process and both builds another: two MSBuild starts and
+  # graph evaluations instead of four, and the themes reuse the transport projects' cached results.
+  # Targets run in the listed order, exactly as the four separate invocations did.
+  run_wpf_msbuild \
+    "${wpf_root}/eng/ProGPU.Wpf.ValidationGraphs.proj" \
+    "-target:RestoreManagedTransport;RestoreThemes" \
+    -property:Configuration=Release \
+    -verbosity:minimal
+  run_wpf_msbuild \
+    "${wpf_root}/eng/ProGPU.Wpf.ValidationGraphs.proj" \
+    "-target:BuildManagedTransport;BuildThemes" \
+    -property:Configuration=Release \
+    -verbosity:minimal
 
-section "Packing LibreWPF transport, ProGPU bridge, and SDK"
-pack_wpf_project "packaging/Microsoft.DotNet.Wpf.GitHub/Microsoft.DotNet.Wpf.GitHub.ArchNeutral.csproj" "LibreWPF.Transport" "${dev_package_version}"
-pack_wpf_project "src/ProGPU.Wpf/ProGPU.Wpf.csproj" "LibreWPF.ProGPU" "${dev_package_version}"
-# The SDK records which ProGPU version its consumers restore; keep it in step with this feed
-# instead of the default hard-coded in the SDK project.
-pack_wpf_project "packaging/ProGPU.Wpf.Sdk/ProGPU.Wpf.Sdk.ArchNeutral.csproj" "LibreWPF.Sdk" "${dev_package_version}" \
-  -p:ProGpuPackageVersion="${progpu_package_version}"
-# The optional XAML source generator (UseLibreWpfXamlSourceGenerator=true): a Roslyn analyzer
-# package (netstandard2.0, analyzers/dotnet/cs), versioned with the rest of the closure.
-pack_wpf_project "src/LibreWPF.Xaml.SourceGenerator/LibreWPF.Xaml.SourceGenerator.csproj" "LibreWPF.Xaml.SourceGenerator" "${dev_package_version}"
+  section "Packing LibreWPF transport, ProGPU bridge, and SDK"
+  pack_wpf_project "packaging/Microsoft.DotNet.Wpf.GitHub/Microsoft.DotNet.Wpf.GitHub.ArchNeutral.csproj" "LibreWPF.Transport" "${dev_package_version}"
+  pack_wpf_project "src/ProGPU.Wpf/ProGPU.Wpf.csproj" "LibreWPF.ProGPU" "${dev_package_version}"
+  # The SDK records which ProGPU version its consumers restore; keep it in step with this feed
+  # instead of the default hard-coded in the SDK project.
+  pack_wpf_project "packaging/ProGPU.Wpf.Sdk/ProGPU.Wpf.Sdk.ArchNeutral.csproj" "LibreWPF.Sdk" "${dev_package_version}" \
+    -p:ProGpuPackageVersion="${progpu_package_version}"
+  # The optional XAML source generator (UseLibreWpfXamlSourceGenerator=true): a Roslyn analyzer
+  # package (netstandard2.0, analyzers/dotnet/cs), versioned with the rest of the closure.
+  pack_wpf_project "src/LibreWPF.Xaml.SourceGenerator/LibreWPF.Xaml.SourceGenerator.csproj" "LibreWPF.Xaml.SourceGenerator" "${dev_package_version}"
+fi
 
-section "Packing LibreWinForms packages"
+if [[ "${closure_stage}" == "managed" ]]; then
+  # The publish job merges this feed with the WinForms and mobile uploads.
+  publish_succeeded=1
+  section "Managed payload staging complete"
+  exit 0
+fi
+
+if [[ -n "${winforms_prebuilt}" ]]; then
+  section "Staging prebuilt LibreWinForms packages"
+else
+  section "Packing LibreWinForms packages"
+fi
 # This closure runs one SDK family: whichever the host carries, rc.2 or newer. Arcade's
 # InitializeDotNetCli installs the SDK that LibreWinForms' global.json names into
 # LibreWinForms/.dotnet whenever that checkout-local copy is missing (its tools/runtimes block
@@ -926,7 +982,42 @@ prepare_librewinforms_feed() {
   mkdir -p "${librewinforms_feed}"
 }
 
-if [[ "${target_platform}" == "macos" || "${target_platform}" == "windows" ]]; then
+if [[ -n "${winforms_prebuilt}" ]]; then
+  # The dedicated WinForms job already built and verified these packages with this run's exact
+  # versions. Publish them into the feed the closure is assembling; the closure no longer rebuilds
+  # the canonical WinForms graph or the LibreWinForms bundle.
+  prebuilt_librewinforms="${winforms_prebuilt}/librewinforms-feed"
+  shopt -s nullglob
+  prebuilt_packages=("${prebuilt_librewinforms}"/*.nupkg "${prebuilt_librewinforms}"/*.snupkg)
+  shopt -u nullglob
+  # The version is identical for LibreWPF/LibreWinForms and ProGPU, so a version glob alone would
+  # not prove the bundle is complete. Name the packages the closure depends on instead.
+  prebuilt_required=(
+    "LibreWinForms.System.Windows.Forms.${dev_package_version}.nupkg"
+    "LibreWinForms.WindowsFormsIntegration.${dev_package_version}.nupkg"
+    "LibreWinForms.ProGPU.${dev_package_version}.nupkg"
+    "LibreWinForms.Sdk.${dev_package_version}.nupkg"
+    "ProGPU.System.Drawing.Common.${progpu_package_version}.nupkg"
+    "ProGPU.Backend.${progpu_package_version}.nupkg"
+    "ProGPU.Backend.Native.${progpu_package_version}.nupkg"
+    "LibreWPF.Interop.${progpu_package_version}.nupkg"
+    "ProGPU.DirectX.${progpu_package_version}.nupkg"
+  )
+  if [[ ${#prebuilt_packages[@]} -eq 0 ]]; then
+    echo "The prebuilt LibreWinForms feed is empty: ${prebuilt_librewinforms}" >&2
+    exit 1
+  fi
+  for required in "${prebuilt_required[@]}"; do
+    if [[ ! -s "${prebuilt_librewinforms}/${required}" ]]; then
+      echo "The prebuilt LibreWinForms feed is missing ${required}." >&2
+      exit 1
+    fi
+  done
+  for package in "${prebuilt_packages[@]}"; do
+    retire_feed_files "${local_feed}/$(basename "${package}")"
+  done
+  cp -f "${prebuilt_packages[@]}" "${local_feed}/"
+elif [[ "${target_platform}" == "macos" || "${target_platform}" == "windows" ]]; then
   if [[ "${target_platform}" == "windows" ]]; then
     build_canonical_winforms
   fi
@@ -971,6 +1062,14 @@ LIBREWINFORMS_DEV_PACKAGE_VERSION="${dev_package_version}" \
 LIBREWINFORMS_PROGPU_PACKAGE_VERSION="${progpu_package_version}" \
   "${winforms_root}/eng/librewinforms-pack.sh"
 publish_librewinforms_packages
+fi
+
+if [[ "${closure_stage}" == "winforms" ]]; then
+  # This lane produced the two feeds the publish closure consumes. It has no local feed to verify
+  # or publish, and the EXIT trap only has to clear this run's bookkeeping.
+  publish_succeeded=1
+  section "Windows Forms payload staging complete"
+  exit 0
 fi
 
 # A managed assembly must carry an architecture its consumer can actually load, and three folders
