@@ -243,6 +243,18 @@ files_fingerprint() {
 
 stage_receipt() { printf '%s/%s.receipt' "${receipts_dir}" "$1"; }
 
+# Receipts list produced files relative to the repository root. GitHub's hosted Windows runners have
+# mounted the same workspace on both C:\ and D:\ (the ARM64 image changed in November 2026), and an
+# absolute path recorded by an earlier run then never exists on the new drive. Resolving the recorded
+# path against the current root keeps a staged payload usable across that move. Receipts written
+# before this change contain absolute paths; keep accepting those so a same-drive reuse still works.
+stage_receipt_path() {
+  case "$1" in
+    /*|[A-Za-z]:[\\/]*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "${repo_root}" "$1" ;;
+  esac
+}
+
 # stage_is_current <name> <fingerprint>
 stage_is_current() {
   local receipt file
@@ -250,17 +262,30 @@ stage_is_current() {
   [[ "${force_rebuild}" != 1 && -f "${receipt}" ]] || return 1
   [[ "$(head -n 1 "${receipt}")" == "$2" ]] || return 1
   while IFS= read -r file; do
-    [[ -s "${file}" ]] || return 1
+    [[ -s "$(stage_receipt_path "${file}")" ]] || return 1
   done < <(tail -n +2 "${receipt}")
   echo "  $1: inputs unchanged since its last successful run, reusing its output (--force rebuilds)."
 }
 
 # record_stage <name> <fingerprint> <produced file...>
 record_stage() {
-  local receipt
+  local receipt file relative
   receipt="$(stage_receipt "$1")"
   mkdir -p "${receipts_dir}"
-  { printf '%s\n' "$2"; shift 2; printf '%s\n' "$@"; } > "${receipt}"
+  {
+    printf '%s\n' "$2"
+    shift 2
+    for file in "$@"; do
+      relative="${file#"${repo_root}/"}"
+      if [[ "${relative}" == "${file}" ]]; then
+        # A path outside the repository is inherently absolute; none of this script's stages
+        # produce one, but do not silently rewrite something that cannot be made portable.
+        printf '%s\n' "${file}"
+      else
+        printf '%s\n' "${relative}"
+      fi
+    done
+  } > "${receipt}"
 }
 
 invalidate_stage() { rm -f "$(stage_receipt "$1")"; }

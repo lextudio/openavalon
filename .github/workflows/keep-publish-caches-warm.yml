@@ -38,16 +38,16 @@ jobs:
             artifacts/dist-receipts/dx12-${{ matrix.rid }}.receipt
             LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package/${{ matrix.rid }}
-          key: progpu-native-stage-${{ matrix.rid }}-keepalive
+          key: progpu-native-stage-${{ matrix.rid }}-v2-keepalive
           restore-keys: |
-            progpu-native-stage-${{ matrix.rid }}-
+            progpu-native-stage-${{ matrix.rid }}-v2-
       - name: Touch native compiler objects
         uses: actions/cache/restore@v4
         with:
           path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-keepalive
+          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v2-keepalive
           restore-keys: |
-            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-
+            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v2-
       - name: Touch pinned DX12 downloads
         uses: actions/cache/restore@v4
         with:
