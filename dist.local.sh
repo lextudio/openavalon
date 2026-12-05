@@ -942,7 +942,10 @@ if [[ "${closure_stage}" == "all" || "${closure_stage}" == "managed" ]]; then
 
   section "Packing LibreWPF transport, ProGPU bridge, and SDK"
   pack_wpf_project "packaging/Microsoft.DotNet.Wpf.GitHub/Microsoft.DotNet.Wpf.GitHub.ArchNeutral.csproj" "LibreWPF.Transport" "${dev_package_version}"
-  pack_wpf_project "src/ProGPU.Wpf/ProGPU.Wpf.csproj" "LibreWPF.ProGPU" "${dev_package_version}"
+  # LibreWPF.ProGPU pins its ProGPU / LibreWPF.Interop dependencies to ProGpuRuntimePackageVersion,
+  # whose csproj default is the upstream preview; without this they pointed outside this feed.
+  pack_wpf_project "src/ProGPU.Wpf/ProGPU.Wpf.csproj" "LibreWPF.ProGPU" "${dev_package_version}" \
+    -p:ProGpuRuntimePackageVersion="${progpu_package_version}"
   # The SDK records which ProGPU version its consumers restore; keep it in step with this feed
   # instead of the default hard-coded in the SDK project.
   pack_wpf_project "packaging/ProGPU.Wpf.Sdk/ProGPU.Wpf.Sdk.ArchNeutral.csproj" "LibreWPF.Sdk" "${dev_package_version}" \
