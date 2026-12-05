@@ -41,12 +41,20 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Check out the published commit with submodules
+      - name: Check out the published commit
         uses: actions/checkout@v4
         with:
           # The commit the publish run built. A dispatch checks out its ref instead.
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.ref }}
-          submodules: recursive
+
+      # LibreWinForms has paths past MAX_PATH, so the recursive submodule checkout needs
+      # core.longpaths first, as in the publish workflow; actions/checkout cannot set it.
+      - name: Initialize nested submodules with long paths
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git submodule sync --recursive
+          git submodule update --init --force --recursive
 
       - name: Verify the checked-out closure is the published one
         shell: bash
