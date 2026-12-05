@@ -1131,6 +1131,13 @@ section "Checking payload architectures"
 # One process for every entry of every package; tools/CheckPayloadArch.cs explains why.
 "${wpf_dotnet}" run "${repo_root}/tools/CheckPayloadArch.cs" -- "${local_feed}"
 
+# ProGPU.Wpf compiles against LibreWPF's private compatibility PresentationCore/WindowsBase, whose API differs
+# from the canonical one LibreWPF.Transport ships. A member only the compatibility surface has compiles, then
+# throws in every application (MissingMethodException; under NativeAOT the whole calling method throws). Fail
+# on any such reference the known-debt list does not name; tools/CheckProGpuWpfSurface.cs explains.
+section "Checking ProGPU.Wpf against the shipped PresentationCore/WindowsBase"
+"${wpf_dotnet}" run "${repo_root}/tools/CheckProGpuWpfSurface.cs" -- "${local_feed}" "${repo_root}/tools/progpu-wpf-compat-only-members.txt"
+
 # NuGet never re-extracts a package whose id+version it already has, and this feed republishes the
 # same preview version every run. A corrected package therefore sits in the feed while every
 # consumer keeps compiling and running against the stale extracted copy under

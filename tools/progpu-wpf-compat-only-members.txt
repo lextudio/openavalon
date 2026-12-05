@@ -1,0 +1,29 @@
+# ProGPU.Wpf references to PresentationCore/WindowsBase members that exist only in the private compatibility
+# assemblies it compiles against (LibreWPF/src/ProGPU.Compatibility), not in the PresentationCore/WindowsBase
+# LibreWPF ships. Checked by tools/CheckProGpuWpfSurface.cs from dist.local.sh.
+#
+# Every entry is code that cannot run in a LibreWPF application: MissingMethodException under the JIT, a method
+# ILC compiles to a throw under NativeAOT. They are the compatibility-only glyph run, formatted text, drawing
+# context and GPU texture paths of ProGPU.Wpf (see LibreWPF/Documentation/NativeAotPlan.md, appendix D2).
+# Remove an entry by removing or rewriting its code against the canonical API; never add one to make a new
+# reference pass.
+M:System.Windows.Media.DrawingContext::.ctor(ProGPU.Scene.DrawingContext)Void
+M:System.Windows.Media.DrawingContext::get_NativeContext()ProGPU.Scene.DrawingContext
+M:System.Windows.Media.FontFamily::get_NativeFont()ProGPU.Text.TtfFont
+M:System.Windows.Media.FormattedText::get_Font()ProGPU.Text.TtfFont
+M:System.Windows.Media.FormattedText::get_FontSize()Double
+M:System.Windows.Media.FormattedText::get_Foreground()System.Windows.Media.Brush
+M:System.Windows.Media.GlyphRun::.ctor(ProGPU.Text.TtfFont,Single,UInt16[],System.Numerics.Vector2[])Void
+M:System.Windows.Media.GlyphRun::get_Font()ProGPU.Text.TtfFont
+M:System.Windows.Media.GlyphRun::get_FontSize()Single
+M:System.Windows.Media.GlyphRun::get_GlyphIndices()UInt16[]
+M:System.Windows.Media.GlyphRun::get_GlyphPositions()System.Numerics.Vector2[]
+M:System.Windows.Media.GlyphRun::get_IsBold()Boolean
+M:System.Windows.Media.GlyphRun::get_IsItalic()Boolean
+M:System.Windows.Media.GlyphRun::get_Position()System.Numerics.Vector2
+M:System.Windows.Media.GlyphRun::get_Transform()System.Numerics.Matrix4x4
+M:System.Windows.Media.GlyphRun::set_IsBold(Boolean)Void
+M:System.Windows.Media.GlyphRun::set_IsItalic(Boolean)Void
+M:System.Windows.Media.GlyphRun::set_Position(System.Numerics.Vector2)Void
+M:System.Windows.Media.GlyphRun::set_Transform(System.Numerics.Matrix4x4)Void
+M:System.Windows.Media.Imaging.BitmapSource::get_GpuTexture()ProGPU.Backend.GpuTexture
