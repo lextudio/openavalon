@@ -52,7 +52,7 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `Theme/` | `XsgApp.FluentTheme`: LibreWPF's `Fluent.Light.xaml` compiled by XSG; `MainView` merges it as an application dictionary (Fluent sets `OverridesDefaultStyle`, which a system theme may not) |
 | `Shared/` | `WpfSurfaceHost`, compiled into `MacCheck/` and `App/` |
 | `MacCheck/` | the same path on macOS, offscreen (headless wgpu device, no window): renders, taps the button, checks the click |
-| `App/` | `Xsg.csproj`, one app for the desktop, iOS, Android and the browser (`net10.0-windows;net10.0-ios;net10.0-android`, plus `net11.0-browser` with `-p:XsgBrowser=true`); each platform compiles only its own entry point |
+| `App/` | `Xsg.csproj`, one `LibreWPF.Sdk` project for the desktop, iOS, Android and the browser (`net10.0-desktop;net10.0-ios;net10.0-android`, plus `net11.0-browser` with `-p:XsgBrowser=true`); the SDK gives each target framework its platform's SDK and compiles `Platforms/<platform>/` only for that platform |
 | `App/Platforms/Desktop/` | ordinary WPF: a `Window` with `MainView`, presented by LibreWPF's own window host (`check` clicks once and exits 0) |
 | `App/Platforms/iOS/` | `UIWindowScene`, a `CAMetalLayer` view, Dawn (`DawnGpuContext.CreateNativePresentation`), `CADisplayLink`, touches |
 | `App/Platforms/Android/` | an `Activity` with a `SurfaceView`, `ANativeWindow` to Dawn (Vulkan), `Choreographer`, `MotionEvent` |
@@ -68,7 +68,9 @@ the SDK `global.json` pins), Dawn and ProGPU's C++ engine for iOS (two scripts b
 PresentationCore, WindowsBase and ProGPU.Wpf.Interop rebuilt from this LibreWPF checkout, and ProGPU.Backend and
 ProGPU.Backend.Dawn rebuilt from its ProGPU, patched into the `0.1.0-preview.69.92.1` packages in `../XsgNativeAot/packages`
 (the iOS font-directory, Vulkan alpha-mode and AppKit-import fixes are not in a published package yet; keep a `.orig` like
-`prepare.sh` does). Patch them together: a PresentationCore newer than the packaged ProGPU.Wpf.Interop fails to load
+`prepare.sh` does). The single-project support `App/` relies on (`net10.0-desktop`, the per-platform SDK, `Platforms/`) is in
+LibreWPF.Sdk's `Sdk/` and `targets/` from this LibreWPF checkout: copy them over the 69.92.1 SDK package the same way, and run
+`dotnet build-server shutdown` after changing SDK files. Patch them together: a PresentationCore newer than the packaged ProGPU.Wpf.Interop fails to load
 `IPortableVariableFontInstancer`, and variable fonts such as Android's Roboto then render every weight as regular.
 
 ```bash
@@ -76,7 +78,7 @@ dotnet build Ui -c Debug   # only for MacCheck: App builds Ui itself
 dotnet build MacCheck -c Debug && MacCheck/bin/Debug/net10.0-windows/osx-arm64/XsgApp.MacCheck /tmp/xsgapp   # PASS + before/after.bmp
 ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh                                                    # Dawn XCFramework (once)
 ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios                                          # ProGPU C++ engine (once)
-dotnet build App -c Debug -f net10.0-windows && App/bin/Debug/net10.0-windows/osx-arm64/Xsg check    # desktop (macOS); -p:XsgDesktopRuntime=win-x64 ...
+dotnet build App -c Debug -f net10.0-desktop && App/bin/Debug/net10.0-desktop/osx-arm64/Xsg check    # desktop (macOS); -p:XsgDesktopRuntime=win-x64 ...
 dotnet build App -c Debug -f net10.0-ios   # simulator; device: -p:XsgIosRuntime=ios-arm64
 xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/Xsg.app && xcrun simctl launch booted com.lextudio.xsg
 ```
@@ -139,10 +141,9 @@ On the emulator, two local patches are needed first (see Android gaps below).
    input, window events, render wakeups, update tick) or grow `WpfSurfaceHost` into a full single-surface host. Real
    `Window`/`Application.Run`/`StartupUri` should then work on iOS with the window filling the scene.
 2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
-   every head takes `Ui` through a `ProjectReference`. Two things the heads still filter themselves (`App/Xsg.csproj`): the
-   macOS Win32 shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph
-   (`android-arm64` falls back to `linux-arm64`) would otherwise pack over the Android `libprogpu_native_dawn.so`. Both
-   belong in LibreWPF.Sdk.
+   every head takes `Ui` through a `ProjectReference`. LibreWPF.Sdk filters what a phone must not pack: the macOS Win32
+   shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph (`android-arm64`
+   falls back to `linux-arm64`) would otherwise pack over the Android `libprogpu_native_dawn.so`.
 3. **Win32 shims.** The desktop lane ships macOS Mach-O `kernel32.dll`, `user32.dll`, `gdi32.dll`, `uxtheme.dll`, ... next to
    the managed closure. They cannot load on iOS; every P/Invoke into them that a mobile path reaches must be guarded or get an
    iOS build.
