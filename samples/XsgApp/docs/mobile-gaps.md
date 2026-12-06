@@ -63,7 +63,7 @@ Essentials finds the presenting view controller from the key window of our singl
 forwarding.
 
 Android needs `Platform.Init(activity, bundle)` in `OnCreate` and `Platform.OnRequestPermissionsResult` / `OnResume` /
-`OnNewIntent` forwarded. LibreWPF.Sdk does this (LibreWPF `cebc055cf`, not in a published package yet; the run used
+`OnNewIntent` forwarded. LibreWPF.Sdk does this (LibreWPF `44a659eff`, not in a published package yet; the run used
 the sample's patched private package folder) in the generated `LibreWpfActivity` when the project references
 `Microsoft.Maui.Essentials` (target `_LibreWpfDetectMauiEssentials` defines `LIBREWPF_MAUI_ESSENTIALS`;
 `LibreWpfUseMauiEssentials=true/false` overrides the detection). Android emulator (arm64, API 35), same probe
