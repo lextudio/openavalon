@@ -38,6 +38,16 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
     // changes, and on input; Render clears it. The platform clock ticks every vsync, but the GPU work runs only when this is set.
     private bool _needsRender = true;
 
+    /// <summary>
+    /// A host for <see cref="Window"/>s: this host registers itself as LibreWPF's window host, so <c>new Window().Show()</c>
+    /// (or <c>Application.MainWindow</c>) puts that window on the surface, full screen; the last window shown is on top.
+    /// </summary>
+    public WpfSurfaceHost(WgpuContext context, TextureFormat renderFormat)
+        : this(context, renderFormat, new Border())
+    {
+        _input.Register(CreateWindowCallbacks());
+    }
+
     public WpfSurfaceHost(WgpuContext context, TextureFormat renderFormat, UIElement content)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -88,6 +98,7 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
         _scale.ScaleX = _scale.ScaleY = scale;
         _source.SetDeviceScale(1, 1);
         _source.SetClientSize(_pixelWidth, _pixelHeight);
+        LayOutWindow();
         _needsRender = true;
     }
 
@@ -98,6 +109,74 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
         if (_scaled.Padding == padding)
             return;
         _scaled.Padding = padding;
+        LayOutWindow();
+        _needsRender = true;
+    }
+
+    // ---- Window mode -------------------------------------------------------------------------------------------------
+    // A Window must be the root of its tree, so it becomes the source's root visual. Its template root (the Border every
+    // theme's Window template starts with) carries the device scale, as _scaled does for a plain element: the root itself
+    // stays untransformed, so pixel input hit-tests correctly. The safe area becomes the window's BorderThickness, painted
+    // with its Background, in points (inside the scale).
+    private readonly List<Window> _windows = new();
+
+    /// <summary>The window on the surface, if this host shows windows.</summary>
+    public Window? ActiveWindow => _windows.Count == 0 ? null : _windows[^1];
+
+    private PortableWindowActivationCallbacks CreateWindowCallbacks() => new(
+        activate: window => window as Window,
+        show: activation => ShowWindow((Window)activation),
+        hide: activation => RemoveWindow((Window)activation),
+        close: activation => RemoveWindow((Window)activation),
+        dispose: activation => RemoveWindow((Window)activation),
+        // A phone has no window frame, position or title bar: those requests are accepted and ignored.
+        setTitle: static (_, _) => { },
+        setClientSize: static (_, _, _) => { },
+        setPosition: static (_, _, _) => { },
+        setTopmost: static (_, _) => { },
+        setWindowState: static (_, _) => { },
+        setWindowBorder: static (_, _, _) => { },
+        requestActivation: static _ => true,
+        setIcon: static (_, _) => { });
+
+    private void ShowWindow(Window window)
+    {
+        _windows.Remove(window);
+        _windows.Add(window);
+        AttachActiveWindow();
+    }
+
+    private void RemoveWindow(Window window)
+    {
+        if (!_windows.Remove(window))
+            return;
+        if (window.Template != null && VisualTreeHelper.GetChildrenCount(window) > 0 &&
+            VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
+            templateRoot.ClearValue(FrameworkElement.LayoutTransformProperty);
+        AttachActiveWindow();
+    }
+
+    private void AttachActiveWindow()
+    {
+        object root = (object?)ActiveWindow ?? _root;
+        if (!ReferenceEquals(_source.RootVisual, root))
+            _source.RootVisual = root;
+        LayOutWindow();
+        _needsRender = true;
+    }
+
+    private void LayOutWindow()
+    {
+        if (ActiveWindow is not { } window)
+            return;
+        window.Width = _pixelWidth;
+        window.Height = _pixelHeight;
+        window.ApplyTemplate();
+        if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
+            templateRoot.LayoutTransform = _scale;
+        window.BorderThickness = _scaled.Padding;
+        if (window.BorderBrush != window.Background)
+            window.SetBinding(Control.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Window.Background)) { Source = window });
         _needsRender = true;
     }
 
@@ -113,8 +192,9 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
     public void Render(TextureView* targetView)
     {
         _needsRender = false;
-        _root.UpdateLayout();
-        _target.ReplayVisualSubtree(_root, _pixelWidth, _pixelHeight);
+        UIElement root = (UIElement?)ActiveWindow ?? _root;
+        root.UpdateLayout();
+        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
     }
 

@@ -45,6 +45,13 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
         SetContentView(_view);
+        // The page is light and runs under the system bars: ask for dark status and navigation bar icons.
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window?.InsetsController is { } bars)
+        {
+            const int light = (int)(Android.Views.WindowInsetsControllerAppearance.LightStatusBars |
+                                    Android.Views.WindowInsetsControllerAppearance.LightNavigationBars);
+            bars.SetSystemBarsAppearance(light, light);
+        }
     }
 
     public void SurfaceCreated(ISurfaceHolder holder) { }
@@ -84,9 +91,10 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         RegisterSymbolFont();
         _ = new System.Windows.Application();
         MainView.EnsureTheme();
-        _content = new MainView();
         double scale = Resources!.DisplayMetrics!.Density;
-        _host = new WpfSurfaceHost(context, context.SwapChainFormat, _content);
+        _host = new WpfSurfaceHost(context, context.SwapChainFormat);
+        _content = new MainView();
+        new System.Windows.Window { Title = "XSG", Content = _content }.Show();
         _host.Resize(_width, _height, scale);
         ApplyInsets();
         Android.Util.Log.Info(Tag, $"started: {_width}x{_height} @{scale} format={context.SwapChainFormat}");

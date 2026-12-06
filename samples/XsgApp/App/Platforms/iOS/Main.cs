@@ -78,8 +78,9 @@ sealed unsafe class WpfViewController : UIViewController
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _ = new System.Windows.Application();
         MainView.EnsureTheme();
+        _host = new WpfSurfaceHost(context, context.SwapChainFormat);
         _content = new MainView();
-        _host = new WpfSurfaceHost(context, context.SwapChainFormat, _content);
+        new System.Windows.Window { Title = "XSG", Content = _content }.Show();
         _host.Resize(pw, ph, scale);
         var insets = _view.SafeAreaInsets;
         _host.SetSafeArea(insets.Left, insets.Top, insets.Right, insets.Bottom);
