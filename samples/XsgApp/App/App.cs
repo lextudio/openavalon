@@ -60,6 +60,9 @@ public sealed class App : System.Windows.Application
             });
         }
 #endif
+#if IOS || ANDROID
+        MainWindow.FontSize = SystemFonts.MessageFontSize * LibreWPF.Hosting.PlatformTheme.FontScale;
+#endif
         MainWindow.Show();
         // XSG_DIALOG=1 (iOS: SIMCTL_CHILD_XSG_DIALOG=1; Android: adb shell setprop debug.mono.env XSG_DIALOG=1) shows a small
         // owned window two seconds in: on a phone it floats as a card over the main window.
@@ -84,7 +87,10 @@ public sealed class App : System.Windows.Application
     private void ApplyPlatformTheme()
     {
         bool dark = LibreWPF.Hosting.PlatformTheme.IsDark;
-        Console.WriteLine("[Xsg] PlatformTheme " + (dark ? "dark" : "light"));
+        Console.WriteLine($"[Xsg] PlatformTheme {(dark ? "dark" : "light")} FontScale={LibreWPF.Hosting.PlatformTheme.FontScale:0.##}");
+        // Follow the phone's text size: text without its own FontSize inherits the window's.
+        if (MainWindow != null)
+            MainWindow.FontSize = SystemFonts.MessageFontSize * LibreWPF.Hosting.PlatformTheme.FontScale;
         Resources.MergedDictionaries[0] = new ResourceDictionary
         {
             Source = new Uri($"pack://application:,,,/XsgApp.FluentTheme;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute)
