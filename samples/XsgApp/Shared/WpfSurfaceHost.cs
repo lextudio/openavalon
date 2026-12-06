@@ -33,6 +33,10 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
     private readonly Border _scaled;
     private readonly ScaleTransform _scale = new();
     private uint _pixelWidth = 1, _pixelHeight = 1;
+    private double _deviceScale = 1;
+    // Set when WPF asks for a frame (the source's RenderRequested, as the desktop window host uses it), when the surface
+    // changes, and on input; Render clears it. The platform clock ticks every vsync, but the GPU work runs only when this is set.
+    private bool _needsRender = true;
 
     public WpfSurfaceHost(WgpuContext context, TextureFormat renderFormat, UIElement content)
     {
@@ -53,6 +57,7 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
             _root.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(control.Background)) { Source = control });
         _source = PortablePresentationSourceHost.Create();
         _source.RootVisual = _root;
+        _source.RenderRequested += (_, _) => _needsRender = true;
         _target = new ProGpuWpfCompositionTarget(
             context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true);
     }
@@ -63,19 +68,38 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
 
     public ProGpuWpfCompositionTarget Target => _target;
 
+    /// <summary>Whether the next tick should render: something changed since the last <see cref="Render"/>.</summary>
+    public bool NeedsRender => _needsRender;
+
+    /// <summary>Forces the next tick to render (a new surface, a lost swap chain).</summary>
+    public void InvalidateRender() => _needsRender = true;
+
     /// <summary>Sizes the source to the surface in pixels; <paramref name="scale"/> is points-to-pixels.</summary>
     public void Resize(uint pixelWidth, uint pixelHeight, double scale)
     {
-        _pixelWidth = Math.Max(1, pixelWidth);
-        _pixelHeight = Math.Max(1, pixelHeight);
+        pixelWidth = Math.Max(1, pixelWidth);
+        pixelHeight = Math.Max(1, pixelHeight);
+        // Called every tick by the platform hosts: only a real change re-lays out and renders.
+        if (pixelWidth == _pixelWidth && pixelHeight == _pixelHeight && scale == _deviceScale)
+            return;
+        _pixelWidth = pixelWidth;
+        _pixelHeight = pixelHeight;
+        _deviceScale = scale;
         _scale.ScaleX = _scale.ScaleY = scale;
         _source.SetDeviceScale(1, 1);
         _source.SetClientSize(_pixelWidth, _pixelHeight);
+        _needsRender = true;
     }
 
     /// <summary>Keeps the content out of system areas (status bar, home indicator); in points, like UIKit's safe-area insets.</summary>
-    public void SetSafeArea(double left, double top, double right, double bottom) =>
-        _scaled.Padding = new Thickness(left, top, right, bottom);
+    public void SetSafeArea(double left, double top, double right, double bottom)
+    {
+        var padding = new Thickness(left, top, right, bottom);
+        if (_scaled.Padding == padding)
+            return;
+        _scaled.Padding = padding;
+        _needsRender = true;
+    }
 
     /// <summary>Runs the WPF work that is due (input, data binding, layout, render callbacks) without blocking.</summary>
     public static void PumpDispatcher()
@@ -88,6 +112,7 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
     /// <summary>Replays the visual tree and renders it into <paramref name="targetView"/> (a surface or offscreen texture).</summary>
     public void Render(TextureView* targetView)
     {
+        _needsRender = false;
         _root.UpdateLayout();
         _target.ReplayVisualSubtree(_root, _pixelWidth, _pixelHeight);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
@@ -101,8 +126,11 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
 
     public bool PointerLeave() => Send(KindMouseLeave, 0, 0, 0);
 
-    private bool Send(int kind, double x, double y, int button) =>
-        _input.TryProcessPresentationSourceInputEvent(_source, new PortableWindowInputEvent(kind, x: x, y: y, button: button));
+    private bool Send(int kind, double x, double y, int button)
+    {
+        _needsRender = true;
+        return _input.TryProcessPresentationSourceInputEvent(_source, new PortableWindowInputEvent(kind, x: x, y: y, button: button));
+    }
 
     public void Dispose()
     {

@@ -96,6 +96,8 @@ sealed unsafe class WpfViewController : UIViewController
         var (pw, ph, scale) = _view!.DrawableMetrics();
         _host.Resize(pw, ph, scale);
         WpfSurfaceHost.PumpDispatcher();
+        // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
+        if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(pw, ph)) return;
 
         var surfaceTexture = new SurfaceTexture();
@@ -103,6 +105,7 @@ sealed unsafe class WpfViewController : UIViewController
         if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (surfaceTexture.Texture != null) context.Api.TextureRelease(surfaceTexture.Texture);
+            _host.InvalidateRender();
             if (surfaceTexture.Status is SurfaceGetCurrentTextureStatus.Outdated or SurfaceGetCurrentTextureStatus.Lost)
                 context.TryConfigureSwapChain(pw, ph, refreshCapabilities: true);
             return;

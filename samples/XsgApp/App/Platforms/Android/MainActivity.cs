@@ -143,6 +143,8 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         _host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         WpfSurfaceHost.PumpDispatcher();
+        // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
+        if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
 
         var surfaceTexture = new SurfaceTexture();
@@ -150,6 +152,7 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (surfaceTexture.Texture != null) context.Api.TextureRelease(surfaceTexture.Texture);
+            _host.InvalidateRender();
             if (surfaceTexture.Status is SurfaceGetCurrentTextureStatus.Outdated or SurfaceGetCurrentTextureStatus.Lost)
                 context.TryConfigureSwapChain(_width, _height, refreshCapabilities: true);
             return;
