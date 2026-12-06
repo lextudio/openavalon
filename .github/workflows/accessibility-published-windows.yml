@@ -53,8 +53,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
 
       - name: Verify the checked-out closure is the published one
         shell: bash

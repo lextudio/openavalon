@@ -45,12 +45,17 @@ jobs:
       - name: Check out only what the preflight reads
         shell: bash
         run: |
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule update --init --depth 1 LibreWPF
           git -C LibreWPF submodule update --init --depth 1 external/LibreWinForms external/ProGPU
           # PrintingTools exists only from the managed System.Printing pin; older pins have no such pathspec.
           if git -C LibreWPF config -f .gitmodules --get submodule.external/PrintingTools.path >/dev/null; then
             git -C LibreWPF submodule update --init --depth 1 external/PrintingTools
           fi
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - name: Check the pinned submodule commits
         shell: bash
         run: ./tools/preflight-publish.sh
@@ -78,8 +83,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.100-rc.2.26504.105
@@ -210,8 +220,13 @@ jobs:
       - name: Initialize nested submodules
         shell: bash
         run: |
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - name: Install Linux WebGPU build dependencies
         shell: bash
         working-directory: LibreWPF/external/ProGPU
@@ -267,8 +282,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       # The FreeType producer verifies the release signature with gpg.  Cache
       # object files only; the staged payload is always transferred by artifact
       # so the final closure sees the exact output this job verified.
@@ -342,8 +362,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -415,8 +440,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
           # Canonical WinForms and LibreWinForms pack with the same SDK family as the closure.
@@ -527,8 +557,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -630,8 +665,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
           # Pack with the same SDK family and targeting packs as the final
@@ -700,8 +740,13 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
           git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
           # RC2 builds the packages. Keep .NET 10 installed as well: the
