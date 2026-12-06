@@ -19,8 +19,8 @@ built from the one `App/Xsg.csproj`:
   by the app itself (`XSG_CAPTURE=<png>`), which needs no Screen Recording permission.
 - **iOS.** The view is hosted on a `CAMetalLayer` through `Shared/WpfSurfaceHost.cs` and Dawn (Metal). The tap is a
   real simulator touch routed to WPF input.
-- **Android.** The same host on a `SurfaceView` through Dawn (Vulkan); the tap is `adb shell input tap`. Bold and
-  semibold text renders in the regular weight there: Android's system font family is not resolved to its bold faces yet.
+- **Android.** The same host on a `SurfaceView` through Dawn (Vulkan); the tap is `adb shell input tap`. Android's
+  Roboto is one variable font; its bold and semibold weights are static instances LibreWPF generates from the `wght` axis.
 - The platform badge in the hero comes from `OperatingSystem.Is*()` at run time; everything else is identical XAML.
 
 Can a LibreWPF app whose XAML is compiled by XSG run on iOS and Android? ProGPU already runs there (`ProGPU.iOS`: UIKit,
@@ -64,8 +64,10 @@ here uses its `packages` folder).
 
 Prerequisites beyond the NativeAOT sample: the iOS workload (`sudo dotnet workload install ios` from this folder, so it lands in
 the SDK `global.json` pins), Dawn and ProGPU's C++ engine for iOS (two scripts below, about an hour together), and
-PresentationCore + WindowsBase rebuilt from this LibreWPF checkout and patched into `../XsgNativeAot/packages` (the iOS
-font-directory fix below is not in a published package yet; keep a `.orig` like `prepare.sh` does).
+PresentationCore, WindowsBase and ProGPU.Wpf.Interop rebuilt from this LibreWPF checkout and patched into
+`../XsgNativeAot/packages` (the iOS font-directory fix below is not in a published package yet; keep a `.orig` like
+`prepare.sh` does). Patch them together: a PresentationCore newer than the packaged ProGPU.Wpf.Interop fails to load
+`IPortableVariableFontInstancer`, and variable fonts such as Android's Roboto then render every weight as regular.
 
 ```bash
 dotnet build Ui -c Debug
