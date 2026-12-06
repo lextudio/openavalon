@@ -2,7 +2,7 @@
   <!-- A theme compiled by the XAML source generator: no BAML. It registers its dictionary under PresentationFramework.Aero2's
        theme resource, so WPF's theme lookup finds it even where that assembly cannot be loaded (NativeAOT). -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseLibreWpfXamlSourceGenerator>true</UseLibreWpfXamlSourceGenerator>
     <ProGpuWpfUseWpfMarkup>false</ProGpuWpfUseWpfMarkup>
@@ -11,6 +11,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <LibreWpfXsgResourceAssemblyName>PresentationFramework.Aero2</LibreWpfXsgResourceAssemblyName>
+    <!-- KeepOnlyAero2Theme below picks the theme references itself; the SDK's own duplicate-theme filter would drop Aero2. -->
+    <LibreWpfXsgKeepThemeReferences>true</LibreWpfXsgKeepThemeReferences>
     <!-- Which in-box theme is compiled (it is always registered as Aero2's dictionary, the one this platform asks for): -p:XsgThemeProject=Luna -p:XsgThemeFile=Luna.NormalColor -->
     <XsgThemeProject Condition="'$(XsgThemeProject)' == ''">Aero2</XsgThemeProject>
     <!-- The file follows the project (Aero2 -> Aero2.NormalColor; Classic's is just Classic); name it explicitly for any other pair. -->

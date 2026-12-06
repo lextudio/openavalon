@@ -65,13 +65,14 @@ here uses its `packages` folder).
 
 Prerequisites beyond the NativeAOT sample: the iOS workload (`sudo dotnet workload install ios` from this folder, so it lands in
 the SDK `global.json` pins), Dawn and ProGPU's C++ engine for iOS (two scripts below, about an hour together), and
-PresentationCore, WindowsBase and ProGPU.Wpf.Interop rebuilt from this LibreWPF checkout and patched into
-`../XsgNativeAot/packages` (the iOS font-directory fix below is not in a published package yet; keep a `.orig` like
+PresentationCore, WindowsBase and ProGPU.Wpf.Interop rebuilt from this LibreWPF checkout, and ProGPU.Backend and
+ProGPU.Backend.Dawn rebuilt from its ProGPU, patched into the `0.1.0-preview.69.92.1` packages in `../XsgNativeAot/packages`
+(the iOS font-directory, Vulkan alpha-mode and AppKit-import fixes are not in a published package yet; keep a `.orig` like
 `prepare.sh` does). Patch them together: a PresentationCore newer than the packaged ProGPU.Wpf.Interop fails to load
 `IPortableVariableFontInstancer`, and variable fonts such as Android's Roboto then render every weight as regular.
 
 ```bash
-dotnet build Ui -c Debug
+dotnet build Ui -c Debug   # only for MacCheck: App builds Ui itself
 dotnet build MacCheck -c Debug && MacCheck/bin/Debug/net10.0-windows/osx-arm64/XsgApp.MacCheck /tmp/xsgapp   # PASS + before/after.bmp
 ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh                                                    # Dawn XCFramework (once)
 ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios                                          # ProGPU C++ engine (once)
@@ -137,8 +138,11 @@ On the emulator, two local patches are needed first (see Android gaps below).
 1. **Host abstraction.** Either extract an interface from `ProGpuWpfWindowHost` (what `WpfPortableWindowActivation` uses:
    input, window events, render wakeups, update tick) or grow `WpfSurfaceHost` into a full single-surface host. Real
    `Window`/`Application.Run`/`StartupUri` should then work on iOS with the window filling the scene.
-2. **TFM.** Every LibreWPF assembly is `net10.0-windows`; a `net10.0-ios` project cannot take them through NuGet, so
-   `App/` references the closure by path. Packages need an iOS-compatible asset (`net10.0` or `net10.0-ios`).
+2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
+   every head takes `Ui` through a `ProjectReference`. Two things the heads still filter themselves (`App/Xsg.csproj`): the
+   macOS Win32 shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph
+   (`android-arm64` falls back to `linux-arm64`) would otherwise pack over the Android `libprogpu_native_dawn.so`. Both
+   belong in LibreWPF.Sdk.
 3. **Win32 shims.** The desktop lane ships macOS Mach-O `kernel32.dll`, `user32.dll`, `gdi32.dll`, `uxtheme.dll`, ... next to
    the managed closure. They cannot load on iOS; every P/Invoke into them that a mobile path reaches must be guarded or get an
    iOS build.
@@ -158,10 +162,9 @@ On the emulator, two local patches are needed first (see Android gaps below).
    refuses a modified checkout). A real fix belongs in ProGPU's Dawn build (patch or newer pin). Physical devices are not
    affected by this path.
 7. **Alpha mode.** SwiftShader's Android surface advertises only `CompositeAlphaMode.Inherit`, and
-   `DawnGpuContext.SelectAlphaMode` requires `Opaque` on Vulkan. The spike accepted a lone `Inherit` in the ProGPU checkout
-   (`DawnNativePresentation.cs`, uncommitted) and swapped the rebuilt `ProGPU.Backend.Dawn.dll` into `Ui/bin`.
-8. **Packaging.** Like iOS, the closure is `net10.0-windows` and referenced by path; Debug builds need
-   `EmbedAssembliesIntoApk` when installed with `adb` instead of `dotnet run`.
+   `DawnGpuContext.SelectAlphaMode` requires `Opaque` on Vulkan. ProGPU now accepts a lone `Inherit`
+   (`DawnNativePresentation.cs`); until a package has it, patch the rebuilt `ProGPU.Backend.Dawn.dll` into the local feed.
+8. **Packaging.** Debug builds need `EmbedAssembliesIntoApk` when installed with `adb` instead of `dotnet run`.
 
 ## WebAssembly
 

@@ -27,7 +27,7 @@
     <ApplicationTitle>XSG</ApplicationTitle>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
-    <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/Debug/net10.0-windows/</XsgUiOutput>
+    <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/$(Configuration)/net10.0/</XsgUiOutput>
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
   </PropertyGroup>
 
@@ -41,12 +41,30 @@
     <Compile Include="../Shared/*.cs" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(XsgPlatform)' != 'windows'">
-    <!-- macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) shipped for the desktop lane: not loadable here. -->
+  <!-- Every head references the shared view as a project: Ui and the themes are plain net10.0 libraries, like the LibreWPF packages. -->
+  <ItemGroup Condition="'$(XsgPlatform)' != 'browser'">
+    <ProjectReference Include="../Ui/XsgApp.Ui.csproj" />
+  </ItemGroup>
+  <!-- macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) shipped for the desktop lane: not loadable on a phone. -->
+  <Target Name="XsgDropDesktopShims" AfterTargets="ResolveAssemblyReferences" Condition="'$(XsgPlatform)' == 'ios' or '$(XsgPlatform)' == 'android'">
+    <ItemGroup>
+      <_XsgShim Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+      <_XsgShimPath Include="@(ReferenceCopyLocalPaths)" Condition="'@(_XsgShim)' != '' and $([System.String]::Copy(';@(_XsgShim);').Contains(';%(ReferenceCopyLocalPaths.Filename);')) and '%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
+      <ReferenceCopyLocalPaths Remove="@(_XsgShimPath)" />
+    </ItemGroup>
+  </Target>
+  <!-- android-arm64 falls back to linux-arm64 in the RID graph, so the packages' glibc builds (runtimes/linux-*/native) would be
+       packed too, and the Linux libprogpu_native_dawn.so would replace the Android one of the same name. -->
+  <Target Name="XsgDropLinuxNativeAssets" AfterTargets="ResolvePackageAssets" Condition="'$(XsgPlatform)' == 'android'">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="$([System.String]::Copy('%(NativeCopyLocalItems.Identity)').Replace('\','/').Contains('/runtimes/linux-'))" />
+    </ItemGroup>
+  </Target>
+  <!-- The browser head (opt-in, see ../WASM.md) still takes the built view by path. -->
+  <ItemGroup Condition="'$(XsgPlatform)' == 'browser'">
     <_XsgExclude Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
     <!-- In the browser, the ProGPU.Browser source build supplies these ProGPU assemblies. -->
-    <_XsgExclude Include="ProGPU.Backend;ProGPU.Compute;ProGPU.Scene;ProGPU.Text;ProGPU.Text.Shaping;ProGPU.Transpiler;ProGPU.Vector;ProGPU.WinRT"
-                 Condition="'$(XsgPlatform)' == 'browser'" />
+    <_XsgExclude Include="ProGPU.Backend;ProGPU.Compute;ProGPU.Scene;ProGPU.Text;ProGPU.Text.Shaping;ProGPU.Transpiler;ProGPU.Vector;ProGPU.WinRT" />
     <_XsgManaged Include="$(XsgUiOutput)*.dll" />
     <_XsgManaged Remove="@(_XsgExclude->'$(XsgUiOutput)%(Identity).dll')" />
     <Reference Include="@(_XsgManaged)" Private="true" />
@@ -60,7 +78,6 @@
     <RuntimeIdentifier>$(XsgDesktopRuntime)</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup Condition="'$(XsgPlatform)' == 'windows'">
-    <ProjectReference Include="../Ui/XsgApp.Ui.csproj" />
     <!-- Saves the window on macOS without the Screen Recording permission (shared with the NativeAOT sample). -->
     <Compile Include="../../XsgNativeAot/MacWindowCapture.cs" Link="Platforms/Desktop/MacWindowCapture.cs" />
   </ItemGroup>
@@ -191,7 +208,7 @@
   </Target>
 
   <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="'$(XsgPlatform)' != 'windows' and !Exists('$(XsgUiOutput)XsgApp.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgApp.Ui.dll is missing." />
+    <Error Condition="'$(XsgPlatform)' == 'browser' and !Exists('$(XsgUiOutput)XsgApp.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgApp.Ui.dll is missing." />
     <Error Condition="'$(XsgPlatform)' == 'ios' and !Exists('$(ProGpuNativeDawnIOSXCFramework)')" Text="ProGPU native for iOS is missing: run LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios." />
     <Error Condition="'$(XsgPlatform)' == 'ios' and !Exists('$(ProGpuDawnIOSXCFramework)')" Text="Dawn for iOS is missing: run LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh." />
     <Error Condition="'$(XsgPlatform)' == 'browser' and !Exists('$(XsgProGpuWasmLib)')" Text="$(XsgProGpuWasmLib) is missing: build ProGPU.Native with .NET's Emscripten (see ../WASM.md)." />

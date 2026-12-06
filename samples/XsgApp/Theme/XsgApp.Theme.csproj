@@ -3,7 +3,7 @@
        (MainView.EnsureTheme) rather than registered as the system theme, which may not set OverridesDefaultStyle. The Aero2 theme
        from ../../XsgNativeAot/Theme stays the fallback for anything Fluent does not style. -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseLibreWpfXamlSourceGenerator>true</UseLibreWpfXamlSourceGenerator>
     <ProGpuWpfUseWpfMarkup>false</ProGpuWpfUseWpfMarkup>
