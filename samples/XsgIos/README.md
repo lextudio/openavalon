@@ -38,7 +38,8 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `Theme/` | `XsgIos.FluentTheme`: LibreWPF's `Fluent.Light.xaml` compiled by XSG; `MainView` merges it as an application dictionary (Fluent sets `OverridesDefaultStyle`, which a system theme may not) |
 | `Shared/` | `WpfSurfaceHost`, compiled into `MacCheck/` and `App/` |
 | `MacCheck/` | the same path on macOS, offscreen (headless wgpu device, no window): renders, taps the button, checks the click |
-| `App/` | `Xsg.csproj`, one app for iOS, Android and the browser (`net10.0-ios;net10.0-android;net11.0-browser`); each platform compiles only its own entry point |
+| `App/` | `Xsg.csproj`, one app for the desktop, iOS, Android and the browser (`net10.0-windows;net10.0-ios;net10.0-android;net11.0-browser`); each platform compiles only its own entry point |
+| `App/Platforms/Desktop/` | ordinary WPF: a `Window` with `MainView`, presented by LibreWPF's own window host (`check` clicks once and exits 0) |
 | `App/Platforms/iOS/` | `UIWindowScene`, a `CAMetalLayer` view, Dawn (`DawnGpuContext.CreateNativePresentation`), `CADisplayLink`, touches |
 | `App/Platforms/Android/` | an `Activity` with a `SurfaceView`, `ANativeWindow` to Dawn (Vulkan), `Choreographer`, `MotionEvent` |
 | `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser; builds, does not run yet ([WASM.md](WASM.md)) |
@@ -58,6 +59,7 @@ dotnet build Ui -c Debug
 dotnet build MacCheck -c Debug && MacCheck/bin/Debug/net10.0-windows/osx-arm64/XsgIos.MacCheck /tmp/xsgios   # PASS + before/after.bmp
 ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh                                                    # Dawn XCFramework (once)
 ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios                                          # ProGPU C++ engine (once)
+dotnet build App -c Debug -f net10.0-windows && App/bin/Debug/net10.0-windows/osx-arm64/Xsg check    # desktop (macOS); -p:XsgDesktopRuntime=win-x64 ...
 dotnet build App -c Debug -f net10.0-ios   # simulator; device: -p:XsgIosRuntime=ios-arm64
 xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/Xsg.app && xcrun simctl launch booted com.lextudio.xsg
 ```
