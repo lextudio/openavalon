@@ -4,9 +4,10 @@
 layout, text, control templates and touch input. The host is still sample-level (see the gaps below), and WebAssembly is
 not there yet (see the end of this file).
 
-| macOS desktop | iOS simulator (iPhone 17, iOS 26.5) | Android emulator (arm64, API 35) |
-|---|---|---|
-| <img src="docs/desktop.png" alt="LibreWPF on the macOS desktop" width="260" /> | <img src="docs/ios.png" alt="LibreWPF on iOS" width="260" /> | <img src="docs/android.png" alt="LibreWPF on Android" width="260" /> |
+![LibreWPF on the macOS desktop, the iOS simulator (iPhone 17, iOS 26.5) and the Android emulator (arm64, API 35)](docs/poster.png)
+
+Captured on the macOS desktop, the iOS simulator (iPhone 17, iOS 26.5) and the Android emulator (arm64, API 35); the
+device frames are illustrative. The raw captures are `docs/desktop.png`, `docs/ios.png` and `docs/android.png`.
 
 All three show the same `Ui` assembly (`MainView`, XAML compiled by XSG, Fluent light theme) after one tap on "Tap me",
 built from the one `App/Xsg.csproj`:
