@@ -42,6 +42,17 @@ public sealed class App : System.Windows.Application
         LibreWPF.Hosting.AppLifecycle.EnteredBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.EnteredBackground");
         LibreWPF.Hosting.AppLifecycle.LeavingBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.LeavingBackground");
         InsetsProbe.Attach(MainWindow);
+        // XSG_BACK=1 (Android: adb shell setprop debug.mono.env XSG_BACK=1): the page handles the first back gesture itself
+        // (PlatformNavigation.BackRequested), so only the second one closes the window.
+        if (Environment.GetEnvironmentVariable("XSG_BACK") == "1")
+        {
+            int backs = 0;
+            LibreWPF.Hosting.PlatformNavigation.AddBackRequestedHandler(view, (_, e) =>
+            {
+                e.Handled = ++backs == 1;
+                Console.WriteLine($"[Xsg] BackRequested #{backs} handled={e.Handled}");
+            });
+        }
 #endif
         MainWindow.Show();
         // XSG_DIALOG=1 (iOS: SIMCTL_CHILD_XSG_DIALOG=1; Android: adb shell setprop debug.mono.env XSG_DIALOG=1) shows a small
