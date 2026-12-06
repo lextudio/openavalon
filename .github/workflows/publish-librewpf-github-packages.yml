@@ -561,6 +561,10 @@ jobs:
           DIST_LOCAL_WINFORMS_BUILT: '1'
           # Match the closure's canonical build: its native validation covers all five RIDs.
           ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
+          # LibreWinForms packs ProGPU.Backend from its nested ProGPU (the same commit, preflight-enforced);
+          # point it at the verified wgpu runtimes downloaded into LibreWPF's ProGPU.
+          ProGpuWgpuWindowsRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package
+          ProGpuXlibRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
         run: ./dist.local.sh
       - name: Verify the staged WinForms versions
         shell: bash
