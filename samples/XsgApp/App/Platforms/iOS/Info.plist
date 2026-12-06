@@ -16,5 +16,15 @@
   <string>The Essentials probe asks for location to test the permission flow.</string>
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationPortrait</string></array>
+  <!-- xsg:// links open the app (AppLifecycle.LaunchUri, AppLifecycle.UriActivated). -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.lextudio.xsg</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>xsg</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>

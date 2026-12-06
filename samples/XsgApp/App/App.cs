@@ -42,6 +42,12 @@ public sealed class App : System.Windows.Application
         LibreWPF.Hosting.AppLifecycle.EnteredBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.EnteredBackground");
         LibreWPF.Hosting.AppLifecycle.LeavingBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.LeavingBackground");
         InsetsProbe.Attach(MainWindow);
+        // Links (xsg://...) and low-memory warnings, as the device checks read them. A link-started iOS app has no console,
+        // so these lines also go to Documents/xsg-events.log in the app's data container.
+        if (LibreWPF.Hosting.AppLifecycle.LaunchUri is { } launchUri)
+            LogEvent("LaunchUri " + launchUri);
+        LibreWPF.Hosting.AppLifecycle.UriActivated += (_, e) => LogEvent("UriActivated " + e.Uri);
+        LibreWPF.Hosting.AppLifecycle.MemoryPressure += (_, _) => LogEvent("MemoryPressure");
         // XSG_BACK=1 (Android: adb shell setprop debug.mono.env XSG_BACK=1): the page handles the first back gesture itself
         // (PlatformNavigation.BackRequested), so only the second one closes the window.
         if (Environment.GetEnvironmentVariable("XSG_BACK") == "1")
@@ -80,6 +86,19 @@ public sealed class App : System.Windows.Application
         {
             Source = new Uri($"pack://application:,,,/XsgApp.FluentTheme;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute)
         };
+    }
+#endif
+
+#if IOS || ANDROID
+    private static void LogEvent(string text)
+    {
+        Console.WriteLine("[Xsg] " + text);
+        try
+        {
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), "xsg-events.log");
+            File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {text}{Environment.NewLine}");
+        }
+        catch (IOException) { }
     }
 #endif
 
