@@ -237,8 +237,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Pin 24.04 on both: the wgpu runtime needs libclang 18 at /usr/lib/llvm-18
+          # (ubuntu-latest became 26.04, without it), as in ProGPU's own CI.
           - rid: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - rid: linux-arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
