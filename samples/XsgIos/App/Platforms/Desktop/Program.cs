@@ -5,7 +5,8 @@ namespace XsgDesktop;
 
 /// <summary>
 /// The desktop head: ordinary WPF. LibreWPF's own window host (Silk on macOS/Linux, Win32 on Windows) owns the surface and
-/// input, so WpfSurfaceHost is not involved. Run with "check" to click the button once rendered and exit 0 when it counts.
+/// input, so WpfSurfaceHost is not involved. Run with "check" to click the button once rendered and exit 0 when it counts;
+/// on macOS, XSG_CAPTURE=&lt;png&gt; saves the window after the first frames (README screenshot) and exits.
 /// </summary>
 public static class Program
 {
@@ -15,7 +16,7 @@ public static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         MainView.EnsureTheme();
         var view = new MainView();
-        var window = new Window { Title = "XSG", Width = 375, Height = 320, Content = view };
+        var window = new Window { Title = "XSG", Width = 420, Height = 860, Content = view };
         int exitCode = 0;
         if (args.Contains("check"))
         {
@@ -26,6 +27,22 @@ public static class Program
                 Console.WriteLine($"{(ok ? "PASS" : "FAIL")} clicks={view.Clicks} text='{view.CountLabel.Text}'");
                 exitCode = ok ? 0 : 1;
                 window.Close();
+            };
+        }
+        if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("XSG_CAPTURE") is { Length: > 0 } capturePath)
+        {
+            window.ContentRendered += (_, _) =>
+            {
+                // Tap once (as in the mobile screenshots), let the GPU present a few frames, then save this process's own window.
+                view.TapButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    Console.WriteLine("capture=" + XsgAot.MacWindowCapture.Save(capturePath, window.Title));
+                    window.Close();
+                };
+                timer.Start();
             };
         }
         app.Run(window);

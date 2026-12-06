@@ -59,6 +59,8 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(XsgPlatform)' == 'windows'">
     <ProjectReference Include="../Ui/XsgIos.Ui.csproj" />
+    <!-- Saves the window on macOS without the Screen Recording permission (shared with the NativeAOT sample). -->
+    <Compile Include="../../XsgNativeAot/MacWindowCapture.cs" Link="Platforms/Desktop/MacWindowCapture.cs" />
   </ItemGroup>
 
   <!-- ===================================================================== iOS -->

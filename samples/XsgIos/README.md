@@ -1,14 +1,27 @@
-# XSG on iOS and Android
+# XSG on the desktop, iOS and Android
 
 **Supported:** a LibreWPF view whose XAML (and the Fluent theme) is compiled by XSG runs on iOS and Android, with
 layout, text, control templates and touch input. The host is still sample-level (see the gaps below), and WebAssembly is
 not there yet (see the end of this file).
 
-| iOS simulator (iPhone 17, iOS 26.5) | Android emulator (arm64, API 35) |
-|---|---|
-| <img src="docs/ios.png" alt="LibreWPF on iOS" width="300" /> | <img src="docs/android.png" alt="LibreWPF on Android" width="300" /> |
+| macOS desktop | iOS simulator (iPhone 17, iOS 26.5) | Android emulator (arm64, API 35) |
+|---|---|---|
+| <img src="docs/desktop.png" alt="LibreWPF on the macOS desktop" width="260" /> | <img src="docs/ios.png" alt="LibreWPF on iOS" width="260" /> | <img src="docs/android.png" alt="LibreWPF on Android" width="260" /> |
 
-Both screenshots show the same `Ui` assembly after tapping "Tap me" once and checking "Sync over cellular".
+All three show the same `Ui` assembly (`MainView`, XAML compiled by XSG, Fluent light theme) after one tap on "Tap me",
+built from the one `App/Xsg.csproj`:
+
+- **What is on screen.** A gradient hero with a tap counter drawn with ellipses, three stat tiles in a `UniformGrid`, a
+  counter card with an accent button, settings (check boxes, radio buttons) next to a volume card whose percentage and
+  progress bar are bound to the slider, and an activity chart. The chart's bars are star-sized grid rows, so the chart
+  takes whatever height the screen leaves and the view fills a phone screen of any height.
+- **Desktop.** Ordinary WPF: a `Window` whose content is `MainView`, presented by LibreWPF's own macOS window host. Captured
+  by the app itself (`XSG_CAPTURE=<png>`), which needs no Screen Recording permission.
+- **iOS.** The view is hosted on a `CAMetalLayer` through `Shared/WpfSurfaceHost.cs` and Dawn (Metal). The tap is a
+  real simulator touch routed to WPF input.
+- **Android.** The same host on a `SurfaceView` through Dawn (Vulkan); the tap is `adb shell input tap`. Bold and
+  semibold text renders in the regular weight there: Android's system font family is not resolved to its bold faces yet.
+- The platform badge in the hero comes from `OperatingSystem.Is*()` at run time; everything else is identical XAML.
 
 Can a LibreWPF app whose XAML is compiled by XSG run on iOS and Android? ProGPU already runs there (`ProGPU.iOS`: UIKit,
 `CAMetalLayer`, Dawn; `ProGPU.Android`: `SurfaceView`, Vulkan); this spike checks the LibreWPF side.
