@@ -1,5 +1,5 @@
 <Project Sdk="LibreWPF.Sdk">
-  <!-- The in-box Fluent (light) dictionary compiled by XSG: no BAML. As in WPF's ThemeMode, it is merged into Application.Resources
+  <!-- The in-box Fluent (light and dark) dictionaries compiled by XSG: no BAML. As in WPF's ThemeMode, it is merged into Application.Resources
        (MainView.EnsureTheme) rather than registered as the system theme, which may not set OverridesDefaultStyle. The Aero2 theme
        from ../../XsgNativeAot/Theme stays the fallback for anything Fluent does not style. -->
   <PropertyGroup>
@@ -28,5 +28,7 @@
     <!-- Fluent's dictionary uses converters from its own assembly (xmlns "clr-namespace:Fluent.Controls", no assembly): compile them in. -->
     <Compile Include="$(XsgFluentRoot)Controls/*.cs" LinkBase="FluentControls" />
     <AdditionalFiles Include="$(XsgFluentRoot)Themes/Fluent.Light.xaml" Link="Themes/Fluent.Light.xaml" />
+    <!-- The phone heads switch to it when the system appearance is dark (App.cs, LibreWPF.Hosting.PlatformTheme). -->
+    <AdditionalFiles Include="$(XsgFluentRoot)Themes/Fluent.Dark.xaml" Link="Themes/Fluent.Dark.xaml" />
   </ItemGroup>
 </Project>

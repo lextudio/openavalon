@@ -21,6 +21,11 @@ public sealed class App : System.Windows.Application
         base.OnStartup(e);
         Console.WriteLine("[Xsg] Application.Startup");
         MainView.EnsureTheme();
+#if IOS || ANDROID
+        // The sample merges its own compiled Fluent dictionary instead of using ThemeMode: follow the phone's appearance by hand.
+        ApplyPlatformTheme();
+        LibreWPF.Hosting.PlatformTheme.Changed += (_, _) => ApplyPlatformTheme();
+#endif
         var view = new MainView();
         // Runs after MainView's own handler: logs the count the page shows (the device checks read it).
         view.TapButton.Click += (_, _) => Console.WriteLine($"[Xsg] clicks={view.Clicks}");
@@ -54,6 +59,18 @@ public sealed class App : System.Windows.Application
             EssentialsProbe.Show(MainWindow);
 #endif
     }
+
+#if IOS || ANDROID
+    private void ApplyPlatformTheme()
+    {
+        bool dark = LibreWPF.Hosting.PlatformTheme.IsDark;
+        Console.WriteLine("[Xsg] PlatformTheme " + (dark ? "dark" : "light"));
+        Resources.MergedDictionaries[0] = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/XsgApp.FluentTheme;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute)
+        };
+    }
+#endif
 
     private static void ShowAbout(System.Windows.Window owner)
     {
