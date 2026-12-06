@@ -493,83 +493,10 @@ EOF
 # local-feed lane self-contained and prevents a clean checkout from silently depending on an
 # earlier developer build's artifacts/progpu-native tree.
 if [[ "${target_platform}" == "windows" ]]; then
-  section "Staging ProGPU native Windows runtimes"
-  for rid in "${windows_rids[@]}"; do
-    native_stage="native-${rid}"
-    native_staged=()
-    for native_dll in progpu_native.dll progpu_native_dawn.dll progpu_native_direct2d.dll; do
-      native_staged+=("${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/${native_dll}")
-    done
-    native_staged+=(
-      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu-native-font-dependency.json"
-      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu_native_freetype.lib"
-      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/freetype/NOTICE.txt"
-      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu-native-edit-word-dependency.json"
-      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu_native_edit_icu.lib"
-      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/edit-word-icu/LICENSE")
-    # The renderer is compiled from src/ProGPU.Native; the builder script pins wgpu-native and the
-    # headers itself, and the export list is the managed/native contract.
-    native_fingerprint="$({ echo "${rid} MSVC"
-      repo_fingerprint "${progpu_root}" src/ProGPU.Native eng/build-progpu-native-windows.ps1 \
-        eng/progpu-prepare-freetype-windows.ps1 eng/progpu-prepare-freetype.py eng/progpu-verify-freetype.py \
-        eng/native-freetype.json eng/progpu-native-exports.txt eng/progpu-native-wgpu.version.json \
-        eng/native-edit-word-icu.json eng/progpu-edit-word-icu-dependency.py eng/progpu-embed-edit-word-icu-data.py
-    } | sha256_stdin)"
-    if stage_is_current "${native_stage}" "${native_fingerprint}"; then
-      continue
-    fi
-    invalidate_stage "${native_stage}"
-    # The staged-payload cache can restore the previous RID package even when the
-    # stage fingerprint no longer matches (the cache key is only a subset of the
-    # fingerprint). The FreeType and EDIT ICU verifiers refuse to overwrite an
-    # existing dependency or notices, so a rebuild starts from an empty stage.
-    rm -rf "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}"
-    # The Windows native builder uses a RID-fixed CMake build directory.  It may
-    # retain a compiler choice from an interactive ClangCL attempt; this feed
-    # explicitly uses the installed MSVC toolchain, so do not reuse that cache.
-    rm -rf "${progpu_root}/artifacts/progpu-native/build-${rid}"
-    # FreeType is an admitted external producer, so prepare it in a fresh workspace
-    # outside the checkout. The native builder verifies it after compilation and only
-    # then stages its receipt, library and notices into the RID payload.
-    # Git for Windows maps /tmp through a junction on hosted runners. The
-    # producer deliberately rejects junction ancestors, so use Actions'
-    # physical runner temp root when it is available.
-    font_workspace_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-    if command -v cygpath >/dev/null 2>&1; then
-      font_workspace_root="$(cygpath -u "${font_workspace_root}")"
-    fi
-    font_workspace="$(mktemp -d "${font_workspace_root%/}/progpu-freetype-${rid}.XXXXXX")"
-    pwsh -NoProfile -File "${progpu_root}/eng/progpu-prepare-freetype-windows.ps1" \
-      -Rid "${rid}" \
-      -Workspace "$(env_path "${font_workspace}")"
-    font_manifest="${font_workspace}/install/progpu-freetype.json"
-    if [[ ! -s "${font_manifest}" ]]; then
-      echo "The FreeType producer did not write ${font_manifest}." >&2
-      exit 1
-    fi
-    # The private EDIT word-boundary ICU is built from ProGPU's pinned, hash-checked source
-    # archive; without it the package preflight rejects every RID.
-    edit_icu_archive="$("${python_cmd}" "$(env_path "${repo_root}/tools/fetch-progpu-edit-word-icu.py")" \
-      "$(env_path "${progpu_root}")" "$(env_path "${font_workspace}/edit-icu")" | tr -d '\r')"
-    pwsh -NoProfile -File "${progpu_root}/eng/build-progpu-native-windows.ps1" \
-      -Rid "${rid}" \
-      -Compiler MSVC \
-      -BenchmarkProfile Smoke \
-      -FontManifest "$(env_path "${font_manifest}")" \
-      -EditWordIcuArchive "${edit_icu_archive}"
-    for staged in "${native_staged[@]}"; do
-      if [[ ! -s "${staged}" ]]; then
-        echo "The ProGPU native staging step did not produce ${rid}/$(basename "${staged}")." >&2
-        exit 1
-      fi
-    done
-    record_stage "${native_stage}" "${native_fingerprint}" "${native_staged[@]}"
-    # The CMake tree is only an intermediate: it is deleted before every rebuild (above), never
-    # reused, and the receipt lists the staged package/ files instead. ~250 MB per RID.
-    rm -rf "${progpu_root}/artifacts/progpu-native/build-${rid}"
-    rm -rf "${font_workspace}"
-  done
-
+  # Stage the DX12/WGPU runtimes first: the same builder stages the default Windows WebGPU runtime
+  # (artifacts/progpu-wgpu-windows), which build-progpu-native-windows.ps1 verifies and links
+  # against, so the native stage below needs it in place.
+  #
   # ProGPU.Backend.Dx12 carries a separately-built WGPU/DXC runtime.  Its
   # production builder verifies the pinned Rust dependency, signed compiler
   # package, binary hashes, PE architecture, and provenance receipts before
@@ -671,6 +598,85 @@ if [[ "${target_platform}" == "windows" ]]; then
     for dx12_output in libclang dependency compiler; do
       rm -rf "${progpu_root}/artifacts/progpu-dx12/${dx12_output}/${rid}"
     done
+  done
+
+  section "Staging ProGPU native Windows runtimes"
+  for rid in "${windows_rids[@]}"; do
+    native_stage="native-${rid}"
+    native_staged=()
+    for native_dll in progpu_native.dll progpu_native_dawn.dll progpu_native_direct2d.dll; do
+      native_staged+=("${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/${native_dll}")
+    done
+    native_staged+=(
+      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu-native-font-dependency.json"
+      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu_native_freetype.lib"
+      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/freetype/NOTICE.txt"
+      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu-native-edit-word-dependency.json"
+      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu_native_edit_icu.lib"
+      "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/edit-word-icu/LICENSE")
+    # The renderer is compiled from src/ProGPU.Native; the builder script pins wgpu-native and the
+    # headers itself, and the export list is the managed/native contract.
+    native_fingerprint="$({ echo "${rid} MSVC"
+      repo_fingerprint "${progpu_root}" src/ProGPU.Native eng/build-progpu-native-windows.ps1 \
+        eng/progpu-prepare-freetype-windows.ps1 eng/progpu-prepare-freetype.py eng/progpu-verify-freetype.py \
+        eng/native-freetype.json eng/progpu-native-exports.txt eng/progpu-native-wgpu.version.json \
+        eng/native-edit-word-icu.json eng/progpu-edit-word-icu-dependency.py eng/progpu-embed-edit-word-icu-data.py
+      # The native build verifies and consumes the staged Windows WebGPU runtime: a rebuilt runtime rebuilds it.
+      cat "${progpu_root}/artifacts/progpu-wgpu-windows/package/${rid}/native/wgpu-native-windows.json"
+    } | sha256_stdin)"
+    if stage_is_current "${native_stage}" "${native_fingerprint}"; then
+      continue
+    fi
+    invalidate_stage "${native_stage}"
+    # The staged-payload cache can restore the previous RID package even when the
+    # stage fingerprint no longer matches (the cache key is only a subset of the
+    # fingerprint). The FreeType and EDIT ICU verifiers refuse to overwrite an
+    # existing dependency or notices, so a rebuild starts from an empty stage.
+    rm -rf "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}"
+    # The Windows native builder uses a RID-fixed CMake build directory.  It may
+    # retain a compiler choice from an interactive ClangCL attempt; this feed
+    # explicitly uses the installed MSVC toolchain, so do not reuse that cache.
+    rm -rf "${progpu_root}/artifacts/progpu-native/build-${rid}"
+    # FreeType is an admitted external producer, so prepare it in a fresh workspace
+    # outside the checkout. The native builder verifies it after compilation and only
+    # then stages its receipt, library and notices into the RID payload.
+    # Git for Windows maps /tmp through a junction on hosted runners. The
+    # producer deliberately rejects junction ancestors, so use Actions'
+    # physical runner temp root when it is available.
+    font_workspace_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+    if command -v cygpath >/dev/null 2>&1; then
+      font_workspace_root="$(cygpath -u "${font_workspace_root}")"
+    fi
+    font_workspace="$(mktemp -d "${font_workspace_root%/}/progpu-freetype-${rid}.XXXXXX")"
+    pwsh -NoProfile -File "${progpu_root}/eng/progpu-prepare-freetype-windows.ps1" \
+      -Rid "${rid}" \
+      -Workspace "$(env_path "${font_workspace}")"
+    font_manifest="${font_workspace}/install/progpu-freetype.json"
+    if [[ ! -s "${font_manifest}" ]]; then
+      echo "The FreeType producer did not write ${font_manifest}." >&2
+      exit 1
+    fi
+    # The private EDIT word-boundary ICU is built from ProGPU's pinned, hash-checked source
+    # archive; without it the package preflight rejects every RID.
+    edit_icu_archive="$("${python_cmd}" "$(env_path "${repo_root}/tools/fetch-progpu-edit-word-icu.py")" \
+      "$(env_path "${progpu_root}")" "$(env_path "${font_workspace}/edit-icu")" | tr -d '\r')"
+    pwsh -NoProfile -File "${progpu_root}/eng/build-progpu-native-windows.ps1" \
+      -Rid "${rid}" \
+      -Compiler MSVC \
+      -BenchmarkProfile Smoke \
+      -FontManifest "$(env_path "${font_manifest}")" \
+      -EditWordIcuArchive "${edit_icu_archive}"
+    for staged in "${native_staged[@]}"; do
+      if [[ ! -s "${staged}" ]]; then
+        echo "The ProGPU native staging step did not produce ${rid}/$(basename "${staged}")." >&2
+        exit 1
+      fi
+    done
+    record_stage "${native_stage}" "${native_fingerprint}" "${native_staged[@]}"
+    # The CMake tree is only an intermediate: it is deleted before every rebuild (above), never
+    # reused, and the receipt lists the staged package/ files instead. ~250 MB per RID.
+    rm -rf "${progpu_root}/artifacts/progpu-native/build-${rid}"
+    rm -rf "${font_workspace}"
   done
 fi
 
