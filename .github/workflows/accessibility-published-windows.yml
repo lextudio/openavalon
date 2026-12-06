@@ -19,6 +19,9 @@ on:
       package_version:
         description: Exact published package version (for example 0.1.0-preview.69.123.1)
         required: true
+      progpu_package_version:
+        description: Exact published ProGPU package version when it differs (for example 0.1.0-preview.70.123.1)
+        required: false
       ref:
         description: openavalon commit to consume (defaults to the dispatched branch)
         required: false
@@ -87,19 +90,30 @@ jobs:
           set -euo pipefail
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             version="${{ inputs.package_version }}"
+            progpu_version="${{ inputs.progpu_package_version }}"
+            progpu_version="${progpu_version:-${version}}"
           else
             # dist.local.sh owns the version: upstream preview plus <publish run>.1 (the publish
             # workflow fixes the last number so a re-run keeps its version).
             upstream="$(sed -n 's/^upstream_package_version="\(.*\)"/\1/p' dist.local.sh)"
             test -n "${upstream}"
             version="${upstream}.${{ github.event.workflow_run.run_number }}.1"
+            # ProGPU packages track their own upstream preview; same run suffix.
+            upstream_progpu="$(sed -n 's/^upstream_progpu_package_version="\(.*\)"/\1/p' dist.local.sh)"
+            test -n "${upstream_progpu}"
+            progpu_version="${upstream_progpu}.${{ github.event.workflow_run.run_number }}.1"
           fi
           if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "Resolved an invalid package version: '${version}'." >&2
             exit 1
           fi
-          echo "Auditing published packages ${version}"
+          if [[ ! "${progpu_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "Resolved an invalid ProGPU package version: '${progpu_version}'." >&2
+            exit 1
+          fi
+          echo "Auditing published packages ${version} (ProGPU ${progpu_version})"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "progpu_version=${progpu_version}" >> "${GITHUB_OUTPUT}"
 
       - name: Setup .NET 11 (repository toolset)
         uses: actions/setup-dotnet@v4
@@ -130,6 +144,7 @@ jobs:
         run: |
           ./eng/progpu-wpf-published-accessibility.ps1 `
             -PackageVersion "${{ steps.version.outputs.version }}" `
+            -ProGpuPackageVersion "${{ steps.version.outputs.progpu_version }}" `
             -FeedUrl "${env:PROGPU_WPF_PUBLISHED_FEED}" `
             -OutputDirectory "${env:GITHUB_WORKSPACE}/artifacts/accessibility/published"
 

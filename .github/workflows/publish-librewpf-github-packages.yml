@@ -158,9 +158,10 @@ jobs:
             artifacts/dist-receipts/dx12-${{ matrix.rid }}.receipt
             LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package/${{ matrix.rid }}
-          key: progpu-native-stage-${{ matrix.rid }}-v2-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/**') }}
+            LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${{ matrix.rid }}
+          key: progpu-native-stage-${{ matrix.rid }}-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/**') }}
           restore-keys: |
-            progpu-native-stage-${{ matrix.rid }}-v2-
+            progpu-native-stage-${{ matrix.rid }}-v3-
       - name: Build the Windows native payload
         shell: bash
         # The ProGPU script resolves dumpbin.exe from this runner's selected
@@ -199,6 +200,7 @@ jobs:
           path: |
             LibreWPF/external/ProGPU/artifacts/progpu-native/package
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package
+            LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package
 
   stage-linux-native:
     name: Stage ${{ matrix.rid }} native payloads
@@ -507,7 +509,9 @@ jobs:
       - name: Verify the staged WinForms versions
         shell: bash
         run: |
+          # ProGPU-built ids (ProGPU.*, LibreWPF.Interop) carry the ProGPU version, the rest LibreWinForms'.
           version="$(./dist.local.sh --print-version)"
+          progpu_version="$(./dist.local.sh --print-progpu-version)"
           for package in \
             LibreWinForms.System.Windows.Forms \
             LibreWinForms.WindowsFormsIntegration \
@@ -518,7 +522,11 @@ jobs:
             ProGPU.Backend.Native \
             LibreWPF.Interop \
             ProGPU.DirectX; do
-            test -s "artifacts/librewinforms-feed/${package}.${version}.nupkg"
+            case "${package}" in
+              ProGPU.*|LibreWPF.Interop) package_version="${progpu_version}" ;;
+              *) package_version="${version}" ;;
+            esac
+            test -s "artifacts/librewinforms-feed/${package}.${package_version}.nupkg"
           done
       # The publish job re-checks every file against these digests after downloading the feed. An
       # artifact download can end early without failing its step, leaving a partial feed (run
@@ -621,6 +629,12 @@ jobs:
               test -s "${dx12_root}/${rid}/native/${name}"
             done
           done
+          # ProGPU.Backend packs the default Windows WebGPU runtime for both RIDs and refuses to pack
+          # without a verified one.
+          for rid in win-x64 win-arm64; do
+            python3 LibreWPF/external/ProGPU/eng/progpu-wgpu-windows-runtime.py --rid "${rid}" \
+              --verify "LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${rid}/native"
+          done
           for excluded_rid in osx-x64; do
             test ! -e "${native_root}/${excluded_rid}"
           done
@@ -716,7 +730,7 @@ jobs:
           ProGpuNativeRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-native/package
         run: |
           set -euo pipefail
-          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
+          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-progpu-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
       - name: Upload mobile package closure
         uses: actions/upload-artifact@v4
         with:
@@ -890,16 +904,46 @@ jobs:
           DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
         run: |
           shopt -s nullglob
-          # dist.local.sh owns the version (one version for the whole closure, upstream plus this
-          # run's suffix), so ask it instead of repeating the literal here.
+          # dist.local.sh owns the versions (each its upstream base plus this run's suffix): ProGPU-built
+          # ids (ProGPU.*, LibreWPF.Interop) carry the ProGPU version, LibreWPF/LibreWinForms ids the
+          # other. Ask it instead of repeating the literals here.
           package_version="$(./dist.local.sh --print-version)"
-          if [[ -z "${package_version}" ]]; then
-            echo "Unable to read the package version from dist.local.sh." >&2
+          progpu_package_version="$(./dist.local.sh --print-progpu-version)"
+          if [[ -z "${package_version}" || -z "${progpu_package_version}" ]]; then
+            echo "Unable to read the package versions from dist.local.sh." >&2
             exit 1
           fi
-          packages=("${DIST_LOCAL_FEED}"/*."${package_version}".nupkg)
+          version_of() {
+            case "$1" in
+              ProGPU.*|LibreWPF.Interop) echo "${progpu_package_version}" ;;
+              *) echo "${package_version}" ;;
+            esac
+          }
+          # A package id and version are split at the version this run gave the id.
+          package_id_of() {
+            local name candidate
+            name="$(basename "$1" .nupkg)"
+            for candidate in "${progpu_package_version}" "${package_version}"; do
+              if [[ "${name}" == *".${candidate}" ]]; then
+                local id="${name%.${candidate}}"
+                if [[ "$(version_of "${id}")" == "${candidate}" ]]; then
+                  echo "${id}"
+                  return 0
+                fi
+              fi
+            done
+            echo "${name} is not at this run's version for its id." >&2
+            return 1
+          }
+          packages=()
+          for package in "${DIST_LOCAL_FEED}"/*.nupkg; do
+            if [[ "${package}" == *".${package_version}.nupkg" || "${package}" == *".${progpu_package_version}.nupkg" ]]; then
+              package_id_of "${package}" >/dev/null
+              packages+=("${package}")
+            fi
+          done
           if [[ ${#packages[@]} -eq 0 ]]; then
-            echo "No ${package_version} packages were produced in ${DIST_LOCAL_FEED}." >&2
+            echo "No ${package_version}/${progpu_package_version} packages were produced in ${DIST_LOCAL_FEED}." >&2
             exit 1
           fi
           required=(
@@ -912,8 +956,8 @@ jobs:
             ProGPU.Android ProGPU.Android.Media ProGPU.iOS ProGPU.Apple.Media
           )
           for id in "${required[@]}"; do
-            if [[ ! -f "${DIST_LOCAL_FEED}/${id}.${package_version}.nupkg" ]]; then
-              echo "Missing required package ${id}.${package_version}.nupkg" >&2
+            if [[ ! -f "${DIST_LOCAL_FEED}/${id}.$(version_of "${id}").nupkg" ]]; then
+              echo "Missing required package ${id}.$(version_of "${id}").nupkg" >&2
               exit 1
             fi
           done
@@ -929,11 +973,11 @@ jobs:
           # IDs produced by this run at the public preview version, so this
           # feed cannot silently retain a prior macOS-only closure.
           for package in "${packages[@]}"; do
-            package_name="$(basename "${package}" .${package_version}.nupkg)"
+            package_name="$(package_id_of "${package}")"
             error_file="$(mktemp -t progpu-package-query)"
             if ! version_ids="$(gh api --paginate \
               "/orgs/lextudio/packages/nuget/${package_name}/versions?per_page=100" \
-              --jq '.[] | select(.name == "'"${package_version}"'") | .id' 2>"${error_file}")"; then
+              --jq '.[] | select(.name == "'"$(version_of "${package_name}")"'") | .id' 2>"${error_file}")"; then
               if grep -q 'HTTP 404' "${error_file}"; then
                 rm -f "${error_file}"
                 missing_package_names+=("${package_name}")
@@ -954,7 +998,7 @@ jobs:
             if ! dotnet nuget push "${package}" \
               --source https://nuget.pkg.github.com/lextudio/index.json \
               --api-key "${GITHUB_TOKEN}"; then
-              package_name="$(basename "${package}" .${package_version}.nupkg)"
+              package_name="$(package_id_of "${package}")"
               if [[ " ${missing_package_names[*]} " == *" ${package_name} "* ]]; then
                 echo "${package_name} returned 404 when queried but conflicts on upload; grant this workflow package access, then rerun." >&2
               fi

@@ -65,29 +65,35 @@ windows_rids=(win-x64 win-arm64)
 # (see "Stage receipts" below). --force, or DIST_LOCAL_FORCE=1, rebuilds everything.
 force_rebuild="${DIST_LOCAL_FORCE:-0}"
 print_version=0
+print_progpu_version=0
 for argument in "$@"; do
   case "${argument}" in
     --force) force_rebuild=1 ;;
     --print-version) print_version=1 ;;
-    *) echo "Unknown argument '${argument}'. Usage: $0 [--force | --print-version]" >&2; exit 1 ;;
+    --print-progpu-version) print_progpu_version=1 ;;
+    *) echo "Unknown argument '${argument}'. Usage: $0 [--force | --print-version | --print-progpu-version]" >&2; exit 1 ;;
   esac
 done
 
-# LibreWPF/LibreWinForms and ProGPU ship together at one version: the upstream nuget.org preview
-# this closure is based on, followed by our own <publish run>.<attempt>. Every publish therefore
-# gets a new, higher version (0.1.0-preview.69.123.1 sorts above preview.69 and below preview.70)
-# instead of republishing over the upstream number, which NuGet caches cannot tell apart.
-# Update upstream_package_version when nuget.org moves on. CI sets the suffix to
-# <github.run_number>.1 (the last number is fixed so a re-run of a run keeps its version); a local
-# run defaults to 0.0, below every published build.
+# Each package carries the upstream nuget.org preview its source is based on, followed by our own
+# <publish run>.<attempt>, so the version shows which upstream release a fork tracks. LibreWPF and
+# LibreWinForms (dev_package_version) and ProGPU (progpu_package_version) can track different
+# upstream previews: ProGPU-built packages, including the LibreWPF.Interop/LibreWPF.* ids packed
+# from ProGPU sources, use the ProGPU base. Both share the run suffix, so one publish run is
+# recognizable across the two. Every publish gets a new, higher version (0.1.0-preview.69.123.1
+# sorts above preview.69 and below preview.70) instead of republishing over the upstream number,
+# which NuGet caches cannot tell apart. Update a base when its upstream fork moves to a newer
+# preview. CI sets the suffix to <github.run_number>.1 (the last number is fixed so a re-run of a
+# run keeps its version); a local run defaults to 0.0, below every published build.
 upstream_package_version="0.1.0-preview.69"
+upstream_progpu_package_version="0.1.0-preview.70"
 package_version_suffix="${DIST_LOCAL_PACKAGE_VERSION_SUFFIX:-0.0}"
 if [[ ! "${package_version_suffix}" =~ ^[0-9]+\.[0-9]+$ ]]; then
   echo "DIST_LOCAL_PACKAGE_VERSION_SUFFIX must be <number>.<number>, got '${package_version_suffix}'." >&2
   exit 1
 fi
 dev_package_version="${upstream_package_version}.${package_version_suffix}"
-progpu_package_version="${dev_package_version}"
+progpu_package_version="${upstream_progpu_package_version}.${package_version_suffix}"
 for version in "${dev_package_version}" "${progpu_package_version}"; do
   if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$ ]]; then
     echo "Invalid package version '${version}'." >&2
@@ -96,6 +102,10 @@ for version in "${dev_package_version}" "${progpu_package_version}"; do
 done
 if [[ "${print_version}" == 1 ]]; then
   echo "${dev_package_version}"
+  exit 0
+fi
+if [[ "${print_progpu_version}" == 1 ]]; then
+  echo "${progpu_package_version}"
   exit 0
 fi
 
@@ -608,18 +618,23 @@ if [[ "${target_platform}" == "windows" ]]; then
     [[ -n "${rustup_home}" ]] && dx12_environment+=("RUSTUP_HOME=$(cygpath -w "${rustup_home}")")
     [[ -n "${cargo_home}" ]] && dx12_environment+=("CARGO_HOME=$(cygpath -w "${cargo_home}")")
     dx12_staged="${progpu_root}/artifacts/progpu-dx12/package/${rid}/native"
+    # The same builder stages the default (FXC) Windows WebGPU runtime ProGPU.Backend packs for
+    # win-x64 and win-arm64; packing fails without both, so it is part of this stage's output.
+    wgpu_windows_staged="${progpu_root}/artifacts/progpu-wgpu-windows/package/${rid}/native"
     dx12_stage="dx12-${rid}"
     # Every input is pinned under eng/: the JSON pins (dependency, compiler, libclang) and the
     # scripts that verify and stage them. The toolchain choice is part of the fingerprint too.
     dx12_fingerprint="$({ echo "${rid} ${dx12_pwsh} ${rustup_bin}"
       repo_fingerprint "${progpu_root}" eng/wgpu-dxc eng/build-progpu-dx12-runtime-windows.ps1 \
         eng/build-wgpu-native-windows.ps1 eng/stage-wgpu-libclang.ps1 eng/stage-dxc-compiler.ps1 \
-        eng/stage-dx12-runtime.ps1 eng/progpu-native-wgpu.version.json
+        eng/stage-dx12-runtime.ps1 eng/progpu-native-wgpu.version.json \
+        eng/progpu-wgpu-windows-runtime.py
     } | sha256_stdin)"
     dx12_files=()
     for dx12_file in wgpu_native.dll dxcompiler.dll dxil.dll progpu-dx12-runtime.json; do
       dx12_files+=("${dx12_staged}/${dx12_file}")
     done
+    dx12_files+=("${wgpu_windows_staged}/wgpu-native-windows.json")
     if stage_is_current "${dx12_stage}" "${dx12_fingerprint}"; then
       continue
     fi
@@ -630,6 +645,7 @@ if [[ "${target_platform}" == "windows" ]]; then
     for dx12_output in libclang dependency compiler package; do
       rm -rf "${progpu_root}/artifacts/progpu-dx12/${dx12_output}/${rid}"
     done
+    rm -rf "${progpu_root}/artifacts/progpu-wgpu-windows/package/${rid}"
     env "${dx12_environment[@]}" \
       "${dx12_pwsh}" -NoProfile -File "${progpu_root}/eng/build-progpu-dx12-runtime-windows.ps1" -Rid "${rid}"
     # Same lesson as the managed runtime step below: do not trust pwsh's exit code alone.
@@ -641,6 +657,11 @@ if [[ "${target_platform}" == "windows" ]]; then
     done
     if ! grep -Fq "\"rid\": \"${rid}\"" "${dx12_staged}/progpu-dx12-runtime.json"; then
       echo "The staged DX12 runtime receipt for ${rid} names a different RID." >&2
+      exit 1
+    fi
+    if ! "${python_cmd}" "$(env_path "${progpu_root}/eng/progpu-wgpu-windows-runtime.py")" --rid "${rid}" \
+        --verify "$(env_path "${wgpu_windows_staged}")"; then
+      echo "The ProGPU DX12 staging step did not produce a verified ${rid} Windows WebGPU runtime." >&2
       exit 1
     fi
     record_stage "${dx12_stage}" "${dx12_fingerprint}" "${dx12_files[@]}"
