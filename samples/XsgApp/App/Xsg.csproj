@@ -24,6 +24,8 @@
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
     <!-- Dawn and ProGPU's C++ engine for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links them. -->
     <LibreWpfMobileNativeRoot>$(XsgProGpu)</LibreWpfMobileNativeRoot>
+    <!-- The phones run App (App.cs) from the entry point LibreWPF.Sdk generates for them. -->
+    <LibreWpfApplication>XsgApp.App</LibreWpfApplication>
   </PropertyGroup>
 
   <ItemGroup>

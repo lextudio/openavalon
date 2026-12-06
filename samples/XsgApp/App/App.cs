@@ -1,0 +1,63 @@
+using System.Windows;
+using XsgApp.Ui;
+
+namespace XsgApp;
+
+/// <summary>
+/// The application, written as on the desktop: OnStartup shows the main window. On iOS and Android, LibreWPF.Sdk generates
+/// the platform entry point (UIKit scene or Activity, GPU surface, frame clock, touch) and runs this class
+/// (LibreWpfApplication in Xsg.csproj); the desktop head keeps its own Program for the check and capture modes.
+/// </summary>
+public sealed class App : System.Windows.Application
+{
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Console.WriteLine("[Xsg] Application.Exit");
+        base.OnExit(e);
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        Console.WriteLine("[Xsg] Application.Startup");
+        MainView.EnsureTheme();
+        var view = new MainView();
+        // Runs after MainView's own handler: logs the count the page shows (the device checks read it).
+        view.TapButton.Click += (_, _) => Console.WriteLine($"[Xsg] clicks={view.Clicks}");
+        MainWindow = new System.Windows.Window { Title = "XSG", Content = view };
+        // A phone's back gesture or the app ending closes the window through WPF, as a desktop close button does.
+        MainWindow.Closing += (_, _) => Console.WriteLine("[Xsg] Window.Closing");
+        MainWindow.Closed += (_, _) => Console.WriteLine("[Xsg] Window.Closed");
+        MainWindow.Show();
+        // XSG_DIALOG=1 (iOS: SIMCTL_CHILD_XSG_DIALOG=1; Android: adb shell setprop debug.mono.env XSG_DIALOG=1) shows a small
+        // owned window two seconds in: on a phone it floats as a card over the main window.
+        if (Environment.GetEnvironmentVariable("XSG_DIALOG") == "1")
+        {
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += (_, _) => { timer.Stop(); ShowAbout(MainWindow); };
+            timer.Start();
+        }
+    }
+
+    private static void ShowAbout(System.Windows.Window owner)
+    {
+        var ok = new System.Windows.Controls.Button { Content = "OK", IsDefault = true, Margin = new Thickness(0, 16, 0, 0), Padding = new Thickness(24, 6, 24, 6), HorizontalAlignment = HorizontalAlignment.Right };
+        var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "About XSG", FontSize = 20, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = "A WPF window with an owner and a width, shown over the main window.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+        panel.Children.Add(ok);
+        var dialog = new System.Windows.Window { Title = "About", Owner = owner, Width = 320, SizeToContent = SizeToContent.Height, Content = panel };
+        dialog.Closed += (_, _) => Console.WriteLine("[Xsg] About closed");
+        if (OperatingSystem.IsIOS())
+        {
+            ok.Click += (_, _) => dialog.DialogResult = true;
+            Console.WriteLine("[Xsg] ShowDialog returned " + dialog.ShowDialog());
+        }
+        else
+        {
+            // ShowDialog cannot block on Android: show it and react to Closed.
+            ok.Click += (_, _) => dialog.Close();
+            dialog.Show();
+        }
+    }
+}
