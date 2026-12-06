@@ -15,7 +15,7 @@
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>The Essentials probe asks for location to test the permission flow.</string>
   <key>UISupportedInterfaceOrientations</key>
-  <array><string>UIInterfaceOrientationPortrait</string></array>
+  <array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
   <!-- xsg:// links open the app (AppLifecycle.LaunchUri, AppLifecycle.UriActivated). -->
   <key>CFBundleURLTypes</key>
   <array>
