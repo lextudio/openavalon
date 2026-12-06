@@ -81,6 +81,7 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         WgpuContext context = _dawn.Context;
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
+        RegisterSymbolFont();
         _ = new System.Windows.Application();
         MainView.EnsureTheme();
         _content = new MainView();
@@ -89,6 +90,19 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         _host.Resize(_width, _height, scale);
         ApplyInsets();
         Android.Util.Log.Info(Tag, $"started: {_width}x{_height} @{scale} format={context.SwapChainFormat}");
+    }
+
+    // LibreWPF looks for its symbol font next to the app; on Android it ships as an asset, so copy it out and register it.
+    private void RegisterSymbolFont()
+    {
+        string path = System.IO.Path.Combine(FilesDir!.AbsolutePath, "LibreWPF.FluentSymbols.ttf");
+        if (!System.IO.File.Exists(path))
+        {
+            using var asset = Assets!.Open("LibreWPF.FluentSymbols.ttf");
+            using var file = System.IO.File.Create(path);
+            asset.CopyTo(file);
+        }
+        System.Windows.Media.ApplicationFonts.AddFile(path);
     }
 
     private void ApplyInsets()

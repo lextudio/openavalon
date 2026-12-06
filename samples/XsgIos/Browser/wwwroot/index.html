@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>XSG WebAssembly</title>
+  <style>html,body{margin:0;height:100%;background:#fff}canvas{display:block;width:100vw;height:100vh;touch-action:none}#status{position:fixed;bottom:0;left:0;font:12px monospace;white-space:pre-wrap;color:#a00}</style>
+</head>
+<body>
+  <canvas id="progpu-canvas"></canvas>
+  <pre id="status"></pre>
+  <!-- Elements progpu-browser.js updates; kept hidden. -->
+  <aside id="diagnostics" hidden><h1 id="status-title"></h1><pre id="status-detail"></pre>
+    <dd id="counter-frames"></dd><dd id="counter-dispatches"></dd><dd id="counter-bytes"></dd></aside>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -16,8 +16,10 @@
   </PropertyGroup>
   <ItemGroup>
     <AdditionalFiles Include="MainView.xaml" />
-    <!-- The real in-box Aero2 theme compiled by XSG, shared with the NativeAOT sample. -->
+    <!-- The in-box Aero2 theme compiled by XSG (shared with the NativeAOT sample) as the system theme, and the in-box Fluent (light)
+         dictionary compiled by XSG, merged into Application.Resources. -->
     <ProjectReference Include="../../XsgNativeAot/Theme/XsgAot.Theme.csproj" />
+    <ProjectReference Include="../Theme/XsgIos.Theme.csproj" />
   </ItemGroup>
   <Import Project="../../XsgNativeAot/XsgLocal.targets" />
 </Project>

@@ -44,6 +44,10 @@
     <_XsgManaged Remove="@(_XsgNativeShim->'$(XsgUiOutput)%(Identity).dll')" />
     <Reference Include="@(_XsgManaged)" Private="true" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- LibreWPF's symbol font (Fluent glyphs), where LibreWPF looks for it: LibreWPF/Fonts under AppContext.BaseDirectory. -->
+    <BundleResource Include="$(XsgUiOutput)LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" LogicalName="LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" />
+  </ItemGroup>
   <ItemGroup Condition="Exists('$(ProGpuDawnIOSXCFramework)')">
     <NativeReference Include="$(ProGpuDawnIOSXCFramework)">
       <Kind>Framework</Kind>

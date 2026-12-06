@@ -36,6 +36,10 @@
     <AndroidNativeLibrary Include="$(XsgProGpu)dawn-android/lib/arm64-v8a/libwebgpu_dawn.so" Abi="arm64-v8a" />
     <AndroidNativeLibrary Include="$(XsgProGpu)progpu-native/mobile/android/lib/arm64-v8a/libprogpu_native_dawn.so" Abi="arm64-v8a" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- LibreWPF's symbol font (Fluent glyphs). Android assets are not files: MainActivity copies it out and registers it. -->
+    <AndroidAsset Include="$(XsgUiOutput)LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" Link="Assets/LibreWPF.FluentSymbols.ttf" />
+  </ItemGroup>
   <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(XsgUiOutput)XsgIos.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgIos.Ui.dll is missing." />
     <Error Condition="!Exists('@(AndroidNativeLibrary)')" Text="Android native libraries are missing: run ProGPU's eng/build-webgpu-dawn-android.sh arm64 and eng/build-progpu-native-mobile.sh android." />

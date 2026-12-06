@@ -19,6 +19,26 @@ public partial class MainView : UserControl
         CountText.Text = "Clicks: " + Clicks;
     }
 
-    /// <summary>Makes sure the XSG theme assembly is loaded, so its module initializer registers the Aero2 dictionary.</summary>
-    public static void EnsureTheme() => System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgAot.Theme.Marker).TypeHandle);
+    private void OnReset(object sender, RoutedEventArgs e)
+    {
+        Clicks = 0;
+        CountText.Text = "Clicks: 0";
+    }
+
+    /// <summary>
+    /// Loads the XSG theme assemblies (their module initializers register the compiled dictionaries), then merges Fluent (light)
+    /// into Application.Resources, as WPF's ThemeMode does. Aero2 stays the system theme underneath.
+    /// </summary>
+    public static void EnsureTheme()
+    {
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgAot.Theme.Marker).TypeHandle);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgIos.FluentTheme.Marker).TypeHandle);
+        if (Application.Current is { } app && app.Resources.MergedDictionaries.Count == 0)
+        {
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/XsgIos.FluentTheme;component/Themes/Fluent.Light.xaml", UriKind.Absolute)
+            });
+        }
+    }
 }

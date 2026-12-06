@@ -48,6 +48,9 @@ public sealed unsafe class WpfSurfaceHost : IDisposable
         // so a transform on the root itself would make input points land at scaled-up positions.
         _scaled = new Border { Child = content, LayoutTransform = _scale };
         _root = new Border { Child = _scaled };
+        // The safe-area padding sits in _root: paint it with the content's background so the system bars sit on the page.
+        if (content is System.Windows.Controls.Control control)
+            _root.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(control.Background)) { Source = control });
         _source = PortablePresentationSourceHost.Create();
         _source.RootVisual = _root;
         _target = new ProGpuWpfCompositionTarget(

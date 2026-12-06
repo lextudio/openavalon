@@ -62,6 +62,19 @@ To port an existing Windows WPF app, see
 [Porting a WPF app to LibreWPF and NativeAOT](doc/nativeaot-wpf-app-porting.md), written from a real port
 (project change, source-generated COM recipe, framework COM status, size notes).
 
+### iOS and Android
+
+[samples/XsgIos](samples/XsgIos/README.md) runs the same XSG-compiled LibreWPF view, with the Fluent theme,
+on the iOS simulator (Dawn on Metal) and the Android emulator (Dawn on Vulkan). Layout, text, templates, and
+touch input are real; the host is a small sample-level surface, not yet a packaged mobile `Window`.
+
+<p>
+  <img src="samples/XsgIos/docs/ios.png" alt="LibreWPF on the iOS simulator" height="480" />
+  <img src="samples/XsgIos/docs/android.png" alt="LibreWPF on the Android emulator" height="480" />
+</p>
+
+WebAssembly starts and lays out, but stops at the first native text call; see that README for why.
+
 ### F#
 
 F# has neither source generators nor partial classes, which used to make the

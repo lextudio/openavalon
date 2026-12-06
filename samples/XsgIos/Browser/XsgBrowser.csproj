@@ -1,0 +1,75 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- The WebAssembly spike: the XSG-compiled WPF view of ../Ui through ../Shared/WpfSurfaceHost.cs on a browser canvas.
+       WebGPU comes from ProGPU.Browser (navigator.gpu behind an ordinary WgpuContext), built from the ProGPU source that
+       LibreWPF pins. The LibreWPF closure is referenced by path from the Ui build output (build ../Ui first). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- WPF reads culture data (en-US font names, language tags): ship ICU instead of invariant mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <!-- ProGPU's C++ text, geometry and document engine is linked into dotnet.wasm. -->
+    <WasmBuildNative>true</WasmBuildNative>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <PublishTrimmed>false</PublishTrimmed>
+    <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/Debug/net10.0-windows/</XsgUiOutput>
+    <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/</XsgProGpu>
+    <XsgProGpuWasmLib>$(XsgProGpu)artifacts/progpu-native/build-dotnet-wasm/progpu_native.a</XsgProGpuWasmLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(XsgProGpu)src/ProGPU.Browser/ProGPU.Browser.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Mach-O Win32 shims of the desktop lane, and the ProGPU assemblies the ProGPU.Browser source build supplies. -->
+    <_XsgExclude Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+    <_XsgExclude Include="ProGPU.Backend;ProGPU.Compute;ProGPU.Scene;ProGPU.Text;ProGPU.Text.Shaping;ProGPU.Transpiler;ProGPU.Vector;ProGPU.WinRT" />
+    <_XsgManaged Include="$(XsgUiOutput)*.dll" />
+    <_XsgManaged Remove="@(_XsgExclude->'$(XsgUiOutput)%(Identity).dll')" />
+    <Reference Include="@(_XsgManaged)" Private="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <NativeFileReference Include="$(XsgProGpuWasmLib)" />
+    <!-- WgpuContext's iOS-only static-resolver import, as in ProGPU.Samples.Browser. -->
+    <NativeFileReference Include="$(XsgProGpu)src/ProGPU.Backend/Native/progpu-static-resolver-stub.c" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- The renderer objects in the engine call the WebGPU C API; Emscripten's emdawnwebgpu port supplies it. -->
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) --use-port=emdawnwebgpu:cpp_bindings=false</EmccExtraLDFlags>
+    <!-- A port unpacks into the Emscripten cache, and the workload's cache is read-only: use a writable copy. -->
+    <WasmCachePath>$(MSBuildThisFileDirectory)obj/emcache/</WasmCachePath>
+  </PropertyGroup>
+  <Target Name="XsgPrepareEmscriptenCache" BeforeTargets="Build" Condition="!Exists('$(WasmCachePath)sysroot')">
+    <ItemGroup>
+      <_XsgEmCache Include="$(EmscriptenCacheSdkCacheDir)/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_XsgEmCache)" DestinationFiles="@(_XsgEmCache->'$(WasmCachePath)%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+  <ItemGroup>
+    <!-- No system fonts in a browser: serve one; Program writes it to the virtual file system for ApplicationFonts. -->
+    <Content Include="$(XsgProGpu)src/ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" Link="wwwroot/fonts/Inter-Regular.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ProGPU's browser shell (WebGPU dispatcher, animation frames, canvas metrics) is the page's entry module. -->
+    <Content Include="$(XsgProGpu)src/ProGPU.Browser/BrowserAssets/progpu-browser.js" Link="wwwroot/main.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Update="wwwroot/index.html;wwwroot/xsg-input.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="$(XsgProGpu)src/ProGPU.Browser/BrowserAssets/progpu-browser-host.js" Link="wwwroot/progpu-browser-host.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+  <Target Name="XsgRemoveRuntimeWindowsBase" AfterTargets="ResolveReferences">
+    <!-- The browser runtime pack's WindowsBase facade would shadow LibreWPF's WindowsBase. -->
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                               Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'WindowsBase' And '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'Microsoft.NETCore.App.Runtime.Mono.browser-wasm'" />
+    </ItemGroup>
+  </Target>
+  <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(XsgUiOutput)XsgIos.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug)." />
+    <Error Condition="!Exists('$(XsgProGpuWasmLib)')" Text="$(XsgProGpuWasmLib) is missing: build ProGPU.Native with .NET's Emscripten (see README)." />
+  </Target>
+</Project>
