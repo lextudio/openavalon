@@ -36,6 +36,7 @@ public sealed class App : System.Windows.Application
 #if IOS || ANDROID
         LibreWPF.Hosting.AppLifecycle.EnteredBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.EnteredBackground");
         LibreWPF.Hosting.AppLifecycle.LeavingBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.LeavingBackground");
+        InsetsProbe.Attach(MainWindow);
 #endif
         MainWindow.Show();
         // XSG_DIALOG=1 (iOS: SIMCTL_CHILD_XSG_DIALOG=1; Android: adb shell setprop debug.mono.env XSG_DIALOG=1) shows a small
