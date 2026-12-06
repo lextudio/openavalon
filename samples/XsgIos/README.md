@@ -36,10 +36,11 @@ source root, because WPF hit-tests in the root's own untransformed space.
 |---|---|
 | `Ui/` | `XsgIos.Ui`: an ordinary LibreWPF library, XAML compiled by XSG, with the in-box Aero2 theme compiled by XSG (shared with `../XsgNativeAot/Theme`) as the system theme |
 | `Theme/` | `XsgIos.FluentTheme`: LibreWPF's `Fluent.Light.xaml` compiled by XSG; `MainView` merges it as an application dictionary (Fluent sets `OverridesDefaultStyle`, which a system theme may not) |
-| `Shared/` | `WpfSurfaceHost`, compiled into both of the following |
+| `Shared/` | `WpfSurfaceHost`, compiled into `MacCheck/` and `App/` |
 | `MacCheck/` | the same path on macOS, offscreen (headless wgpu device, no window): renders, taps the button, checks the click |
-| `App/` | the iOS app: `UIWindowScene`, a `CAMetalLayer` view, Dawn (`DawnGpuContext.CreateNativePresentation`), `CADisplayLink`, touches |
-| `Android/` | the Android app: an `Activity` with a `SurfaceView`, `ANativeWindow` to Dawn (Vulkan), `Choreographer`, `MotionEvent` |
+| `App/` | `Xsg.csproj`, one app for iOS and Android (`net10.0-ios;net10.0-android`); each platform compiles only its own entry point |
+| `App/Platforms/iOS/` | `UIWindowScene`, a `CAMetalLayer` view, Dawn (`DawnGpuContext.CreateNativePresentation`), `CADisplayLink`, touches |
+| `App/Platforms/Android/` | an `Activity` with a `SurfaceView`, `ANativeWindow` to Dawn (Vulkan), `Choreographer`, `MotionEvent` |
 
 Packages and the XSG generator come from the NativeAOT sample (`../XsgNativeAot`: run its `prepare.sh` first; `NuGet.config`
 here uses its `packages` folder).
@@ -56,8 +57,8 @@ dotnet build Ui -c Debug
 dotnet build MacCheck -c Debug && MacCheck/bin/Debug/net10.0-windows/osx-arm64/XsgIos.MacCheck /tmp/xsgios   # PASS + before/after.bmp
 ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh                                                    # Dawn XCFramework (once)
 ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios                                          # ProGPU C++ engine (once)
-dotnet build App -c Debug -r iossimulator-arm64
-xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/XsgIos.app && xcrun simctl launch booted com.lextudio.xsgios
+dotnet build App -c Debug -f net10.0-ios -r iossimulator-arm64
+xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/Xsg.app && xcrun simctl launch booted com.lextudio.xsg
 ```
 
 Android (`sudo dotnet workload install android`; an arm64 emulator or device):
@@ -65,9 +66,9 @@ Android (`sudo dotnet workload install android`; an arm64 emulator or device):
 ```bash
 ANDROID_HOME=~/Library/Android/sdk ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh arm64     # Dawn (once)
 ANDROID_HOME=~/Library/Android/sdk ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh android    # C++ engine (once)
-dotnet build Android -c Debug -p:AndroidSdkDirectory=$HOME/Library/Android/sdk
-adb install -r Android/bin/Debug/net10.0-android/android-arm64/com.lextudio.xsgandroid-Signed.apk
-adb shell monkey -p com.lextudio.xsgandroid -c android.intent.category.LAUNCHER 1
+dotnet build App -c Debug -f net10.0-android -p:AndroidSdkDirectory=$HOME/Library/Android/sdk
+adb install -r App/bin/Debug/net10.0-android/android-arm64/com.lextudio.xsg-Signed.apk
+adb shell am start -n "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER com.lextudio.xsg | tail -1 | tr -d '\r')"
 ```
 
 On the emulator, two local patches are needed first (see Android gaps below).
@@ -110,7 +111,7 @@ On the emulator, two local patches are needed first (see Android gaps below).
    interop needs `libprogpu_native_text.a` (and siblings), which the lane builds and leaves out; the MIL channel's
    `build_scene` is not in the mobile build at all. Also, the iOS DllImport resolver (`NativeDawnAdapter`) maps only
    `progpu_native_dawn` to the main program, while the text, geometry and document entry points import `progpu_native`,
-   and the app's exported-symbols list hides them. `App/XsgIos.csproj` works around all three for the simulator (links the
+   and the app's exported-symbols list hides them. `App/Xsg.csproj` works around all three for the simulator (links the
    component libraries from the build tree, exports `progpu_native_{text,geometry,document,hinted,get}_*`, sets a
    resolver). ProGPU's own iOS sample never needs them because ProGPU.WinUI shapes text in managed code.
 

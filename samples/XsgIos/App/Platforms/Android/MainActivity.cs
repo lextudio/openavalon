@@ -14,7 +14,7 @@ using XsgIos.Ui;
 namespace XsgAndroid;
 
 /// <summary>One SurfaceView, one Dawn device, one WPF PresentationSource; Choreographer drives dispatcher, layout and frames.</summary>
-[Activity(Label = "XSG Android", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar",
+[Activity(Label = "XSG", MainLauncher = true, Theme = "@android:style/Theme.Material.Light.NoActionBar",
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.Density)]
 public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Choreographer.IFrameCallback, View.IOnTouchListener
 {

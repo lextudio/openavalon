@@ -1,6 +1,6 @@
 <Project Sdk="LibreWPF.Sdk">
   <!-- The WPF part of the iOS spike: an ordinary LibreWPF library whose XAML is compiled by XSG (no BAML, no System.Xaml at run time).
-       It targets net10.0-windows like every LibreWPF assembly; the iOS app references its output by path (see ../App/XsgIos.csproj). -->
+       It targets net10.0-windows like every LibreWPF assembly; the mobile app references its output by path (see ../App/Xsg.csproj). -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>Library</OutputType>
