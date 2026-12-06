@@ -1,0 +1,17 @@
+<Project Sdk="LibreWPF.Sdk">
+  <!-- Checks the iOS adapter (../Shared/WpfSurfaceHost.cs) on macOS, offscreen: no Window, no Silk window host, no iOS workload. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ProGpuWpfUseWpfMarkup>false</ProGpuWpfUseWpfMarkup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" />
+    <ProjectReference Include="../Ui/XsgIos.Ui.csproj" />
+  </ItemGroup>
+</Project>

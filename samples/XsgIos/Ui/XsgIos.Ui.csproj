@@ -1,0 +1,23 @@
+<Project Sdk="LibreWPF.Sdk">
+  <!-- The WPF part of the iOS spike: an ordinary LibreWPF library whose XAML is compiled by XSG (no BAML, no System.Xaml at run time).
+       It targets net10.0-windows like every LibreWPF assembly; the iOS app references its output by path (see ../App/XsgIos.csproj). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Library</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseLibreWpfXamlSourceGenerator>true</UseLibreWpfXamlSourceGenerator>
+    <ProGpuWpfUseWpfMarkup>false</ProGpuWpfUseWpfMarkup>
+    <ImportFrameworkWinFXTargets>true</ImportFrameworkWinFXTargets>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Put the whole managed closure (LibreWPF, ProGPU, their managed dependencies) next to the library for the iOS app to pick up. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="MainView.xaml" />
+    <!-- The real in-box Aero2 theme compiled by XSG, shared with the NativeAOT sample. -->
+    <ProjectReference Include="../../XsgNativeAot/Theme/XsgAot.Theme.csproj" />
+  </ItemGroup>
+  <Import Project="../../XsgNativeAot/XsgLocal.targets" />
+</Project>
