@@ -8,7 +8,7 @@ using ProGPU.Backend.Dawn;
 using Silk.NET.WebGPU;
 using TextureView = Silk.NET.WebGPU.TextureView;
 using SurfaceTexture = Silk.NET.WebGPU.SurfaceTexture;
-using XsgApp;
+using LibreWPF.Hosting;
 using XsgApp.Ui;
 
 namespace XsgAndroid;
@@ -22,7 +22,7 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
     private SurfaceView? _view;
     private nint _nativeWindow;
     private DawnGpuContext? _dawn;
-    private WpfSurfaceHost? _host;
+    private LibreWpfSurfaceHost? _host;
     private MainView? _content;
     private uint _width, _height;
     private bool _frameScheduled;
@@ -45,13 +45,6 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         _view.Holder!.AddCallback(this);
         _view.SetOnTouchListener(this);
         SetContentView(_view);
-        // The page is light and runs under the system bars: ask for dark status and navigation bar icons.
-        if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window?.InsetsController is { } bars)
-        {
-            const int light = (int)(Android.Views.WindowInsetsControllerAppearance.LightStatusBars |
-                                    Android.Views.WindowInsetsControllerAppearance.LightNavigationBars);
-            bars.SetSystemBarsAppearance(light, light);
-        }
     }
 
     public void SurfaceCreated(ISurfaceHolder holder) { }
@@ -92,9 +85,10 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         _ = new System.Windows.Application();
         MainView.EnsureTheme();
         double scale = Resources!.DisplayMetrics!.Density;
-        _host = new WpfSurfaceHost(context, context.SwapChainFormat);
+        _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         _content = new MainView();
         new System.Windows.Window { Title = "XSG", Content = _content }.Show();
+        ApplySystemBarIcons();
         _host.Resize(_width, _height, scale);
         ApplyInsets();
         Android.Util.Log.Info(Tag, $"started: {_width}x{_height} @{scale} format={context.SwapChainFormat}");
@@ -150,7 +144,7 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
         WgpuContext context = _dawn.Context;
         _host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
-        WpfSurfaceHost.PumpDispatcher();
+        LibreWpfSurfaceHost.PumpDispatcher();
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(_width, _height)) return;
@@ -207,4 +201,13 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
 
     [System.Runtime.InteropServices.DllImport("android", EntryPoint = "ANativeWindow_fromSurface")]
     private static extern nint ANativeWindowFromSurface(nint environment, nint surface);
+
+    // The page runs under the system bars: dark icons over a light page, light ones over a dark page (the host decides from the background).
+    private void ApplySystemBarIcons()
+    {
+        if (_host == null || !OperatingSystem.IsAndroidVersionAtLeast(30) || Window?.InsetsController is not { } bars) return;
+        const int light = (int)(Android.Views.WindowInsetsControllerAppearance.LightStatusBars |
+                                Android.Views.WindowInsetsControllerAppearance.LightNavigationBars);
+        bars.SetSystemBarsAppearance(_host.PrefersDarkSystemBarIcons ? light : 0, light);
+    }
 }

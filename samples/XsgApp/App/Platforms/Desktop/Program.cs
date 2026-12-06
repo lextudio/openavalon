@@ -5,7 +5,7 @@ namespace XsgDesktop;
 
 /// <summary>
 /// The desktop head: ordinary WPF. LibreWPF's own window host (Silk on macOS/Linux, Win32 on Windows) owns the surface and
-/// input, so WpfSurfaceHost is not involved. Run with "check" to click the button once rendered and exit 0 when it counts;
+/// input, so the SDK's phone host (LibreWpfSurfaceHost) is not involved. Run with "check" to click the button once rendered and exit 0 when it counts;
 /// on macOS, XSG_CAPTURE=&lt;png&gt; saves the window after the first frames (README screenshot) and exits.
 /// </summary>
 public static class Program

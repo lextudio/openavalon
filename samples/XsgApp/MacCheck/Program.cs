@@ -2,7 +2,7 @@ using System.IO;
 using System.Windows;
 using ProGPU.Backend;
 using Silk.NET.WebGPU;
-using XsgApp;
+using LibreWPF.Hosting;
 using XsgApp.Ui;
 
 // Offscreen run of the exact path the iOS app takes: portable PresentationSource + ProGpuWpfCompositionTarget + source input.
@@ -19,10 +19,10 @@ MainView.EnsureTheme();
 var context = new WgpuContext();
 context.Initialize(null);
 var view = new MainView();
-using var host = new WpfSurfaceHost(context, TextureFormat.Rgba8Unorm, view);
+using var host = new LibreWpfSurfaceHost(context, TextureFormat.Rgba8Unorm, view);
 uint pw = (uint)(Width * Scale), ph = (uint)(Height * Scale);
 host.Resize(pw, ph, Scale);
-WpfSurfaceHost.PumpDispatcher();
+LibreWpfSurfaceHost.PumpDispatcher();
 
 using var texture = new GpuTexture(context, pw, ph, TextureFormat.Rgba8Unorm,
     TextureUsage.RenderAttachment | TextureUsage.CopySrc | TextureUsage.TextureBinding, "XsgAppCheck");
@@ -44,9 +44,9 @@ view.PreviewMouseUp += (_, e) => Console.WriteLine($"trace PreviewMouseUp src={e
 view.PreviewMouseMove += (_, e) => Console.WriteLine($"trace PreviewMouseMove src={e.OriginalSource?.GetType().Name}");
 bool down = host.PointerDown(x, y);
 Console.WriteLine($"trace after down: pressed={view.TapButton.IsPressed} captured={System.Windows.Input.Mouse.Captured?.GetType().Name} over={view.TapButton.IsMouseOver} directlyOver={System.Windows.Input.Mouse.DirectlyOver?.GetType().Name}");
-WpfSurfaceHost.PumpDispatcher();
+LibreWpfSurfaceHost.PumpDispatcher();
 bool up = host.PointerUp(x, y);
-WpfSurfaceHost.PumpDispatcher();
+LibreWpfSurfaceHost.PumpDispatcher();
 Check(down && up, $"input accepted by the source at ({x},{y})");
 Check(view.Clicks == 1, $"click raised: clicks={view.Clicks} text='{view.CountLabel.Text}'");
 

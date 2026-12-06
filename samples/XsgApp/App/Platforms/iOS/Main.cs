@@ -6,7 +6,7 @@ using ProGPU.Backend;
 using ProGPU.Backend.Dawn;
 using Silk.NET.WebGPU;
 using UIKit;
-using XsgApp;
+using LibreWPF.Hosting;
 using XsgApp.Ui;
 
 // ProGPU's native renderer and text engine are linked statically into the app (progpu_native_dawn.xcframework).
@@ -46,11 +46,15 @@ sealed unsafe class WpfViewController : UIViewController
 {
     private MetalView? _view;
     private DawnGpuContext? _dawn;
-    private WpfSurfaceHost? _host;
+    private LibreWpfSurfaceHost? _host;
     private MainView? _content;
     private CADisplayLink? _displayLink;
 
     public override void LoadView() => View = _view = new MetalView(this);
+
+    // The page runs under the status bar: dark text over a light page, light over a dark one (the host decides from the background).
+    public override UIStatusBarStyle PreferredStatusBarStyle() =>
+        _host?.PrefersDarkSystemBarIcons == false ? UIStatusBarStyle.LightContent : UIStatusBarStyle.DarkContent;
 
     public override void ViewDidAppear(bool animated)
     {
@@ -78,9 +82,10 @@ sealed unsafe class WpfViewController : UIViewController
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         _ = new System.Windows.Application();
         MainView.EnsureTheme();
-        _host = new WpfSurfaceHost(context, context.SwapChainFormat);
+        _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         _content = new MainView();
         new System.Windows.Window { Title = "XSG", Content = _content }.Show();
+        SetNeedsStatusBarAppearanceUpdate();
         _host.Resize(pw, ph, scale);
         var insets = _view.SafeAreaInsets;
         _host.SetSafeArea(insets.Left, insets.Top, insets.Right, insets.Bottom);
@@ -96,7 +101,7 @@ sealed unsafe class WpfViewController : UIViewController
         WgpuContext context = _dawn.Context;
         var (pw, ph, scale) = _view!.DrawableMetrics();
         _host.Resize(pw, ph, scale);
-        WpfSurfaceHost.PumpDispatcher();
+        LibreWpfSurfaceHost.PumpDispatcher();
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(pw, ph)) return;

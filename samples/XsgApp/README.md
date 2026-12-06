@@ -4,7 +4,7 @@
 layout, text, control templates and touch input. The host is still sample-level (see the gaps below), and WebAssembly is
 not there yet (see the end of this file).
 
-![LibreWPF on the macOS desktop, the iOS simulator (iPhone 17, iOS 26.5) and the Android emulator (arm64, API 35)](docs/poster.png)
+![The OpenAvalon distribution of LibreWPF on the macOS desktop, the iOS simulator (iPhone 17, iOS 26.5) and the Android emulator (arm64, API 35)](docs/poster.png)
 
 Captured on the macOS desktop, the iOS simulator (iPhone 17, iOS 26.5) and the Android emulator (arm64, API 35); the
 device frames are illustrative. The raw captures are `docs/desktop.png`, `docs/ios.png` and `docs/android.png`.
@@ -18,7 +18,7 @@ built from the one `App/Xsg.csproj`:
   takes whatever height the screen leaves and the view fills a phone screen of any height.
 - **Desktop.** Ordinary WPF: a `Window` whose content is `MainView`, presented by LibreWPF's own macOS window host. Captured
   by the app itself (`XSG_CAPTURE=<png>`), which needs no Screen Recording permission.
-- **iOS.** The view is hosted on a `CAMetalLayer` through `Shared/WpfSurfaceHost.cs` and Dawn (Metal). The tap is a
+- **iOS.** The view is hosted on a `CAMetalLayer` through LibreWPF.Sdk's `LibreWpfSurfaceHost` and Dawn (Metal). The tap is a
   real simulator touch routed to WPF input.
 - **Android.** The same host on a `SurfaceView` through Dawn (Vulkan); the tap is `adb shell input tap`. Android's
   Roboto is one variable font; its bold and semibold weights are static instances LibreWPF generates from the `wght` axis.
@@ -40,7 +40,7 @@ already exist and have no window dependency:
 | `IPortableWindowActivationServiceRegistrar.TryProcessPresentationSourceInputEvent` (PresentationFramework) | routes raw pointer input into that source |
 | `ProGpuWpfCompositionTarget` (public constructor on any `WgpuContext`) | replays the WPF visual tree and renders it into a texture view |
 
-[`Shared/WpfSurfaceHost.cs`](Shared/WpfSurfaceHost.cs) joins them (about 100 lines). The platform supplies only a
+LibreWPF.Sdk's `LibreWPF.Hosting.LibreWpfSurfaceHost` joins them (it began here as `Shared/WpfSurfaceHost.cs`; the SDK compiles it into every phone and browser head, and `EnableLibreWpfSurfaceHost=true` into `MacCheck/`). The platform supplies only a
 `WgpuContext`, a frame clock, a drawable and pointer events. The device scale goes in a `LayoutTransform` *below* the
 source root, because WPF hit-tests in the root's own untransformed space.
 
@@ -50,7 +50,6 @@ source root, because WPF hit-tests in the root's own untransformed space.
 |---|---|
 | `Ui/` | `XsgApp.Ui`: an ordinary LibreWPF library, XAML compiled by XSG, with the in-box Aero2 theme compiled by XSG (shared with `../XsgNativeAot/Theme`) as the system theme |
 | `Theme/` | `XsgApp.FluentTheme`: LibreWPF's `Fluent.Light.xaml` compiled by XSG; `MainView` merges it as an application dictionary (Fluent sets `OverridesDefaultStyle`, which a system theme may not) |
-| `Shared/` | `WpfSurfaceHost`, compiled into `MacCheck/` and `App/` |
 | `MacCheck/` | the same path on macOS, offscreen (headless wgpu device, no window): renders, taps the button, checks the click |
 | `App/` | `Xsg.csproj`, one `LibreWPF.Sdk` project for the desktop, iOS, Android and the browser (`net10.0-desktop;net10.0-ios;net10.0-android`, plus `net11.0-browser` with `-p:XsgBrowser=true`); the SDK gives each target framework its platform's SDK and compiles `Platforms/<platform>/` only for that platform |
 | `App/Platforms/Desktop/` | ordinary WPF: a `Window` with `MainView`, presented by LibreWPF's own window host (`check` clicks once and exits 0) |
@@ -107,7 +106,7 @@ On the emulator, two local patches are needed first (see Android gaps below).
 - **Fluent theme (2026-12-05):** the page uses Fluent cards, `AccentButtonStyle`, CheckBox, RadioButton, Slider and
   ProgressBar on both platforms. The CheckBox glyph needs LibreWPF's symbol font (`LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf`):
   iOS bundles it at that path; Android ships it as an asset, and `MainActivity` copies it out and registers it with
-  `ApplicationFonts.AddFile`. `WpfSurfaceHost` binds its root background to the content's background, so the safe areas
+  `ApplicationFonts.AddFile`. `LibreWpfSurfaceHost` binds its root background to the content's background, so the safe areas
   take the page colour instead of black.
 - **SDK-managed assets (2026-12-06):** `App/Xsg.csproj` no longer lists fonts, natives or link flags per platform.
   LibreWPF.Sdk bundles the package fonts (iOS `BundleResource` under `LibreWPF/Fonts`, Android `AndroidAsset`, desktop
@@ -117,7 +116,7 @@ On the emulator, two local patches are needed first (see Android gaps below).
   Only the simulator workaround for the engine's component libraries (gap 0) stays in the project.
 - **Android emulator (arm64, API 35, SwiftShader Vulkan, 2026-12-05): works** with the two patches below. Dawn presents to
   the `SurfaceView` at 1080x2400 (density 2.625), system fonts from `/system/fonts`, the same XSG `Ui` assembly and
-  `WpfSurfaceHost` unchanged. Tapping the button raises `Click` ("Clicks: 1") and the CheckBox checks. Unlike iOS, no link
+  `LibreWpfSurfaceHost` unchanged. Tapping the button raises `Click` ("Clicks: 1") and the CheckBox checks. Unlike iOS, no link
   tricks: `libprogpu_native_dawn.so` exports the text, geometry and document entry points; a DllImport resolver maps
   `progpu_native` to it.
 
@@ -143,9 +142,12 @@ On the emulator, two local patches are needed first (see Android gaps below).
    component libraries from the build tree, exports `progpu_native_{text,geometry,document,hinted,get}_*`, sets a
    resolver). ProGPU's own iOS sample never needs them because ProGPU.WinUI shapes text in managed code.
 
-1. **Host abstraction.** Either extract an interface from `ProGpuWpfWindowHost` (what `WpfPortableWindowActivation` uses:
-   input, window events, render wakeups, update tick) or grow `WpfSurfaceHost` into a full single-surface host. Real
-   `Window`/`Application.Run`/`StartupUri` should then work on iOS with the window filling the scene.
+1. **Host abstraction.** Done for `Window` (2026-12-06): `LibreWpfSurfaceHost(context, format)` registers PresentationFramework's
+   portable window-activation callbacks itself (no `ProGpuWpfWindowHost`, no Silk), so `new Window { Content = ... }.Show()`
+   fills the screen on iOS and Android; the device scale sits on the window's template root, the safe area is its border in
+   its own background, and `PrefersDarkSystemBarIcons` (from that background) picks the status-bar icon colour. Still open:
+   `Application.Run` / `StartupUri` (the platform owns the run loop, so the heads would need generated entry points that
+   raise `Startup` without blocking), `Closing`/`Closed` from a host-side close, and more than one window at a time.
 2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
    every head takes `Ui` through a `ProjectReference`. LibreWPF.Sdk filters what a phone must not pack: the macOS Win32
    shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph (`android-arm64`

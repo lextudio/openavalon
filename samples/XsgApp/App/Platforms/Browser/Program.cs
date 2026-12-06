@@ -2,7 +2,7 @@ using System.Runtime.InteropServices.JavaScript;
 using ProGPU.Backend;
 using ProGPU.Browser;
 using Silk.NET.WebGPU;
-using XsgApp;
+using LibreWPF.Hosting;
 using XsgApp.Ui;
 
 namespace XsgBrowser;
@@ -10,7 +10,7 @@ namespace XsgBrowser;
 /// <summary>One canvas, the browser's WebGPU device behind a WgpuContext, one WPF PresentationSource.</summary>
 public static partial class Program
 {
-    private static WpfSurfaceHost? s_host;
+    private static LibreWpfSurfaceHost? s_host;
     private static MainView? s_content;
 
     public static async Task Main()
@@ -44,7 +44,7 @@ public static partial class Program
             MainView.EnsureTheme();
             s_content = new MainView { FontFamily = new System.Windows.Media.FontFamily("Inter") };
             var (w, h, scale) = Metrics();
-            s_host = new WpfSurfaceHost(context, context.SwapChainFormat, s_content);
+            s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat, s_content);
             s_host.Resize(w, h, scale);
             Console.WriteLine($"[XsgBrowser] started: {w}x{h} @{scale} format={context.SwapChainFormat} adapter={capabilities.AdapterName}");
             Install("#progpu-canvas");
@@ -67,7 +67,7 @@ public static partial class Program
         if (s_host == null) return;
         var (w, h, scale) = Metrics();
         s_host.Resize(w, h, scale);
-        WpfSurfaceHost.PumpDispatcher();
+        LibreWpfSurfaceHost.PumpDispatcher();
         if (!context.TryReconfigureIfNeeded(w, h)) return;
         var surfaceTexture = new SurfaceTexture();
         context.Api.SurfaceGetCurrentTexture(context.Surface, &surfaceTexture);
