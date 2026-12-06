@@ -74,6 +74,9 @@ public sealed class App : System.Windows.Application
         // with MAUI Essentials probes (EssentialsProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_ESSENTIALS") == "1")
             EssentialsProbe.Show(MainWindow);
+        // XSG_TEXT=1: a card with text, number and password boxes for the platform keyboard (TextProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_TEXT") == "1")
+            TextProbe.Show(MainWindow);
 #endif
     }
 
