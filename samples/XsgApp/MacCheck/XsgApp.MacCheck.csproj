@@ -12,6 +12,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
-    <ProjectReference Include="../Ui/XsgIos.Ui.csproj" />
+    <ProjectReference Include="../Ui/XsgApp.Ui.csproj" />
   </ItemGroup>
 </Project>

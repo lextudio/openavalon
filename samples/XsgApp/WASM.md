@@ -15,7 +15,7 @@ ProGPU's move to request structs, is expected in the .NET 12 cycle and should re
 The `net11.0-browser` target (`App/Platforms/Browser/`, `App/wwwroot/`) hosts the same `Ui` and `WpfSurfaceHost` on a canvas: ProGPU.Browser (built from the ProGPU source LibreWPF pins)
 puts `navigator.gpu` behind an ordinary `WgpuContext`, `progpu-browser.js` is the page's entry module, and
 `wwwroot/xsg-input.js` forwards canvas pointer events. Requires `sudo dotnet workload install wasm-tools`; build with
-`dotnet build App -f net11.0-browser`. It is `net11.0` because SDK 11 builds `net10.0` wasm only with `wasm-tools-net10`.
+`dotnet build App -f net11.0-browser -p:XsgBrowser=true` (the target is opt-in). It is `net11.0` because SDK 11 builds `net10.0` wasm only with `wasm-tools-net10`.
 
 ## Building progpu_native.a
 

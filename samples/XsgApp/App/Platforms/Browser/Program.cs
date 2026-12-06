@@ -2,8 +2,8 @@ using System.Runtime.InteropServices.JavaScript;
 using ProGPU.Backend;
 using ProGPU.Browser;
 using Silk.NET.WebGPU;
-using XsgIos;
-using XsgIos.Ui;
+using XsgApp;
+using XsgApp.Ui;
 
 namespace XsgBrowser;
 

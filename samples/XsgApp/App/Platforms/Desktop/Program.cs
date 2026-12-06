@@ -1,5 +1,5 @@
 using System.Windows;
-using XsgIos.Ui;
+using XsgApp.Ui;
 
 namespace XsgDesktop;
 

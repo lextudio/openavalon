@@ -10,8 +10,8 @@
     <ImportFrameworkWinFXTargets>true</ImportFrameworkWinFXTargets>
     <Nullable>enable</Nullable>
     <IsAotCompatible>true</IsAotCompatible>
-    <AssemblyName>XsgIos.FluentTheme</AssemblyName>
-    <RootNamespace>XsgIos.FluentTheme</RootNamespace>
+    <AssemblyName>XsgApp.FluentTheme</AssemblyName>
+    <RootNamespace>XsgApp.FluentTheme</RootNamespace>
     <XsgFluentRoot>$(MSBuildThisFileDirectory)../../../LibreWPF/src/Microsoft.DotNet.Wpf/src/Themes/PresentationFramework.Fluent/</XsgFluentRoot>
     <!-- Printing is Windows-only (System.Printing is C++/CLI): the document viewers get no style on this platform. -->
     <LibreWpfXsgExcludeTargetTypes>DocumentViewer,FlowDocumentReader,FlowDocumentScrollViewer,FlowDocumentPageViewer,FlowDocument,FixedDocument,FixedDocumentSequence</LibreWpfXsgExcludeTargetTypes>

@@ -64,19 +64,19 @@ To port an existing Windows WPF app, see
 
 ### Desktop, iOS and Android from one project
 
-[samples/XsgIos](samples/XsgIos/README.md) builds one project for the desktop, iOS, Android and the browser. It runs the
+[samples/XsgApp](samples/XsgApp/README.md) builds one project for the desktop, iOS, Android and the browser. It runs the
 same XSG-compiled LibreWPF view, with the Fluent theme, in a macOS desktop window (left), on the iOS simulator (Dawn on
 Metal, middle) and on the Android emulator (Dawn on Vulkan, right), each after one tap. Layout, text, templates, and
 touch input are real; the host is a small sample-level surface, not yet a packaged mobile `Window`.
 
 <p>
-  <img src="samples/XsgIos/docs/desktop.png" alt="LibreWPF on the macOS desktop" height="480" />
-  <img src="samples/XsgIos/docs/ios.png" alt="LibreWPF on the iOS simulator" height="480" />
-  <img src="samples/XsgIos/docs/android.png" alt="LibreWPF on the Android emulator" height="480" />
+  <img src="samples/XsgApp/docs/desktop.png" alt="LibreWPF on the macOS desktop" height="480" />
+  <img src="samples/XsgApp/docs/ios.png" alt="LibreWPF on the iOS simulator" height="480" />
+  <img src="samples/XsgApp/docs/android.png" alt="LibreWPF on the Android emulator" height="480" />
 </p>
 
 WebAssembly starts and lays out, but stops at the first native text call; see
-[samples/XsgIos/WASM.md](samples/XsgIos/WASM.md) for why.
+[samples/XsgApp/WASM.md](samples/XsgApp/WASM.md) for why.
 
 ### F#
 

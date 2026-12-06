@@ -6,8 +6,8 @@ using ProGPU.Backend;
 using ProGPU.Backend.Dawn;
 using Silk.NET.WebGPU;
 using UIKit;
-using XsgIos;
-using XsgIos.Ui;
+using XsgApp;
+using XsgApp.Ui;
 
 // ProGPU's native renderer and text engine are linked statically into the app (progpu_native_dawn.xcframework).
 // ProGPU.Backend.Native maps only "progpu_native_dawn" to the main program on iOS (NativeDawnAdapter); its text and

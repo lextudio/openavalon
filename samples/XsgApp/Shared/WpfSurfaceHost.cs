@@ -8,7 +8,7 @@ using ProGPU.Wpf.Interop;
 using Silk.NET.WebGPU;
 using ProGpuCompositor = global::ProGPU.Scene.Compositor;
 
-namespace XsgIos;
+namespace XsgApp;
 
 /// <summary>
 /// Hosts a WPF element on one GPU surface without a WPF <see cref="Window"/> and without the Silk-bound

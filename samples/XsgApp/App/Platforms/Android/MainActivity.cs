@@ -8,8 +8,8 @@ using ProGPU.Backend.Dawn;
 using Silk.NET.WebGPU;
 using TextureView = Silk.NET.WebGPU.TextureView;
 using SurfaceTexture = Silk.NET.WebGPU.SurfaceTexture;
-using XsgIos;
-using XsgIos.Ui;
+using XsgApp;
+using XsgApp.Ui;
 
 namespace XsgAndroid;
 

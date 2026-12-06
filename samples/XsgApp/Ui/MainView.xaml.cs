@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 
-namespace XsgIos.Ui;
+namespace XsgApp.Ui;
 
 public partial class MainView : UserControl
 {
@@ -58,12 +58,12 @@ public partial class MainView : UserControl
     public static void EnsureTheme()
     {
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgAot.Theme.Marker).TypeHandle);
-        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgIos.FluentTheme.Marker).TypeHandle);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgApp.FluentTheme.Marker).TypeHandle);
         if (Application.Current is { } app && app.Resources.MergedDictionaries.Count == 0)
         {
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
-                Source = new Uri("pack://application:,,,/XsgIos.FluentTheme;component/Themes/Fluent.Light.xaml", UriKind.Absolute)
+                Source = new Uri("pack://application:,,,/XsgApp.FluentTheme;component/Themes/Fluent.Light.xaml", UriKind.Absolute)
             });
         }
     }

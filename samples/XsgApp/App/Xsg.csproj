@@ -17,7 +17,9 @@
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(XsgPlatform)' != 'browser' and '$(XsgPlatform)' != 'windows'" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0-windows;net10.0-ios;net10.0-android;net11.0-browser</TargetFrameworks>
+    <TargetFrameworks>net10.0-windows;net10.0-ios;net10.0-android</TargetFrameworks>
+    <!-- The browser target builds but does not run yet (../WASM.md), and its native link is slow: opt in with -p:XsgBrowser=true. -->
+    <TargetFrameworks Condition="'$(XsgBrowser)' == 'true'">$(TargetFrameworks);net11.0-browser</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -58,7 +60,7 @@
     <RuntimeIdentifier>$(XsgDesktopRuntime)</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup Condition="'$(XsgPlatform)' == 'windows'">
-    <ProjectReference Include="../Ui/XsgIos.Ui.csproj" />
+    <ProjectReference Include="../Ui/XsgApp.Ui.csproj" />
     <!-- Saves the window on macOS without the Screen Recording permission (shared with the NativeAOT sample). -->
     <Compile Include="../../XsgNativeAot/MacWindowCapture.cs" Link="Platforms/Desktop/MacWindowCapture.cs" />
   </ItemGroup>
@@ -189,7 +191,7 @@
   </Target>
 
   <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
-    <Error Condition="'$(XsgPlatform)' != 'windows' and !Exists('$(XsgUiOutput)XsgIos.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgIos.Ui.dll is missing." />
+    <Error Condition="'$(XsgPlatform)' != 'windows' and !Exists('$(XsgUiOutput)XsgApp.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgApp.Ui.dll is missing." />
     <Error Condition="'$(XsgPlatform)' == 'ios' and !Exists('$(ProGpuNativeDawnIOSXCFramework)')" Text="ProGPU native for iOS is missing: run LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios." />
     <Error Condition="'$(XsgPlatform)' == 'ios' and !Exists('$(ProGpuDawnIOSXCFramework)')" Text="Dawn for iOS is missing: run LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh." />
     <Error Condition="'$(XsgPlatform)' == 'browser' and !Exists('$(XsgProGpuWasmLib)')" Text="$(XsgProGpuWasmLib) is missing: build ProGPU.Native with .NET's Emscripten (see ../WASM.md)." />

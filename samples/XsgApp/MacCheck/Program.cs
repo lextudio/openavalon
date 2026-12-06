@@ -2,11 +2,11 @@ using System.IO;
 using System.Windows;
 using ProGPU.Backend;
 using Silk.NET.WebGPU;
-using XsgIos;
-using XsgIos.Ui;
+using XsgApp;
+using XsgApp.Ui;
 
 // Offscreen run of the exact path the iOS app takes: portable PresentationSource + ProGpuWpfCompositionTarget + source input.
-// Usage: XsgIos.MacCheck [output-dir]   (writes before.bmp / after.bmp; exit code 0 = PASS)
+// Usage: XsgApp.MacCheck [output-dir]   (writes before.bmp / after.bmp; exit code 0 = PASS)
 const uint Width = 375, Height = 320;
 const double Scale = 2;
 string outDir = args.Length > 0 ? args[0] : Directory.GetCurrentDirectory();
@@ -25,7 +25,7 @@ host.Resize(pw, ph, Scale);
 WpfSurfaceHost.PumpDispatcher();
 
 using var texture = new GpuTexture(context, pw, ph, TextureFormat.Rgba8Unorm,
-    TextureUsage.RenderAttachment | TextureUsage.CopySrc | TextureUsage.TextureBinding, "XsgIosCheck");
+    TextureUsage.RenderAttachment | TextureUsage.CopySrc | TextureUsage.TextureBinding, "XsgAppCheck");
 
 bool ok = true;
 void Check(bool condition, string what) { Console.WriteLine((condition ? "ok   " : "FAIL ") + what); ok &= condition; }

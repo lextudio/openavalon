@@ -19,7 +19,7 @@
     <!-- The in-box Aero2 theme compiled by XSG (shared with the NativeAOT sample) as the system theme, and the in-box Fluent (light)
          dictionary compiled by XSG, merged into Application.Resources. -->
     <ProjectReference Include="../../XsgNativeAot/Theme/XsgAot.Theme.csproj" />
-    <ProjectReference Include="../Theme/XsgIos.Theme.csproj" />
+    <ProjectReference Include="../Theme/XsgApp.Theme.csproj" />
   </ItemGroup>
   <Import Project="../../XsgNativeAot/XsgLocal.targets" />
 </Project>
