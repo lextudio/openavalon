@@ -1,12 +1,20 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- The XSG mobile app: one project for iOS and Android that shows the XSG-compiled WPF view of ../Ui through
+<Project>
+  <!-- The XSG app: one project for iOS, Android and the browser that shows the XSG-compiled WPF view of ../Ui through
        ../Shared/WpfSurfaceHost.cs. Platform entry points live under Platforms/<platform>/ and compile only for their target.
-       LibreWPF assemblies target net10.0-windows, which a mobile project cannot reference through NuGet, so the managed
+       LibreWPF assemblies target net10.0-windows, which these targets cannot reference through NuGet, so the managed
        closure is referenced by path from the Ui build output (build ../Ui first). That is the TFM gap a real port closes.
-       Build one platform at a time with -f (a -r applies to every target framework). -->
+       Build one platform at a time with -f (a -r applies to every target framework).
+       The browser target needs the WebAssembly SDK, so the SDK is imported per target framework (the outer, dispatching
+       build uses Microsoft.NET.Sdk). It is net11.0: SDK 11 builds net10.0 wasm only with the wasm-tools-net10 workload.
+       The browser target builds but does not run yet: see ../WASM.md. -->
+  <PropertyGroup>
+    <XsgPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</XsgPlatform>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(XsgPlatform)' == 'browser'" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(XsgPlatform)' != 'browser'" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0-ios;net10.0-android</TargetFrameworks>
+    <TargetFrameworks>net10.0-ios;net10.0-android;net11.0-browser</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -14,7 +22,6 @@
     <ApplicationTitle>XSG</ApplicationTitle>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
-    <XsgPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</XsgPlatform>
     <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/Debug/net10.0-windows/</XsgUiOutput>
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
   </PropertyGroup>
@@ -24,20 +31,26 @@
     <Compile Remove="Platforms/**/*.cs" />
     <Compile Include="Platforms/iOS/**/*.cs" Condition="'$(XsgPlatform)' == 'ios'" />
     <Compile Include="Platforms/Android/**/*.cs" Condition="'$(XsgPlatform)' == 'android'" />
+    <Compile Include="Platforms/Browser/**/*.cs" Condition="'$(XsgPlatform)' == 'browser'" />
     <Compile Include="../Shared/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) shipped for the desktop lane: not loadable on mobile. -->
-    <_XsgNativeShim Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+    <!-- macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) shipped for the desktop lane: not loadable here. -->
+    <_XsgExclude Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+    <!-- In the browser, the ProGPU.Browser source build supplies these ProGPU assemblies. -->
+    <_XsgExclude Include="ProGPU.Backend;ProGPU.Compute;ProGPU.Scene;ProGPU.Text;ProGPU.Text.Shaping;ProGPU.Transpiler;ProGPU.Vector;ProGPU.WinRT"
+                 Condition="'$(XsgPlatform)' == 'browser'" />
     <_XsgManaged Include="$(XsgUiOutput)*.dll" />
-    <_XsgManaged Remove="@(_XsgNativeShim->'$(XsgUiOutput)%(Identity).dll')" />
+    <_XsgManaged Remove="@(_XsgExclude->'$(XsgUiOutput)%(Identity).dll')" />
     <Reference Include="@(_XsgManaged)" Private="true" />
   </ItemGroup>
 
   <!-- ===================================================================== iOS -->
   <PropertyGroup Condition="'$(XsgPlatform)' == 'ios'">
-    <RuntimeIdentifiers>iossimulator-arm64;ios-arm64</RuntimeIdentifiers>
+    <!-- Pick the iOS RID with -p:XsgIosRuntime=ios-arm64, not -r: a global -r reaches the browser target's restore too. -->
+    <XsgIosRuntime Condition="'$(XsgIosRuntime)' == ''">iossimulator-arm64</XsgIosRuntime>
+    <RuntimeIdentifier>$(XsgIosRuntime)</RuntimeIdentifier>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <AppBundleManifest>Platforms/iOS/Info.plist</AppBundleManifest>
     <ValidateXcodeVersion>false</ValidateXcodeVersion>
@@ -111,10 +124,60 @@
     <AndroidAsset Include="$(XsgUiOutput)LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" Link="Assets/LibreWPF.FluentSymbols.ttf" />
   </ItemGroup>
 
+  <!-- ================================================================= Browser -->
+  <PropertyGroup Condition="'$(XsgPlatform)' == 'browser'">
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <!-- WPF reads culture data (en-US font names, language tags): ship ICU instead of invariant mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <!-- ProGPU's C++ text, geometry and document engine is linked into dotnet.wasm. -->
+    <WasmBuildNative>true</WasmBuildNative>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <PublishTrimmed>false</PublishTrimmed>
+    <XsgProGpuSource>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/</XsgProGpuSource>
+    <XsgProGpuWasmLib>$(XsgProGpu)progpu-native/build-dotnet-wasm/progpu_native.a</XsgProGpuWasmLib>
+    <!-- The renderer objects in the engine call the WebGPU C API; Emscripten's emdawnwebgpu port supplies it. -->
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) --use-port=emdawnwebgpu:cpp_bindings=false</EmccExtraLDFlags>
+    <!-- A port unpacks into the Emscripten cache, and the workload's cache is read-only: use a writable copy. -->
+    <WasmCachePath>$(MSBuildThisFileDirectory)obj/emcache/</WasmCachePath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(XsgPlatform)' == 'browser'">
+    <ProjectReference Include="$(XsgProGpuSource)src/ProGPU.Browser/ProGPU.Browser.csproj" />
+    <NativeFileReference Include="$(XsgProGpuWasmLib)" />
+    <!-- WgpuContext's iOS-only static-resolver import, as in ProGPU.Samples.Browser. -->
+    <NativeFileReference Include="$(XsgProGpuSource)src/ProGPU.Backend/Native/progpu-static-resolver-stub.c" />
+    <!-- No system fonts in a browser: serve one; Program writes it to the virtual file system for ApplicationFonts. -->
+    <Content Include="$(XsgProGpuSource)src/ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" Link="wwwroot/fonts/Inter-Regular.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- ProGPU's browser shell (WebGPU dispatcher, animation frames, canvas metrics) is the page's entry module. -->
+    <Content Include="$(XsgProGpuSource)src/ProGPU.Browser/BrowserAssets/progpu-browser.js" Link="wwwroot/main.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Update="wwwroot/index.html;wwwroot/xsg-input.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="$(XsgProGpuSource)src/ProGPU.Browser/BrowserAssets/progpu-browser-host.js" Link="wwwroot/progpu-browser-host.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(XsgPlatform)' != 'browser'">
+    <None Remove="wwwroot/**" />
+    <Content Remove="wwwroot/**" />
+  </ItemGroup>
+  <Target Name="XsgPrepareEmscriptenCache" BeforeTargets="Build" Condition="'$(XsgPlatform)' == 'browser' and !Exists('$(WasmCachePath)sysroot')">
+    <ItemGroup>
+      <_XsgEmCache Include="$(EmscriptenCacheSdkCacheDir)/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_XsgEmCache)" DestinationFiles="@(_XsgEmCache->'$(WasmCachePath)%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+  <Target Name="XsgRemoveRuntimeWindowsBase" AfterTargets="ResolveReferences" Condition="'$(XsgPlatform)' == 'browser'">
+    <!-- The browser runtime pack's WindowsBase facade would shadow LibreWPF's WindowsBase. -->
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                               Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'WindowsBase' And '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'Microsoft.NETCore.App.Runtime.Mono.browser-wasm'" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(XsgUiOutput)XsgIos.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgIos.Ui.dll is missing." />
     <Error Condition="'$(XsgPlatform)' == 'ios' and !Exists('$(ProGpuNativeDawnIOSXCFramework)')" Text="ProGPU native for iOS is missing: run LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios." />
     <Error Condition="'$(XsgPlatform)' == 'ios' and !Exists('$(ProGpuDawnIOSXCFramework)')" Text="Dawn for iOS is missing: run LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh." />
+    <Error Condition="'$(XsgPlatform)' == 'browser' and !Exists('$(XsgProGpuWasmLib)')" Text="$(XsgProGpuWasmLib) is missing: build ProGPU.Native with .NET's Emscripten (see ../WASM.md)." />
     <Error Condition="'$(XsgPlatform)' == 'android' and !Exists('@(AndroidNativeLibrary)')" Text="Android native libraries are missing: run ProGPU's eng/build-webgpu-dawn-android.sh arm64 and eng/build-progpu-native-mobile.sh android." />
   </Target>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(XsgPlatform)' == 'browser'" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(XsgPlatform)' != 'browser'" />
 </Project>

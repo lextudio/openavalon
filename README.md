@@ -73,7 +73,8 @@ touch input are real; the host is a small sample-level surface, not yet a packag
   <img src="samples/XsgIos/docs/android.png" alt="LibreWPF on the Android emulator" height="480" />
 </p>
 
-WebAssembly starts and lays out, but stops at the first native text call; see that README for why.
+WebAssembly starts and lays out, but stops at the first native text call; see
+[samples/XsgIos/WASM.md](samples/XsgIos/WASM.md) for why.
 
 ### F#
 

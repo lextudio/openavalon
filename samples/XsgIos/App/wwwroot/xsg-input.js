@@ -1,7 +1,7 @@
 // Canvas pointer events -> XsgBrowser.Program.Pointer (device pixels), and a frame callback.
 export function install(selector) {
   const canvas = document.querySelector(selector);
-  const exportsPromise = globalThis.getDotnetRuntime(0).getAssemblyExports('XsgBrowser.dll');
+  const exportsPromise = globalThis.getDotnetRuntime(0).getAssemblyExports('Xsg.dll');
   exportsPromise.then(exports => {
     const pointer = exports.XsgBrowser.Program.Pointer;
     const send = (kind, e) => {
