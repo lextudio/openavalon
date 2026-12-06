@@ -82,12 +82,15 @@ public sealed unsafe class MainActivity : Activity, ISurfaceHolderCallback, Chor
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         RegisterSymbolFont();
-        _ = new System.Windows.Application();
+        var app = new System.Windows.Application();
+        app.Startup += (_, _) => Android.Util.Log.Info(Tag, "Application.Startup");
         MainView.EnsureTheme();
         double scale = Resources!.DisplayMetrics!.Density;
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         _content = new MainView();
-        new System.Windows.Window { Title = "XSG", Content = _content }.Show();
+        // As on the desktop: Run shows the main window. The platform owns the loop, so Run returns once the app has started
+        // (LibreWpfSurfaceHost tells PresentationFramework so) and every frame below keeps the dispatcher going.
+        app.Run(new System.Windows.Window { Title = "XSG", Content = _content });
         ApplySystemBarIcons();
         _host.Resize(_width, _height, scale);
         ApplyInsets();

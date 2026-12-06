@@ -145,9 +145,11 @@ On the emulator, two local patches are needed first (see Android gaps below).
 1. **Host abstraction.** Done for `Window` (2026-12-06): `LibreWpfSurfaceHost(context, format)` registers PresentationFramework's
    portable window-activation callbacks itself (no `ProGpuWpfWindowHost`, no Silk), so `new Window { Content = ... }.Show()`
    fills the screen on iOS and Android; the device scale sits on the window's template root, the safe area is its border in
-   its own background, and `PrefersDarkSystemBarIcons` (from that background) picks the status-bar icon colour. Still open:
-   `Application.Run` / `StartupUri` (the platform owns the run loop, so the heads would need generated entry points that
-   raise `Startup` without blocking), `Closing`/`Closed` from a host-side close, and more than one window at a time.
+   its own background, and `PrefersDarkSystemBarIcons` (from that background) picks the status-bar icon colour. `Application.Run(window)` works
+   too: the host sets PresentationFramework's `LibreWPF.Application.PlatformOwnsRunLoop` switch, so `Run` raises `Startup`,
+   handles `StartupUri`, shows the main window and returns, and each frame's `PumpDispatcher` keeps the application going
+   (both heads use it). Still open: generated platform entry points, `Closing`/`Closed` from a host-side close, and more than
+   one window at a time.
 2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
    every head takes `Ui` through a `ProjectReference`. LibreWPF.Sdk filters what a phone must not pack: the macOS Win32
    shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph (`android-arm64`

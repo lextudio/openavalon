@@ -80,11 +80,14 @@ sealed unsafe class WpfViewController : UIViewController
         WgpuContext context = _dawn.Context;
 
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
-        _ = new System.Windows.Application();
+        var app = new System.Windows.Application();
+        app.Startup += (_, _) => Console.WriteLine("[XsgIos] Application.Startup");
         MainView.EnsureTheme();
         _host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
         _content = new MainView();
-        new System.Windows.Window { Title = "XSG", Content = _content }.Show();
+        // As on the desktop: Run shows the main window. The platform owns the loop, so Run returns once the app has started
+        // (LibreWpfSurfaceHost tells PresentationFramework so) and every frame below keeps the dispatcher going.
+        app.Run(new System.Windows.Window { Title = "XSG", Content = _content });
         SetNeedsStatusBarAppearanceUpdate();
         _host.Resize(pw, ph, scale);
         var insets = _view.SafeAreaInsets;
