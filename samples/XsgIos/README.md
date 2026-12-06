@@ -1,7 +1,7 @@
-# XSG on iOS (spike)
+# XSG on iOS and Android (spike)
 
-Can a LibreWPF app whose XAML is compiled by XSG run on iOS? ProGPU already runs on iOS (`ProGPU.iOS`: UIKit,
-`CAMetalLayer`, Dawn); this spike checks the LibreWPF side.
+Can a LibreWPF app whose XAML is compiled by XSG run on iOS and Android? ProGPU already runs there (`ProGPU.iOS`: UIKit,
+`CAMetalLayer`, Dawn; `ProGPU.Android`: `SurfaceView`, Vulkan); this spike checks the LibreWPF side.
 
 ## The seam
 
@@ -28,6 +28,7 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `Shared/` | `WpfSurfaceHost`, compiled into both of the following |
 | `MacCheck/` | the same path on macOS, offscreen (headless wgpu device, no window): renders, taps the button, checks the click |
 | `App/` | the iOS app: `UIWindowScene`, a `CAMetalLayer` view, Dawn (`DawnGpuContext.CreateNativePresentation`), `CADisplayLink`, touches |
+| `Android/` | the Android app: an `Activity` with a `SurfaceView`, `ANativeWindow` to Dawn (Vulkan), `Choreographer`, `MotionEvent` |
 
 Packages and the XSG generator come from the NativeAOT sample (`../XsgNativeAot`: run its `prepare.sh` first; `NuGet.config`
 here uses its `packages` folder).
@@ -48,6 +49,18 @@ dotnet build App -c Debug -r iossimulator-arm64
 xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/XsgIos.app && xcrun simctl launch booted com.lextudio.xsgios
 ```
 
+Android (`sudo dotnet workload install android`; an arm64 emulator or device):
+
+```bash
+ANDROID_HOME=~/Library/Android/sdk ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh arm64     # Dawn (once)
+ANDROID_HOME=~/Library/Android/sdk ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh android    # C++ engine (once)
+dotnet build Android -c Debug -p:AndroidSdkDirectory=$HOME/Library/Android/sdk
+adb install -r Android/bin/Debug/net10.0-android/android-arm64/com.lextudio.xsgandroid-Signed.apk
+adb shell monkey -p com.lextudio.xsgandroid -c android.intent.category.LAUNCHER 1
+```
+
+On the emulator, two local patches are needed first (see Android gaps below).
+
 ## Results
 
 - **macOS offscreen (2026-12-05): PASS.** Layout 375x320 at scale 2, Button template from the XSG Aero2 theme, the
@@ -57,12 +70,21 @@ xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/XsgIos.
 - **iOS simulator (iPhone 17, iOS 26.5, 2026-12-05): works.** Dawn presents to the `CAMetalLayer` at 1206x2622 (scale 3),
   text through ProGPU's native engine, system fonts from `/System/Library/Fonts`, the XSG Aero2 theme. Tapping the button
   raises `Click` ("Clicks: 1", pressed style) and tapping the CheckBox checks it, through the same source input path.
+- **Android emulator (arm64, API 35, SwiftShader Vulkan, 2026-12-05): works** with the two patches below. Dawn presents to
+  the `SurfaceView` at 1080x2400 (density 2.625), system fonts from `/system/fonts`, the same XSG `Ui` assembly and
+  `WpfSurfaceHost` unchanged. Tapping the button raises `Click` ("Clicks: 1") and the CheckBox checks. Unlike iOS, no link
+  tricks: `libprogpu_native_dawn.so` exports the text, geometry and document entry points; a DllImport resolver maps
+  `progpu_native` to it.
 
 ## Fixed on the way
 
 - **LibreWPF, PresentationCore:** no font directories on iOS / Mac Catalyst (`PortableTextInterface.GetSystemFontDirectories`,
   `FontCacheUtil.GetSystemFontsLocalPath`), so `TypefaceMap` failed an invariant on the first TextBlock. Both now use
-  `/System/Library/Fonts` there (recursive: Core, CoreUI, ... subfolders). Uncommitted in the LibreWPF checkout.
+  `/System/Library/Fonts` there (recursive: Core, CoreUI, ... subfolders). Committed in LibreWPF `3db919e5f`.
+- **LibreWPF, PresentationCore, Android:** the same two functions had no Android branch (`OperatingSystem.IsLinux()` is
+  false on Android); both now use `/system/fonts`. Uncommitted in the LibreWPF checkout at the time of writing.
+- **Android sample-local:** window insets are pixels, but the safe-area padding sits under the device-scale transform, so it
+  is given in dp.
 - **Sample-local:** `ProGpuWpfNativeMediaServices.Initialize()` before creating WPF objects (the window host does this
   normally); the content scale is the screen's `NativeScale`; safe-area insets pad the content.
 
@@ -88,3 +110,19 @@ xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/XsgIos.
    single surface (compositor layers), as ProGPU.WinUI already does.
 5. **Text input, IME, safe areas, lifecycle, AOT.** Not addressed: ProGPU.iOS has a `UITextInput` bridge to borrow; device
    builds need full AOT with the trimming roots learned in `../XsgNativeAot`.
+
+### Android-specific gaps
+
+6. **Dawn on SwiftShader (the emulator).** At ProGPU's pinned Dawn (`01249a973`, chromium/7871),
+   `vulkan::PhysicalDevice::SetupBackendDeviceToggles` force-sets `VulkanUseExtendedDynamicState` once for SwiftShader and
+   again when the extended-dynamic-state extension is missing; the second `ForceSet` fails a `DAWN_CHECK` and aborts in
+   `wgpuAdapterRequestDevice`. The emulator's guest Vulkan is SwiftShader in both `-gpu host` and `-gpu swiftshader` modes.
+   ProGPU's own emulator qualification never hit it: it is UI-only on wgpu-native with Dawn excluded. The spike skipped the
+   second `ForceSet` when `IsSwiftshader()` in the local Dawn checkout and rebuilt the existing CMake tree (the build script
+   refuses a modified checkout). A real fix belongs in ProGPU's Dawn build (patch or newer pin). Physical devices are not
+   affected by this path.
+7. **Alpha mode.** SwiftShader's Android surface advertises only `CompositeAlphaMode.Inherit`, and
+   `DawnGpuContext.SelectAlphaMode` requires `Opaque` on Vulkan. The spike accepted a lone `Inherit` in the ProGPU checkout
+   (`DawnNativePresentation.cs`, uncommitted) and swapped the rebuilt `ProGPU.Backend.Dawn.dll` into `Ui/bin`.
+8. **Packaging.** Like iOS, the closure is `net10.0-windows` and referenced by path; Debug builds need
+   `EmbedAssembliesIntoApk` when installed with `adb` instead of `dotnet run`.

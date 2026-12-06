@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Android spike: an Activity that shows the XSG-compiled WPF view of ../Ui through ../Shared/WpfSurfaceHost.cs.
+       Like ../App, it references the net10.0-windows LibreWPF closure by path from the Ui build output (build ../Ui first). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>30</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationId>com.lextudio.xsgandroid</ApplicationId>
+    <ApplicationTitle>XSG Android</ApplicationTitle>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <!-- No trimming of the LibreWPF closure for the spike. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <!-- Installed with adb, not dotnet run: no Fast Deployment. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/Debug/net10.0-windows/</XsgUiOutput>
+    <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) shipped for the desktop lane: not loadable on Android. -->
+    <_XsgNativeShim Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+    <_XsgManaged Include="$(XsgUiOutput)*.dll" />
+    <_XsgManaged Remove="@(_XsgNativeShim->'$(XsgUiOutput)%(Identity).dll')" />
+    <Reference Include="@(_XsgManaged)" Private="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Dawn (eng/build-webgpu-dawn-android.sh arm64) and ProGPU's C++ engine (eng/build-progpu-native-mobile.sh android). -->
+    <AndroidNativeLibrary Include="$(XsgProGpu)dawn-android/lib/arm64-v8a/libwebgpu_dawn.so" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="$(XsgProGpu)progpu-native/mobile/android/lib/arm64-v8a/libprogpu_native_dawn.so" Abi="arm64-v8a" />
+  </ItemGroup>
+  <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(XsgUiOutput)XsgIos.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgIos.Ui.dll is missing." />
+    <Error Condition="!Exists('@(AndroidNativeLibrary)')" Text="Android native libraries are missing: run ProGPU's eng/build-webgpu-dawn-android.sh arm64 and eng/build-progpu-native-mobile.sh android." />
+  </Target>
+</Project>
