@@ -65,15 +65,11 @@ To port an existing Windows WPF app, see
 ### Desktop, iOS and Android from one project
 
 [samples/XsgApp](samples/XsgApp/README.md) builds one project for the desktop, iOS, Android and the browser. It runs the
-same XSG-compiled LibreWPF view, with the Fluent theme, in a macOS desktop window (left), on the iOS simulator (Dawn on
-Metal, middle) and on the Android emulator (Dawn on Vulkan, right), each after one tap. Layout, text, templates, and
-touch input are real; the host is a small sample-level surface, not yet a packaged mobile `Window`.
+same XSG-compiled LibreWPF view, with the Fluent theme, in a macOS desktop window, on the iOS simulator (Dawn on
+Metal) and on the Android emulator (Dawn on Vulkan), each after one tap; the device frames are illustrative. Layout,
+text, templates, and touch input are real; the host is a small sample-level surface, not yet a packaged mobile `Window`.
 
-<p>
-  <img src="samples/XsgApp/docs/desktop.png" alt="LibreWPF on the macOS desktop" height="480" />
-  <img src="samples/XsgApp/docs/ios.png" alt="LibreWPF on the iOS simulator" height="480" />
-  <img src="samples/XsgApp/docs/android.png" alt="LibreWPF on the Android emulator" height="480" />
-</p>
+![The OpenAvalon distribution of LibreWPF on a MacBook, an iPhone and a Pixel](samples/XsgApp/docs/poster.png)
 
 WebAssembly starts and lays out, but stops at the first native text call; see
 [samples/XsgApp/WASM.md](samples/XsgApp/WASM.md) for why.
