@@ -140,9 +140,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v2-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native-windows.ps1', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
+          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native-windows.ps1', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
           restore-keys: |
-            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v2-
+            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-
       # dist.local.sh skips a stage whose receipt still matches its input fingerprint and whose
       # outputs exist, but every run starts from an empty checkout, so the ~42-minute ARM64 and
       # ~29-minute x64 native stage (compile, CTest, benchmarks) ran even when ProGPU.Native was
@@ -168,8 +168,8 @@ jobs:
         # VS installation if the VS 2026 developer shell omits it from PATH.
         env:
           # CMake reads both launchers from the environment as cache initializers, so the pinned
-          # builder script stays unaware of ccache. The lane compiles Release MSVC objects without
-          # /Zi, which is the one MSVC mode ccache cannot handle.
+          # builder script stays unaware of ccache. The lane compiles Release clang-cl objects without
+          # /Zi, which ccache cannot cache for MSVC-style compilers.
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache

@@ -616,7 +616,7 @@ if [[ "${target_platform}" == "windows" ]]; then
       "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/edit-word-icu/LICENSE")
     # The renderer is compiled from src/ProGPU.Native; the builder script pins wgpu-native and the
     # headers itself, and the export list is the managed/native contract.
-    native_fingerprint="$({ echo "${rid} MSVC"
+    native_fingerprint="$({ echo "${rid} ClangCL"
       repo_fingerprint "${progpu_root}" src/ProGPU.Native eng/build-progpu-native-windows.ps1 \
         eng/progpu-prepare-freetype-windows.ps1 eng/progpu-prepare-freetype.py eng/progpu-verify-freetype.py \
         eng/native-freetype.json eng/progpu-native-exports.txt eng/progpu-native-wgpu.version.json \
@@ -634,8 +634,7 @@ if [[ "${target_platform}" == "windows" ]]; then
     # existing dependency or notices, so a rebuild starts from an empty stage.
     rm -rf "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}"
     # The Windows native builder uses a RID-fixed CMake build directory.  It may
-    # retain a compiler choice from an interactive ClangCL attempt; this feed
-    # explicitly uses the installed MSVC toolchain, so do not reuse that cache.
+    # retain a compiler choice from an earlier attempt with another compiler, so do not reuse it.
     rm -rf "${progpu_root}/artifacts/progpu-native/build-${rid}"
     # FreeType is an admitted external producer, so prepare it in a fresh workspace
     # outside the checkout. The native builder verifies it after compilation and only
@@ -660,9 +659,12 @@ if [[ "${target_platform}" == "windows" ]]; then
     # archive; without it the package preflight rejects every RID.
     edit_icu_archive="$("${python_cmd}" "$(env_path "${repo_root}/tools/fetch-progpu-edit-word-icu.py")" \
       "$(env_path "${progpu_root}")" "$(env_path "${font_workspace}/edit-icu")" | tr -d '\r')"
+    # clang-cl, as upstream ProGPU builds and qualifies its Windows runtimes. With MSVC on ARM64 the
+    # intrinsic-SIMD hinted outline path stopped matching its scalar reference
+    # (progpu_native_hinted_outline_tests, ProGPU preview.70); clang-cl passes on the same runners.
     pwsh -NoProfile -File "${progpu_root}/eng/build-progpu-native-windows.ps1" \
       -Rid "${rid}" \
-      -Compiler MSVC \
+      -Compiler ClangCL \
       -BenchmarkProfile Smoke \
       -FontManifest "$(env_path "${font_manifest}")" \
       -EditWordIcuArchive "${edit_icu_archive}"
