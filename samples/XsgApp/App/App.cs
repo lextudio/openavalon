@@ -37,6 +37,12 @@ public sealed class App : System.Windows.Application
             timer.Tick += (_, _) => { timer.Stop(); ShowAbout(MainWindow); };
             timer.Start();
         }
+#if IOS || ANDROID
+        // XSG_ESSENTIALS=1 (iOS: SIMCTL_CHILD_XSG_ESSENTIALS=1; Android: adb shell setprop debug.mono.env XSG_ESSENTIALS=1): a card
+        // with MAUI Essentials probes (EssentialsProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_ESSENTIALS") == "1")
+            EssentialsProbe.Show(MainWindow);
+#endif
     }
 
     private static void ShowAbout(System.Windows.Window owner)

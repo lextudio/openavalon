@@ -1,0 +1,82 @@
+# Mobile app model: gap matrix (first pass, 2026-12-06)
+
+Scope: the LibreWPF.Sdk generated heads (`LibreWPF.Sdk.Entry.iOS.cs`, `LibreWPF.Sdk.Entry.Android.cs`,
+`LibreWPF.Sdk.SurfaceHost.cs`, SDK 0.1.0-preview.69.92.1) against Avalonia 12.0.5 (source in
+`LibreWPF/external/ProGPU/external/Avalonia`) and Uno 7 (docs; most Uno rows still to be verified in `unoplatform/uno`).
+
+Observed = run on the iOS simulator (iPhone 17, iOS 26.5) with the existing `Xsg.app` build. Android rows are from
+reading the code only; the emulator was not run in this pass, except for the
+Essentials spike at the end.
+
+Verdict: **map** = reuse an existing WPF API; **svc** = new API outside the WPF surface (separate namespace or package);
+**win** = candidate member or attached property on `Window`; **fix** = an implementation bug, no API needed.
+
+| # | Concern | LibreWPF today | Observed | Avalonia 12 | Uno 7 | Verdict |
+|---|---|---|---|---|---|---|
+| 1 | Foreground / background | iOS: no `sceneWillResignActive` / `DidEnterBackground` handling. Android: no `OnPause`/`OnStop`. `Application.Activated`/`Deactivated` are never raised | Backgrounded for 15 s and resumed: the process survived and the UI repainted (simulator only) | `IActivatableLifetime.Activated/Deactivated` with `ActivationKind.Background`, from `OnStart`/`OnStop` and the `UIApplication` notifications | `CoreApplication.EnteredBackground/LeavingBackground`, `Window.Activated/VisibilityChanged` | **map** to `Application.Activated/Deactivated` and `Window.Activated/Deactivated`; add a reason in **svc** |
+| 2 | GPU work in background | The `CADisplayLink` and the Choreographer keep running; nothing stops rendering | Not visible on the simulator. On a device, iOS rejects Metal command buffers from the background | Pauses the renderer on deactivation | The Skia renderer pauses (not documented) | **fix** (pause the frame source on background) |
+| 3 | Suspend (save state) | None | — | No Suspending; apps use `Deactivated` | `CoreApplication.Suspending` (synchronous, mobile only) | **svc** (`Suspending` with a short deadline); `Application.SessionEnding` is the wrong semantics |
+| 4 | Restore after process kill | `savedInstanceState` is ignored; no iOS state restoration | Not tested yet (`simctl terminate` plus relaunch) | None built in | None built in; persist in Suspending | **svc**, low priority: document "persist in #3" |
+| 5 | Android surface lost or recreated | `SurfaceDestroyed` stops frames; no re-attach ("the activity is recreated instead"). The generated `[Activity]` already declares `ConfigurationChanges` (orientation, screen size and layout, density), so rotation does not recreate it | Not run | Re-attaches the surface | Handled by the renderer | **fix**: re-attach the Dawn surface after background/foreground |
+| 6 | Rotation / size change | iOS resizes on every frame; Android `SurfaceChanged` | Not run (simctl cannot rotate) | `Screens`, `TopLevel` size | `DisplayInformation.OrientationChanged`, `AutoRotationPreferences` | **map** to `Window.SizeChanged`; preferred orientation **svc** (or MSBuild/Info.plist) |
+| 7 | Safe area | `SetSafeArea` pads the window's border inside the host; the app cannot read it | Correct on screen | `TopLevel.InsetsManager.SafeAreaPadding` + `SafeAreaChanged`, `DisplayEdgeToEdgePreference`, `SystemBarColor` | `ApplicationView.VisibleBounds`, Uno.Toolkit `SafeArea` | **win** candidate: a read-only `SafeAreaInsets` attached property plus an opt-out for edge-to-edge |
+| 8 | Soft keyboard | No text input bridge, no IME insets | Not testable (no TextBox input) | `TopLevel.InputPane.OccludedRect`, `StateChanged` with animation | `InputPane.Showing/Hiding/OccludedRect` | **win**/**svc**: occluded rect next to #7; the host shrinks the layout area by default |
+| 9 | Dark mode / font scale | Not followed | Switched the simulator to dark: the UI stayed light and nothing was raised | `PlatformSettings.ColorValuesChanged`, `ActualThemeVariant` | `RequestedTheme`, `ActualThemeChanged`, `UISettings.TextScaleFactor` | **map** to `SystemParameters` / `SystemColors` change notifications, plus `SystemParameters.HighContrast` |
+| 10 | Back | Android back closes the active WPF window (`Closing` can cancel) | (Android, from the README) works | `TopLevel.BackRequested` routed event | `SystemNavigationManager.BackRequested` | Keep; add a routed `BackRequested` in **svc** so a page can handle back without closing |
+| 11 | Deep links / file open | None | — | `ActivationKind.OpenUri/File`, `ProtocolActivatedEventArgs` (from `OpenUrlContexts` / `OnNewIntent`) | `ProtocolActivatedEventArgs` | **svc** (activation event); `StartupEventArgs.Args` covers only a cold start |
+| 12 | Memory pressure | None | — | None in core | `MemoryManager` | **svc**, and the host should drop glyph and texture caches itself (**fix**) |
+| 13 | Multiple scenes / windows | One scene and one surface; extra windows float as cards | — | One `TopLevel` per view | Single window on mobile | Defer; iPad multi-scene would map to separate `Window` objects later |
+| 14 | Background execution, push, permissions, share | None | — | Not in core (`Launcher` only) | Not implemented on mobile; use native APIs | Out of scope for the WPF types: native code or a separate package |
+
+## What this suggests
+
+- Most of the gaps are **fix** or **svc**. Only the safe area (#7) and the keyboard occlusion (#8) look like per-window
+  layout facts that justify touching `Window`, and both have a non-breaking shape (read-only attached properties).
+  Avalonia puts both on `TopLevel`, its equivalent of the window root.
+- Lifecycle (#1, #3) should go through the existing `Application`/`Window` activation events plus one small service for
+  the reason and the suspend deadline. Avalonia (on the lifetime) and Uno (on `CoreApplication`) both keep it off the
+  window type.
+- Priority order: #2 and #5 (device crashes and lost surfaces), then #1/#3, #7/#8 together with text input, then #9.
+
+## Still to verify
+
+- Android rows on the emulator: background/resume, rotation (activity recreation), `adb shell am kill` then relaunch.
+- iOS on a physical device for #2.
+- The Uno rows against `unoplatform/uno` source (`CoreApplication`, `ApplicationActivity.Android.cs`, `UnoAppDelegate`).
+
+## Spike: MAUI Essentials for #14 (2026-12-06)
+
+`Microsoft.Maui.Essentials` 10.0.41 depends only on `Microsoft.Maui.Graphics` (plus AndroidX Activity/Browser/Security on
+Android): no MAUI controls, handlers or hosting. A plain `PackageReference` in the iOS head is enough; no `UseMaui`, no
+`UseMauiEssentials`, no init call.
+
+iOS simulator (iPhone 17, iOS 26.5), `SIMCTL_CHILD_XSG_ESSENTIALS=1` (`App/EssentialsProbe.cs`), driven from WPF
+buttons with no change to the SDK entry point:
+
+| Probe | Result |
+|---|---|
+| `Permissions.RequestAsync<LocationWhenInUse>` | system alert shown over the LibreWPF surface; `Unknown -> Granted`. Needs the usage key in `Info.plist` (Essentials checks it and throws a clear `PermissionException`) |
+| `Share.Default.RequestAsync` | `UIActivityViewController` sheet presented over the surface; returned after dismissal |
+| `Launcher.Default.OpenAsync` | `true` |
+
+Essentials finds the presenting view controller from the key window of our single `UIWindowScene`, so iOS needs no
+forwarding.
+
+Android needs `Platform.Init(activity, bundle)` in `OnCreate` and `Platform.OnRequestPermissionsResult` / `OnResume` /
+`OnNewIntent` forwarded. LibreWPF.Sdk does this (LibreWPF `cebc055cf`, not in a published package yet; the run used
+the sample's patched private package folder) in the generated `LibreWpfActivity` when the project references
+`Microsoft.Maui.Essentials` (target `_LibreWpfDetectMauiEssentials` defines `LIBREWPF_MAUI_ESSENTIALS`;
+`LibreWpfUseMauiEssentials=true/false` overrides the detection). Android emulator (arm64, API 35), same probe
+(`adb shell setprop debug.mono.env XSG_ESSENTIALS=1`):
+
+| Probe | Result |
+|---|---|
+| Location permission | runtime permission dialog; `Denied -> Granted` (manifest entries from `Platforms/Android/Permissions.cs`) |
+| Share text | system share sheet with the text; the back gesture closed the sheet, not the WPF window |
+| Open URL | `true`; Chrome opened |
+
+One emulator run showed an ANR during startup. A thread dump showed the app's main looper idle. Launcher and
+system_server then reported ANRs too, and after an emulator restart the same build started in 2 s with no ANR. The cause was
+host load, not the forwarding.
+
+No fork is needed. Push and background work stay outside Essentials (#14).

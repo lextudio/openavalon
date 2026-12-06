@@ -79,6 +79,12 @@
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
     <None Remove="Platforms/iOS/Info.plist" />
   </ItemGroup>
+  <!-- Spike: MAUI Essentials (permissions, share, launcher) without MAUI controls; it depends only on Microsoft.Maui.Graphics.
+       XSG_ESSENTIALS=1 shows the probe window (EssentialsProbe.cs). On Android, LibreWPF.Sdk sees the reference and forwards
+       the activity callbacks Essentials needs. -->
+  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' or '$(LibreWpfPlatform)' == 'android'">
+    <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.41" />
+  </ItemGroup>
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and '$(RuntimeIdentifier)' == 'iossimulator-arm64'">
     <NativeReference Include="$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_text.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_mil.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_scene_builder.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_direct2d_core.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_compression.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_hit_testing.a">
       <Kind>Static</Kind>

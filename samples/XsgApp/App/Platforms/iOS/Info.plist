@@ -11,6 +11,8 @@
     <key>UIApplicationSupportsMultipleScenes</key>
     <false/>
   </dict>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>The Essentials probe asks for location to test the permission flow.</string>
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationPortrait</string></array>
 </dict>
