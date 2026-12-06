@@ -109,6 +109,12 @@ On the emulator, two local patches are needed first (see Android gaps below).
   iOS bundles it at that path; Android ships it as an asset, and `MainActivity` copies it out and registers it with
   `ApplicationFonts.AddFile`. `WpfSurfaceHost` binds its root background to the content's background, so the safe areas
   take the page colour instead of black.
+- **SDK-managed assets (2026-12-06):** `App/Xsg.csproj` no longer lists fonts, natives or link flags per platform.
+  LibreWPF.Sdk bundles the package fonts (iOS `BundleResource` under `LibreWPF/Fonts`, Android `AndroidAsset`, desktop
+  `Content`); `<LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/icon_foreground.svg" />` renders the
+  home-screen icon through Uno.Resizetizer (iOS `Assets.car`, Android `@mipmap/icon`); `LibreWpfMobileNativeRoot` points at
+  the Dawn and ProGPU engine builds and the SDK adds the XCFramework references, exported symbols and Android `.so` files.
+  Only the simulator workaround for the engine's component libraries (gap 0) stays in the project.
 - **Android emulator (arm64, API 35, SwiftShader Vulkan, 2026-12-05): works** with the two patches below. Dawn presents to
   the `SurfaceView` at 1080x2400 (density 2.625), system fonts from `/system/fonts`, the same XSG `Ui` assembly and
   `WpfSurfaceHost` unchanged. Tapping the button raises `Click` ("Clicks: 1") and the CheckBox checks. Unlike iOS, no link

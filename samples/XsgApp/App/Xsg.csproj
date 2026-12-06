@@ -22,10 +22,14 @@
     <ApplicationVersion>1</ApplicationVersion>
     <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/$(Configuration)/net10.0/</XsgUiOutput>
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
+    <!-- Dawn and ProGPU's C++ engine for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links them. -->
+    <LibreWpfMobileNativeRoot>$(XsgProGpu)</LibreWpfMobileNativeRoot>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
+    <!-- One icon for every phone (LibreWPF.Sdk renders it with Uno.Resizetizer). -->
+    <LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/icon_foreground.svg" />
   </ItemGroup>
 
   <!-- Every head references the shared view as a project: Ui and the themes are plain net10.0 libraries, like the LibreWPF packages. -->
@@ -66,45 +70,13 @@
     <!-- Same choices as ProGPU.Samples.iOS: interpreter on the simulator, no trimming of the LibreWPF closure for the spike. -->
     <UseInterpreter Condition="'$(Configuration)' == 'Debug' or '$(RuntimeIdentifier)' == 'iossimulator-arm64'">true</UseInterpreter>
     <MtouchLink>None</MtouchLink>
-    <ProGpuDawnIOSXCFramework Condition="'$(ProGpuDawnIOSXCFramework)' == ''">$(XsgProGpu)dawn-ios/webgpu_dawn.xcframework</ProGpuDawnIOSXCFramework>
-    <ProGpuNativeDawnIOSXCFramework Condition="'$(ProGpuNativeDawnIOSXCFramework)' == ''">$(XsgProGpu)progpu-native/mobile/ios/progpu_native_dawn.xcframework</ProGpuNativeDawnIOSXCFramework>
-    <!-- The mobile lane builds the C++ engine's component libraries but packs only libprogpu_native_dawn.a, whose text interop
-         needs libprogpu_native_text.a and its siblings. Spike only: link them from the simulator build tree. -->
+    <!-- An engine archive built before ProGPU's self-contained iOS slice (rebase/preview70, 1813f66e3) packs only
+         libprogpu_native_dawn.a, whose text interop needs libprogpu_native_text.a and its siblings: link them from the
+         simulator build tree until this checkout's ProGPU has that change. -->
     <XsgProGpuMobileBuild>$(XsgProGpu)progpu-native/mobile-build/</XsgProGpuMobileBuild>
   </PropertyGroup>
-  <!-- The app is linked with an exported-symbols list (also the -dead_strip roots) holding only the P/Invokes the SDK
-       attributes to a known native library. ProGPU's text, geometry and document entry points import "progpu_native", which
-       is not the static library's name (progpu_native_dawn), so they would be stripped and hidden from dlsym. Export the
-       families WPF uses. Not all of them: the mobile lane does not compile the MIL channel's build_scene, so exporting
-       progpu_native_mil_* would leave undefined symbols. -->
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
     <None Remove="Platforms/iOS/Info.plist" />
-    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_text_%2A" />
-    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_geometry_%2A" />
-    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_document_%2A" />
-    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_hinted_%2A" />
-    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_get_%2A" />
-    <!-- LibreWPF's symbol font (Fluent glyphs), where LibreWPF looks for it: LibreWPF/Fonts under AppContext.BaseDirectory. -->
-    <BundleResource Include="$(XsgUiOutput)LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" LogicalName="LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and Exists('$(ProGpuDawnIOSXCFramework)')">
-    <NativeReference Include="$(ProGpuDawnIOSXCFramework)">
-      <Kind>Framework</Kind>
-      <ForceLoad>true</ForceLoad>
-      <SmartLink>false</SmartLink>
-      <IsCxx>true</IsCxx>
-      <Frameworks>Metal QuartzCore IOSurface</Frameworks>
-    </NativeReference>
-  </ItemGroup>
-  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and Exists('$(ProGpuNativeDawnIOSXCFramework)')">
-    <!-- ProGPU's C++ text, geometry and renderer engine (eng/build-progpu-native-mobile.sh ios). -->
-    <NativeReference Include="$(ProGpuNativeDawnIOSXCFramework)">
-      <Kind>Static</Kind>
-      <ForceLoad>true</ForceLoad>
-      <SmartLink>false</SmartLink>
-      <IsCxx>true</IsCxx>
-      <Frameworks>Metal QuartzCore CoreText CoreGraphics CoreFoundation</Frameworks>
-    </NativeReference>
   </ItemGroup>
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and '$(RuntimeIdentifier)' == 'iossimulator-arm64'">
     <NativeReference Include="$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_text.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_mil.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_scene_builder.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_direct2d_core.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_compression.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_hit_testing.a">
@@ -124,13 +96,6 @@
     <!-- Installed with adb, not dotnet run: no Fast Deployment. -->
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
-  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'android'">
-    <!-- Dawn (eng/build-webgpu-dawn-android.sh arm64) and ProGPU's C++ engine (eng/build-progpu-native-mobile.sh android). -->
-    <AndroidNativeLibrary Include="$(XsgProGpu)dawn-android/lib/arm64-v8a/libwebgpu_dawn.so" Abi="arm64-v8a" />
-    <AndroidNativeLibrary Include="$(XsgProGpu)progpu-native/mobile/android/lib/arm64-v8a/libprogpu_native_dawn.so" Abi="arm64-v8a" />
-    <!-- LibreWPF's symbol font (Fluent glyphs). Android assets are not files: MainActivity copies it out and registers it. -->
-    <AndroidAsset Include="$(XsgUiOutput)LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" Link="Assets/LibreWPF.FluentSymbols.ttf" />
-  </ItemGroup>
 
   <!-- ================================================================= Browser -->
   <PropertyGroup Condition="'$(LibreWpfPlatform)' == 'browser'">
@@ -181,9 +146,6 @@
 
   <Target Name="XsgCheckInputs" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(LibreWpfPlatform)' == 'browser' and !Exists('$(XsgUiOutput)XsgApp.Ui.dll')" Text="Build ../Ui first (dotnet build ../Ui -c Debug): $(XsgUiOutput)XsgApp.Ui.dll is missing." />
-    <Error Condition="'$(LibreWpfPlatform)' == 'ios' and !Exists('$(ProGpuNativeDawnIOSXCFramework)')" Text="ProGPU native for iOS is missing: run LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios." />
-    <Error Condition="'$(LibreWpfPlatform)' == 'ios' and !Exists('$(ProGpuDawnIOSXCFramework)')" Text="Dawn for iOS is missing: run LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh." />
     <Error Condition="'$(LibreWpfPlatform)' == 'browser' and !Exists('$(XsgProGpuWasmLib)')" Text="$(XsgProGpuWasmLib) is missing: build ProGPU.Native with .NET's Emscripten (see ../WASM.md)." />
-    <Error Condition="'$(LibreWpfPlatform)' == 'android' and !Exists('@(AndroidNativeLibrary)')" Text="Android native libraries are missing: run ProGPU's eng/build-webgpu-dawn-android.sh arm64 and eng/build-progpu-native-mobile.sh android." />
   </Target>
 </Project>
