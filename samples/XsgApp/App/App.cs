@@ -28,6 +28,15 @@ public sealed class App : System.Windows.Application
         // A phone's back gesture or the app ending closes the window through WPF, as a desktop close button does.
         MainWindow.Closing += (_, _) => Console.WriteLine("[Xsg] Window.Closing");
         MainWindow.Closed += (_, _) => Console.WriteLine("[Xsg] Window.Closed");
+        // Foreground and background, as the device checks read them.
+        MainWindow.Activated += (_, _) => Console.WriteLine("[Xsg] Window.Activated");
+        MainWindow.Deactivated += (_, _) => Console.WriteLine("[Xsg] Window.Deactivated");
+        Activated += (_, _) => Console.WriteLine("[Xsg] Application.Activated");
+        Deactivated += (_, _) => Console.WriteLine("[Xsg] Application.Deactivated");
+#if IOS || ANDROID
+        LibreWPF.Hosting.AppLifecycle.EnteredBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.EnteredBackground");
+        LibreWPF.Hosting.AppLifecycle.LeavingBackground += (_, _) => Console.WriteLine("[Xsg] AppLifecycle.LeavingBackground");
+#endif
         MainWindow.Show();
         // XSG_DIALOG=1 (iOS: SIMCTL_CHILD_XSG_DIALOG=1; Android: adb shell setprop debug.mono.env XSG_DIALOG=1) shows a small
         // owned window two seconds in: on a phone it floats as a card over the main window.
