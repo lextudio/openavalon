@@ -295,6 +295,26 @@ jobs:
           name: progpu-native-linux-${{ matrix.rid }}
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
           if-no-files-found: error
+      # ProGPU.Backend packs a verified Linux wgpu runtime (Xlib surface) per RID and fails
+      # without it; build it here with ProGPU's pinned inputs (Rust and libclang 18).
+      - name: Install Linux wgpu runtime build dependencies
+        shell: bash
+        working-directory: LibreWPF/external/ProGPU
+        run: |
+          ./eng/progpu-install-linux-packages.sh clang-18 libclang-18-dev libx11-dev
+          rustup toolchain install "$(python3 -c 'import json; print(json.load(open("eng/wgpu-xlib/build-inputs.json"))["rustVersion"])')" --profile minimal
+      - name: Build the Linux wgpu runtime
+        shell: bash
+        working-directory: LibreWPF/external/ProGPU
+        run: |
+          python3 eng/build-wgpu-native-linux.py --rid "${{ matrix.rid }}"
+          python3 eng/build-wgpu-native-linux.py --rid "${{ matrix.rid }}" --verify "artifacts/progpu-xlib/package/${{ matrix.rid }}/native"
+      - name: Upload Linux wgpu runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: progpu-xlib-linux-${{ matrix.rid }}
+          path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
+          if-no-files-found: error
 
   # These payloads have no dependency on the Windows/Linux artifacts.  Build
   # them from the same preflighted source revision instead of leaving them on
@@ -497,6 +517,12 @@ jobs:
           pattern: progpu-native-windows-*
           merge-multiple: true
           path: LibreWPF/external/ProGPU/artifacts
+      - name: Download the Linux wgpu runtimes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: progpu-xlib-linux-*
+          merge-multiple: true
+          path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
       - name: Download the Linux native payloads
         uses: actions/download-artifact@v4
         with:
@@ -619,6 +645,12 @@ jobs:
           pattern: progpu-native-windows-*
           merge-multiple: true
           path: LibreWPF/external/ProGPU/artifacts
+      - name: Download the Linux wgpu runtimes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: progpu-xlib-linux-*
+          merge-multiple: true
+          path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
       - name: Download the Linux native payloads
         uses: actions/download-artifact@v4
         with:
