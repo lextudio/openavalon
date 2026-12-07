@@ -899,6 +899,9 @@ jobs:
           DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
         run: |
           consumer_dir="${RUNNER_TEMP}/librewpf-net10-consumer"
+          # Outside the project: the SDK's default Compile glob would otherwise build the .cs files the
+          # LibreWPF.Sdk package ships in targets/ (the iOS and Android entry points) into this desktop app.
+          packages_dir="${RUNNER_TEMP}/librewpf-net10-packages"
           mkdir -p "${consumer_dir}"
           shopt -s nullglob
           sdk_packages=("${DIST_LOCAL_FEED}"/LibreWPF.Sdk.[0-9]*.nupkg)
@@ -955,9 +958,9 @@ jobs:
               10.*) ;;
               *) echo "Expected the .NET 10 SDK consumer, got ${consumer_sdk_version}." >&2; exit 1 ;;
             esac
-            NUGET_PACKAGES="${consumer_dir}/packages" \
+            NUGET_PACKAGES="${packages_dir}" \
               dotnet build Net10Consumer.csproj --configfile NuGet.Config -v:minimal
-            restored_metadata="${consumer_dir}/packages/librewpf.sdk/${sdk_package_version}/.nupkg.metadata"
+            restored_metadata="${packages_dir}/librewpf.sdk/${sdk_package_version}/.nupkg.metadata"
             if [[ ! -f "${restored_metadata}" ]] || ! grep -Fq "${DIST_LOCAL_FEED}" "${restored_metadata}"; then
               echo "LibreWPF.Sdk was not restored from this run's local feed." >&2
               exit 1
