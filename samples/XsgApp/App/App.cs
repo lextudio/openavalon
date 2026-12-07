@@ -20,11 +20,27 @@ public sealed class App : System.Windows.Application
     {
         base.OnStartup(e);
         Console.WriteLine("[Xsg] Application.Startup");
-        MainView.EnsureTheme();
 #if IOS || ANDROID
-        // The sample merges its own compiled Fluent dictionary instead of using ThemeMode: follow the phone's appearance by hand.
-        ApplyPlatformTheme();
-        LibreWPF.Hosting.PlatformTheme.Changed += (_, _) => ApplyPlatformTheme();
+        // XSG_THEMEMODE=1 (iOS: SIMCTL_CHILD_XSG_THEMEMODE=1; Android: adb shell setprop debug.mono.env XSG_THEMEMODE=1): use
+        // WPF's in-box Fluent through ThemeMode.System instead of the sample's own dictionary, and log the background it resolves.
+        if (Environment.GetEnvironmentVariable("XSG_THEMEMODE") == "1")
+        {
+#pragma warning disable WPF0001
+            ThemeMode = ThemeMode.System;
+#pragma warning restore WPF0001
+            LogThemeMode();
+            LibreWPF.Hosting.PlatformTheme.Changed += (_, _) =>
+                Dispatcher.BeginInvoke(LogThemeMode, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        else
+        {
+            MainView.EnsureTheme();
+            // The sample merges its own compiled Fluent dictionary instead of using ThemeMode: follow the phone's appearance by hand.
+            ApplyPlatformTheme();
+            LibreWPF.Hosting.PlatformTheme.Changed += (_, _) => ApplyPlatformTheme();
+        }
+#else
+        MainView.EnsureTheme();
 #endif
         var view = new MainView();
         // Runs after MainView's own handler: logs the count the page shows (the device checks read it).
@@ -84,6 +100,9 @@ public sealed class App : System.Windows.Application
     }
 
 #if IOS || ANDROID
+    private void LogThemeMode() =>
+        Console.WriteLine($"[Xsg] ThemeMode.System dark={LibreWPF.Hosting.PlatformTheme.IsDark} ApplicationBackgroundBrush={TryFindResource("ApplicationBackgroundBrush")}");
+
     private void ApplyPlatformTheme()
     {
         bool dark = LibreWPF.Hosting.PlatformTheme.IsDark;
