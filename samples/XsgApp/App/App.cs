@@ -61,8 +61,15 @@ public sealed class App : System.Windows.Application
         // Links (xsg://...) and low-memory warnings, as the device checks read them. A link-started iOS app has no console,
         // so these lines also go to Documents/xsg-events.log in the app's data container.
         if (LibreWPF.Hosting.AppLifecycle.LaunchUri is { } launchUri)
+        {
             LogEvent("LaunchUri " + launchUri);
-        LibreWPF.Hosting.AppLifecycle.UriActivated += (_, e) => LogEvent("UriActivated " + e.Uri);
+            LogDocument(launchUri);
+        }
+        LibreWPF.Hosting.AppLifecycle.UriActivated += (_, e) =>
+        {
+            LogEvent("UriActivated " + e.Uri);
+            LogDocument(e.Uri);
+        };
         LibreWPF.Hosting.AppLifecycle.MemoryPressure += (_, _) => LogEvent("MemoryPressure");
         // XSG_BACK=1 (Android: adb shell setprop debug.mono.env XSG_BACK=1): the page handles the first back gesture itself
         // (PlatformNavigation.BackRequested), so only the second one closes the window.
@@ -118,6 +125,21 @@ public sealed class App : System.Windows.Application
 #endif
 
 #if IOS || ANDROID
+    // A document (file:// on iOS, content:// on Android) rather than an xsg:// link: log its first line.
+    private static void LogDocument(Uri uri)
+    {
+        if (uri.Scheme is not ("file" or "content")) return;
+        try
+        {
+            using var reader = new StreamReader(LibreWPF.Hosting.AppLifecycle.OpenRead(uri));
+            LogEvent("document first line: " + reader.ReadLine());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            LogEvent("document not readable: " + e.GetType().Name + " " + e.Message);
+        }
+    }
+
     private static void LogEvent(string text)
     {
         Console.WriteLine("[Xsg] " + text);
