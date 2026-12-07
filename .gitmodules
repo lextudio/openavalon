@@ -1,3 +1,4 @@
 [submodule "LibreWPF"]
 	path = LibreWPF
 	url = https://github.com/lextudio/LibreWPF.git
+	branch = openavalon

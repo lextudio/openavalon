@@ -9,7 +9,7 @@
 #
 # Needs these checked out (the workflow's preflight job initializes exactly these):
 #   LibreWPF, LibreWPF/external/LibreWinForms, LibreWPF/external/PrintingTools when the pin records it
-#   (and LibreWPF/external/ProGPU for the list check)
+#   and LibreWPF/external/ProGPU; each pinned commit must be on its repository's openavalon branch
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,6 +58,38 @@ if [[ -n "${printingtools}" ]]; then
   echo "  LibreWPF pins PrintingTools   ${printingtools}"
 else
   echo "  LibreWPF pins PrintingTools   (not recorded by this pin)"
+fi
+
+# Every fork publishes from its openavalon branch: a pinned commit must be on that branch, not on a topic,
+# rebase or upstream-PR branch that can be rewritten or deleted. A depth-1 CI checkout deepens the branch
+# step by step until the pin is found; a full local clone is never made shallow.
+on_openavalon() {
+  local dir="$1" pin="$2" name="$3" ref=refs/remotes/origin/openavalon
+  local spec="+refs/heads/openavalon:${ref}" depth
+  if [[ "$(git -C "${dir}" rev-parse --is-shallow-repository)" != "true" ]]; then
+    git -C "${dir}" fetch --quiet origin "${spec}" \
+      || { fail "${name} has no openavalon branch on its origin; create it at ${pin} and push it."; return; }
+  else
+    for depth in 50 500 5000 2147483647; do # the last one is the whole branch
+      # No auto-maintenance between deepenings: it rewrites .git/shallow under the next fetch
+      # ("shallow file has changed since we read it").
+      git -C "${dir}" -c maintenance.auto=false -c gc.auto=0 fetch --quiet --depth="${depth}" origin "${spec}" \
+        || { fail "${name} has no openavalon branch on its origin; create it at ${pin} and push it."; return; }
+      git -C "${dir}" merge-base --is-ancestor "${pin}" "${ref}" 2>/dev/null && return
+    done
+  fi
+  git -C "${dir}" merge-base --is-ancestor "${pin}" "${ref}" \
+    || fail "${name} ${pin} is not on its openavalon branch; merge or cherry-pick it there, push, and pin that commit."
+}
+on_openavalon "${root}/LibreWPF" "${librewpf}" LibreWPF
+on_openavalon "${winforms_dir}" "${winforms}" LibreWinForms
+if [[ -d "${root}/LibreWPF/external/ProGPU/.git" || -f "${root}/LibreWPF/external/ProGPU/.git" ]]; then
+  on_openavalon "${root}/LibreWPF/external/ProGPU" "${progpu}" ProGPU
+else
+  fail "LibreWPF/external/ProGPU is not checked out (git -C LibreWPF submodule update --init external/ProGPU)."
+fi
+if [[ -n "${printingtools}" ]]; then
+  on_openavalon "${printingtools_dir}" "${printingtools}" PrintingTools
 fi
 
 if [[ "${winforms_progpu}" != "${progpu}" ]]; then

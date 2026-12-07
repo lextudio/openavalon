@@ -29,6 +29,10 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
   workflow starts a 1.5-2 hour run once pushed.
 - Pointer chain `openavalon -> LibreWPF -> external/ProGPU` and `external/LibreWinForms -> its nested external/ProGPU`:
   the two ProGPU pins must be the same commit. Run `./tools/preflight-publish.sh` before pushing a bump.
+- Every fork (ProGPU, LibreWinForms, LibreWPF, PrintingTools, all under lextudio) syncs and publishes only from its
+  `openavalon` branch; every pinned commit must be on that branch, and the preflight enforces it. `main` and the
+  `upstream` remotes are only for pulling upstream changes in; LibreWPF/LibreWinForms are maintained here, not
+  through upstream PR branches. ProGPU's pre-preview.70 `openavalon` tip is kept as tag `archive/openavalon-pre-preview70`.
 - Use `/usr/local/share/dotnet`, never Homebrew dotnet. Commit only through the review flow
   (skill `commit-review-flow`).
 - Never delete the global NuGet cache to "fix" a restore/build mismatch; first verify the local source, package

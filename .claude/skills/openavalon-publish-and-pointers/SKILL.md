@@ -1,6 +1,6 @@
 ---
 name: openavalon-publish-and-pointers
-description: Use before pushing or bumping any submodule pointer in openavalon (LibreWPF, LibreWinForms, ProGPU), before anything that touches LibreWPF, dist.local.sh, .gitmodules or the publish workflow, and when a publish run is queued or running. Covers the 1.5-2 hour serialised publish workflow, the ProGPU/LibreWinForms/LibreWPF pointer chain and its same-commit rule, tools/preflight-publish.sh, and the required push order.
+description: Use before pushing or bumping any submodule pointer in openavalon (LibreWPF, LibreWinForms, ProGPU), before anything that touches LibreWPF, dist.local.sh, .gitmodules or the publish workflow, and when a publish run is queued or running. Covers the 1.5-2 hour serialised publish workflow, the ProGPU/LibreWinForms/LibreWPF pointer chain and its same-commit rule, the openavalon branch of every fork, tools/preflight-publish.sh, and the required push order.
 ---
 
 # openavalon: publish discipline and the pointer chain
@@ -47,10 +47,18 @@ failed exactly this way after a ProGPU bump moved only LibreWPF's pin.
 So a ProGPU change goes up the chain one repository at a time, each pushed before the next points at it
 (every repository has its own review and commit):
 
-1. ProGPU (`lextudio/ProGPU` main).
-2. LibreWinForms: bump its `external/ProGPU` (`lextudio/librewinforms`, branch `codex/align-progpu-crossdesktop`).
-3. LibreWPF: bump `external/ProGPU` **and** `external/LibreWinForms` (`lextudio/LibreWPF`, its current branch).
-4. openavalon: bump `LibreWPF`.
+1. ProGPU: commit on `lextudio/ProGPU` branch `openavalon`.
+2. LibreWinForms: bump its `external/ProGPU` on `lextudio/librewinforms` branch `openavalon`.
+3. LibreWPF: bump `external/ProGPU` **and** `external/LibreWinForms` (and `external/PrintingTools` when it moves) on
+   `lextudio/LibreWPF` branch `openavalon`.
+4. openavalon: bump `LibreWPF` on `main`.
+
+Every fork publishes only from its `openavalon` branch, and every `.gitmodules` in the chain tracks
+`branch = openavalon`. Do not pin a commit that lives only on a topic, rebase or upstream-PR branch: such
+branches get rewritten or deleted, and the preflight rejects a pin that is not on `origin/openavalon` of its
+repository. `main` and the `upstream` remotes only bring upstream changes in: merge or rebase them onto
+`openavalon` first (a rewrite of `openavalon` needs the user's approval and an `archive/...` tag of the old tip,
+as `archive/openavalon-pre-preview70` in ProGPU).
 
 Before the push in step 4, and after committing it, run
 
