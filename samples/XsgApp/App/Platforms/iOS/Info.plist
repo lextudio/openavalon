@@ -9,9 +9,13 @@
   <dict/>
   <key>UIApplicationSceneManifest</key>
   <dict>
+    <!-- An iPad opens windows marked PlatformWindows.OpensNewScene in scenes of their own (XSG_SCENES=1). -->
     <key>UIApplicationSupportsMultipleScenes</key>
-    <false/>
+    <true/>
   </dict>
+  <!-- The user activity LibreWPF tags a window's new scene with. -->
+  <key>NSUserActivityTypes</key>
+  <array><string>org.librewpf.window</string></array>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>The Essentials probe asks for location to test the permission flow.</string>
   <key>UISupportedInterfaceOrientations</key>
