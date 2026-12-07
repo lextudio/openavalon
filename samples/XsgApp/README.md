@@ -82,6 +82,18 @@ dotnet build App -c Debug -f net10.0-ios   # simulator; device: -p:XsgIosRuntime
 xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/Xsg.app && xcrun simctl launch booted com.lextudio.xsg
 ```
 
+On a device, the build needs a development provisioning profile for `com.lextudio.xsg`. Xcode creates one: build any
+throwaway app target with that bundle id and your team (`xcodebuild -allowProvisioningUpdates -destination id=<udid>`),
+then copy the profile from `~/Library/Developer/Xcode/UserData/Provisioning Profiles` to
+`~/Library/MobileDevice/Provisioning Profiles`. Then:
+
+```bash
+dotnet build App -c Debug -f net10.0-ios -p:XsgIosRuntime=ios-arm64 -p:CodesignKey="Apple Development: <name> (<id>)" -p:CodesignProvision="iOS Team Provisioning Profile: com.lextudio.xsg"
+xcrun devicectl device install app --device <udid> App/bin/Debug/net10.0-ios/ios-arm64/Xsg.app
+xcrun devicectl device process launch --console --device <udid> com.lextudio.xsg   # [Xsg] lines on stdout
+xcrun devicectl device capture screenshot --device <udid> --destination ipad.png
+```
+
 Android (`sudo dotnet workload install android`; an arm64 emulator or device):
 
 ```bash

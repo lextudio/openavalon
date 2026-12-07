@@ -73,7 +73,7 @@
     <MtouchLink>None</MtouchLink>
     <!-- An engine archive built before ProGPU's self-contained iOS slice (rebase/preview70, 1813f66e3) packs only
          libprogpu_native_dawn.a, whose text interop needs libprogpu_native_text.a and its siblings: link them from the
-         simulator build tree until this checkout's ProGPU has that change. -->
+         simulator or device build tree until this checkout's ProGPU has that change. -->
     <XsgProGpuMobileBuild>$(XsgProGpu)progpu-native/mobile-build/</XsgProGpuMobileBuild>
   </PropertyGroup>
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
@@ -85,8 +85,12 @@
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' or '$(LibreWpfPlatform)' == 'android'">
     <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.41" />
   </ItemGroup>
-  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and '$(RuntimeIdentifier)' == 'iossimulator-arm64'">
-    <NativeReference Include="$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_text.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_mil.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_scene_builder.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_direct2d_core.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_compression.a;$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/libprogpu_native_hit_testing.a">
+  <PropertyGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
+    <XsgProGpuSiblings Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/</XsgProGpuSiblings>
+    <XsgProGpuSiblings Condition="'$(RuntimeIdentifier)' == 'ios-arm64'">$(XsgProGpuMobileBuild)ios-device/Release-iphoneos/</XsgProGpuSiblings>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and '$(XsgProGpuSiblings)' != ''">
+    <NativeReference Include="$(XsgProGpuSiblings)libprogpu_native_text.a;$(XsgProGpuSiblings)libprogpu_native_mil.a;$(XsgProGpuSiblings)libprogpu_native_scene_builder.a;$(XsgProGpuSiblings)libprogpu_native_direct2d_core.a;$(XsgProGpuSiblings)libprogpu_native_compression.a;$(XsgProGpuSiblings)libprogpu_native_hit_testing.a">
       <Kind>Static</Kind>
       <IsCxx>true</IsCxx>
       <SmartLink>true</SmartLink>
