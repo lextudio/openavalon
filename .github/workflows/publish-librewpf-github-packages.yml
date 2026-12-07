@@ -210,7 +210,9 @@ jobs:
           CCACHE_MAXSIZE: 1G
           CCACHE_COMPRESS: 'true'
           CCACHE_COMPRESSLEVEL: '6'
-        run: DIST_LOCAL_TARGET_PLATFORM=windows DIST_LOCAL_STAGE_NATIVE_ONLY=1 DIST_LOCAL_WINDOWS_RIDS=${{ matrix.rid }} ./dist.local.sh
+        # Build only: CTest (~13 minutes on ARM64), the export checks and the benchmark/differential
+        # matrix (~11 minutes) run in verify-windows-native, beside the packaging that consumes this.
+        run: DIST_LOCAL_TARGET_PLATFORM=windows DIST_LOCAL_STAGE_NATIVE_ONLY=1 DIST_LOCAL_PROGPU_NATIVE_BUILD_ONLY=1 DIST_LOCAL_WINDOWS_RIDS=${{ matrix.rid }} ./dist.local.sh
       # A hit rate that jumps or collapses is the first sign that an input the cache cannot see
       # changed, so keep the counters in the log next to the architecture check.
       - name: Report ccache statistics
@@ -229,6 +231,170 @@ jobs:
             LibreWPF/external/ProGPU/artifacts/progpu-native/package
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package
             LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package
+
+  verify-windows-native:
+    name: Qualify ${{ matrix.rid }} native payloads
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2025
+            dotnet_architecture: x64
+          - rid: win-arm64
+            runner: windows-11-arm
+            dotnet_architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Initialize nested submodules with long paths
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
+      # Qualification of an input that already passed is skipped: the marker is cached only when
+      # this job succeeds, under the same inputs that key the staged payload. No restore-keys.
+      - name: Check for an earlier qualification of these inputs
+        id: qualified
+        uses: actions/cache@v4
+        with:
+          path: artifacts/native-qualified-${{ matrix.rid }}.txt
+          key: progpu-native-qualified-${{ matrix.rid }}-v1-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/**') }}
+      - uses: actions/setup-dotnet@v6
+        if: steps.qualified.outputs.cache-hit != 'true'
+        with:
+          dotnet-version: 11.0.100-rc.2.26504.105
+          architecture: ${{ matrix.dotnet_architecture }}
+      - name: Show the pinned .NET 11 RC2 SDK
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: bash
+        run: dotnet --info
+      - name: Verify the native runner architecture
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $expected = '${{ matrix.rid }}'.Replace('win-', '')
+          $actual = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Expected $expected PowerShell, found $actual." }
+      # Pinned, hash-verified downloads only (the DX12 scripts verify them on
+      # every run). Caching them removes most of the network exposure of a
+      # 30-minute job; FreeType stays in a fresh workspace by design.
+      - name: Cache pinned DX12 downloads
+        if: steps.qualified.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            LibreWPF/external/ProGPU/artifacts/progpu-dx12/download/${{ matrix.rid }}
+            LibreWPF/external/ProGPU/artifacts/wgpu-native-windows/${{ matrix.rid }}
+          key: progpu-dx12-downloads-${{ matrix.rid }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/wgpu-dxc/**') }}
+      # The native stage deletes its CMake tree before every rebuild, so an input change compiles
+      # ProGPU.Native from scratch and then runs CTest and the benchmarks: measured at ~29 minutes
+      # on x64 and ~42 on ARM64 for the whole stage. ccache keeps the object files keyed by
+      # preprocessed source, compiler identity and flags, so the second run of an unchanged tree
+      # reuses them while anything that changes the output still misses. The key carries a schema
+      # token because actions/cache never replaces an existing key: an entry created under an
+      # older workspace layout or ccache configuration must not be restored forever.
+      - name: Install pinned ccache
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $arm64 = '${{ matrix.rid }}' -eq 'win-arm64'
+          $asset = if ($arm64) { 'ccache-4.14.2-windows-aarch64.zip' } else { 'ccache-4.14.2-windows-x86_64.zip' }
+          $expected = if ($arm64) { '47ea5a0ed661bea53962d8fb8ee9a1769092d979a6f7c73d3081499b3305b2ab' } else { '6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84' }
+          $archive = Join-Path $env:RUNNER_TEMP $asset
+          curl.exe -sSL -o $archive "https://github.com/ccache/ccache/releases/download/v4.14.2/$asset"
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "ccache archive hash $actual does not match $expected." }
+          $root = Join-Path $env:RUNNER_TEMP 'ccache'
+          Expand-Archive $archive -DestinationPath $root -Force
+          $exe = Get-ChildItem $root -Recurse -Filter ccache.exe | Select-Object -First 1
+          if (-not $exe) { throw 'The ccache archive did not contain ccache.exe.' }
+          $exe.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & $exe.FullName --version
+      # The VS 18 STL (MSVC 14.52) refuses clang-cl older than 22 (STL1000). windows-11-arm ships LLVM 22.1.8,
+      # but windows-2025 still has 20.1.8 in C:\Program Files\LLVM, and the builder script takes clang-cl from
+      # PATH. Install the same pinned, hash-verified LLVM ahead of it when the runner's is too old, so both RIDs
+      # compile with one compiler version.
+      - name: Ensure clang-cl 22
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $current = Get-Command clang-cl -ErrorAction SilentlyContinue
+          $major = 0
+          if ($current) {
+            $banner = & $current.Source --version | Select-Object -First 1
+            if ($banner -match 'version (\d+)\.') { $major = [int]$Matches[1] }
+            Write-Host "Runner clang-cl: $banner ($($current.Source))"
+          }
+          if ($major -ge 22) { return }
+          if ('${{ matrix.rid }}' -ne 'win-x64') { throw "clang-cl $major is older than 22 and no pinned installer is set up for ${{ matrix.rid }}." }
+          $asset = 'LLVM-22.1.8-win64.exe'
+          $expected = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
+          $installer = Join-Path $env:RUNNER_TEMP $asset
+          curl.exe -sSfL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/$asset"
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "LLVM installer hash $actual does not match $expected." }
+          $root = Join-Path $env:RUNNER_TEMP 'llvm-22.1.8'
+          Start-Process -FilePath $installer -ArgumentList '/S', "/D=$root" -Wait
+          $clang = Join-Path $root 'bin\clang-cl.exe'
+          if (-not (Test-Path $clang)) { throw "The LLVM installer did not produce $clang." }
+          & $clang --version
+          (Join-Path $root 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Cache native compiler objects
+        if: steps.qualified.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
+          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native-windows.ps1', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
+          restore-keys: |
+            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-
+      - name: Build and qualify the Windows native payload
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: bash
+        # The ProGPU script resolves dumpbin.exe from this runner's selected
+        # VS installation if the VS 2026 developer shell omits it from PATH.
+        env:
+          # CMake reads both launchers from the environment as cache initializers, so the pinned
+          # builder script stays unaware of ccache. The lane compiles Release clang-cl objects without
+          # /Zi, which ccache cannot cache for MSVC-style compilers.
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
+          # Hosted Windows runners have mounted the workspace on both C:\ and D:\. Rewrite absolute
+          # paths under it to relative ones and stop hashing the working directory (the CMake build
+          # tree is under the workspace too), so a cache created on one drive still hits on the
+          # other instead of collapsing to the ~4% same-run hit rate.
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: 'true'
+          CCACHE_MAXSIZE: 1G
+          CCACHE_COMPRESS: 'true'
+          CCACHE_COMPRESSLEVEL: '6'
+        run: DIST_LOCAL_TARGET_PLATFORM=windows DIST_LOCAL_STAGE_NATIVE_ONLY=1 DIST_LOCAL_WINDOWS_RIDS=${{ matrix.rid }} ./dist.local.sh
+      # A hit rate that jumps or collapses is the first sign that an input the cache cannot see
+      # changed, so keep the counters in the log next to the architecture check.
+      - name: Report ccache statistics
+        if: always() && steps.qualified.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
+        run: ccache --show-stats --verbose
+      - name: Record the qualification
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          echo "${{ github.sha }}" > "artifacts/native-qualified-${{ matrix.rid }}.txt"
 
   stage-linux-native:
     name: Stage ${{ matrix.rid }} native payloads
@@ -811,6 +977,7 @@ jobs:
       - stage-managed-closure
       - stage-librewinforms
       - stage-mobile-native
+      - verify-windows-native
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

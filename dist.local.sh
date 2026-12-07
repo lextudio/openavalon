@@ -46,6 +46,10 @@ case "$(uname -s)" in
 esac
 target_platform="${DIST_LOCAL_TARGET_PLATFORM:-${host_platform}}"
 stage_native_only="${DIST_LOCAL_STAGE_NATIVE_ONLY:-0}"
+# 1 compiles and stages the ProGPU native Windows runtimes without CTest, export checks or the
+# benchmark/differential matrix. The publish workflow stages that way and runs the full
+# qualification in a parallel job that the publish still requires.
+native_build_only="${DIST_LOCAL_PROGPU_NATIVE_BUILD_ONLY:-0}"
 # The publish workflow splits the macOS closure because canonical WinForms (about 10 minutes) and
 # the LibreWinForms bundle (about 22 minutes) rebuild on every version/commit change. CLOSURE_STAGE
 # selects the part this job runs: winforms (canonical + bundle), managed (ProGPU/transport/WPF pack),
@@ -149,6 +153,10 @@ if [[ "${target_platform}" != "all" && "${target_platform}" != "macos" && "${tar
 fi
 if [[ "${stage_native_only}" != "0" && "${stage_native_only}" != "1" ]]; then
   echo "DIST_LOCAL_STAGE_NATIVE_ONLY must be '0' or '1'." >&2
+  exit 1
+fi
+if [[ "${native_build_only}" != "0" && "${native_build_only}" != "1" ]]; then
+  echo "DIST_LOCAL_PROGPU_NATIVE_BUILD_ONLY must be '0' or '1'." >&2
   exit 1
 fi
 if [[ "${stage_native_only}" == "1" && "${target_platform}" != "windows" ]]; then
@@ -616,7 +624,8 @@ if [[ "${target_platform}" == "windows" ]]; then
       "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/edit-word-icu/LICENSE")
     # The renderer is compiled from src/ProGPU.Native; the builder script pins wgpu-native and the
     # headers itself, and the export list is the managed/native contract.
-    native_fingerprint="$({ echo "${rid} ClangCL"
+    # A build-only payload is not qualified, so it must not satisfy a later qualifying run.
+    native_fingerprint="$({ echo "${rid} ClangCL build-only=${native_build_only}"
       repo_fingerprint "${progpu_root}" src/ProGPU.Native eng/build-progpu-native-windows.ps1 \
         eng/progpu-prepare-freetype-windows.ps1 eng/progpu-prepare-freetype.py eng/progpu-verify-freetype.py \
         eng/native-freetype.json eng/progpu-native-exports.txt eng/progpu-native-wgpu.version.json \
@@ -662,10 +671,15 @@ if [[ "${target_platform}" == "windows" ]]; then
     # clang-cl, as upstream ProGPU builds and qualifies its Windows runtimes. With MSVC on ARM64 the
     # intrinsic-SIMD hinted outline path stopped matching its scalar reference
     # (progpu_native_hinted_outline_tests, ProGPU preview.70); clang-cl passes on the same runners.
+    native_build_only_args=()
+    if [[ "${native_build_only}" == "1" ]]; then
+      native_build_only_args=(-BuildOnly)
+    fi
     pwsh -NoProfile -File "${progpu_root}/eng/build-progpu-native-windows.ps1" \
       -Rid "${rid}" \
       -Compiler ClangCL \
       -BenchmarkProfile Smoke \
+      ${native_build_only_args[@]+"${native_build_only_args[@]}"} \
       -FontManifest "$(env_path "${font_manifest}")" \
       -EditWordIcuArchive "${edit_icu_archive}"
     for staged in "${native_staged[@]}"; do
