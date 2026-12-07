@@ -87,7 +87,7 @@ public sealed class App : System.Windows.Application
     private void ApplyPlatformTheme()
     {
         bool dark = LibreWPF.Hosting.PlatformTheme.IsDark;
-        Console.WriteLine($"[Xsg] PlatformTheme {(dark ? "dark" : "light")} FontScale={LibreWPF.Hosting.PlatformTheme.FontScale:0.##}");
+        Console.WriteLine($"[Xsg] PlatformTheme {(dark ? "dark" : "light")} FontScale={LibreWPF.Hosting.PlatformTheme.FontScale:0.##} HighContrast={LibreWPF.Hosting.PlatformTheme.HighContrast}");
         // Follow the phone's text size: text without its own FontSize inherits the window's.
         if (MainWindow != null)
             MainWindow.FontSize = SystemFonts.MessageFontSize * LibreWPF.Hosting.PlatformTheme.FontScale;
