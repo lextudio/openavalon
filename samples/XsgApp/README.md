@@ -164,7 +164,7 @@ On the emulator, two local patches are needed first (see Android gaps below).
    `Closing`/`Closed` and `Exit`), and a window with an owner or a size floats as a dimmed-backdrop card; `ShowDialog` blocks on
    iOS, Android refuses it (use `Show()` and `Closed`). `XSG_DIALOG=1` shows an About window two seconds after startup. iPad
    scenes (2026-12-07): a window marked `PlatformWindows.OpensNewScene` opens in a scene of its own when `Info.plist` allows
-   multiple scenes (`UIApplicationSupportsMultipleScenes`); `XSG_SCENES=1` (`App/ScenesProbe.cs`) opens one three seconds in.
+   multiple scenes (`UIApplicationSupportsMultipleScenes`); `XSG_SCENES=1` (`App/ScenesProbe.cs`) opens one three seconds in, and answers `PlatformWindows.NewWindowRequested` (the app icon's "New Window") with another.
    After changing `Info.plist`, delete `App/obj/Debug/net10.0-ios/<rid>/AppManifest.plist`: the incremental build keeps the
    old manifest. Android (2026-12-07): where Android shows several windows (split screen, freeform windows, a screen 600 dp
    and wider) the window opens in an activity of its own (`LibreWpfWindowActivity`, a task of its own next to the app's); on
