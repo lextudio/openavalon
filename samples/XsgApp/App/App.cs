@@ -106,6 +106,9 @@ public sealed class App : System.Windows.Application
         // XSG_SCENES=1: opens a window in a scene of its own on an iPad (ScenesProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SCENES") == "1")
             ScenesProbe.Schedule();
+        // XSG_SEAMS=1: borders whose triangulated backgrounds show uncovered or doubly covered pixels (SeamsProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_SEAMS") == "1")
+            SeamsProbe.Show();
 #endif
     }
 
