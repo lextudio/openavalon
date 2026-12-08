@@ -42,6 +42,27 @@ Verdict: **map** = reuse an existing WPF API; **svc** = new API outside the WPF 
 - A rendering artifact seen only on the iPad (A10X, Metal): three single-pixel light dots inside the accent `Tap me` button near its bottom edge, on every frame; the simulator draws the same button cleanly. Not a lifecycle gap: ProGPU's triangulated rounded-rectangle path fill leaves pixels on a shared internal edge uncovered on that GPU. Fixed for uniform-radius contours in ProGPU `0d1a6add7` (pinned through LibreWPF `2bc369564`; one rounded-box quad, no dots on the iPad), reported upstream as wieslawsoltes/ProGPU#528. Rings, partial-corner contours and stroke joins (2026-12-07): ProGPU `fd566b79e` (pinned through LibreWPF `5ae429271`) decides each triangle's internal edges from the fragment's exact logical position against canonically ordered edge endpoints in certified root passes (single-sampled, or multisampled with the same mapping), so neighbours partition every pixel once. `XSG_SEAMS=1` (`App/SeamsProbe.cs`) on the iPad: 97 isolated defects inside three translucent partially rounded borders before, 0 after. Offscreen layers, GPU-transformed and static-buffer passes still use the interpolated test, and so does an edge a triangle shares with a rounded-box quad.
 - Frame pacing and input latency on an Android device. The emulator (`maui_preview_35`, SwiftShader) is not a measure of it: SurfaceFlinger delivered about 10 app vsyncs a second instead of 60 (116 in 11 s), so an idle XsgApp ran its frame callback at 7-10 fps while its main thread used about 15% of a core (simpleperf), and slow startups raised "Input dispatching timed out" ANRs. The LibreWPF work per idle frame was a few milliseconds. The idle dispatcher fix (LibreWPF `8ad107323`) did not change these numbers.
 
+## Spike: iPhone Duo (2026-12-08)
+
+Xcode 27.2 with its iPhone Duo simulator runtime (iOS 27.2, 24B91016s; the device type needs that runtime, not the plain
+iOS 27.2 one). XsgApp builds unchanged: the .NET iOS SDK 26.2 links with Xcode's SDK, so the app records SDK 27.2 and
+iPhone Duo treats it as built for its screens. Driven with the simulator's posture control:
+
+| Check | Result |
+|---|---|
+| Closed (outer screen, 466x678 pt) | renders; safe area 0,0,84,34 (status bar and camera on the right edge), content 382x644 |
+| Open (inner screen, 951x669 pt, landscape) | renders, the same layout stretched to the width; safe area 0,0,84,34, content 867x635; a tap on `Tap me` counted |
+| Closed to open while running | one `SizeChanged` per step, through a transient 466x562 (top inset 82) to 867x635; no `Deactivated`, no relaunch |
+| Half open (90 degrees) | nothing logged: no size or safe-area change |
+| Outer screen rotated (678x466 pt) | content 594x432, the right 84 pt left clear beside the camera; a tap on `Reset` counted |
+
+LibreWPF needed no change: the view takes its scale from its window's screen on every layout and resizes the
+`CAMetalLayer` drawable, and the four safe-area insets are passed separately. Not adopted: iOS 27.1's
+`UIViewReservedRegion` for the fold (no .NET binding yet). The first launches on a newly created Duo showed only
+white on the outer screen while frames were rendered and presented without errors; after the first posture change, and
+on every launch since (including after a reboot of the simulator), it rendered. Not reproduced, so not
+explained. Not run: two scenes side by side on the inner screen, a device.
+
 ## Spike: MAUI Essentials for #14 (2026-12-06)
 
 `Microsoft.Maui.Essentials` 10.0.41 depends only on `Microsoft.Maui.Graphics` (plus AndroidX Activity/Browser/Security on
