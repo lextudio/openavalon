@@ -169,7 +169,9 @@ On the emulator, two local patches are needed first (see Android gaps below).
    old manifest. Android (2026-12-07): where Android shows several windows (split screen, freeform windows, a screen 600 dp
    and wider) the window opens in an activity of its own (`LibreWpfWindowActivity`, a task of its own next to the app's); on
    a phone in full screen it is shown over the main window as before. To try it on a phone emulator, put XSG in split screen
-   from Recents and tap the probe window's "Open another window".
+   from Recents and tap the probe window's "Open another window". A second instance of the app's activity in a task of its
+   own (`adb shell am start -f 0x18080000 -n com.lextudio.xsg/.LibreWpfActivity` from the home screen) raises
+   `NewWindowRequested` the same way.
 2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
    every head takes `Ui` through a `ProjectReference`. LibreWPF.Sdk filters what a phone must not pack: the macOS Win32
    shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph (`android-arm64`
