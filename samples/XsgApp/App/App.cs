@@ -103,6 +103,10 @@ public sealed class App : System.Windows.Application
         // XSG_TEXT=1: a card with text, number and password boxes for the platform keyboard (TextProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_TEXT") == "1")
             TextProbe.Show(MainWindow);
+        // XSG_TOUCH=1: a tile to drag, pinch and rotate and a panning list of buttons, logging touch, manipulation, click and
+        // scroll events (TouchProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_TOUCH") == "1")
+            TouchProbe.Show(MainWindow);
         // XSG_SCENES=1: opens a window in a scene of its own on an iPad (ScenesProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SCENES") == "1")
             ScenesProbe.Schedule();
