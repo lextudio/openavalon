@@ -26,134 +26,154 @@
     </LinearGradientBrush>
   </UserControl.Resources>
 
-  <!-- Rows: hero, stat tiles, counter, settings + volume, and an activity chart that takes whatever height is left,
-       so the view fills a phone screen of any height. -->
-  <Grid Margin="16,12,16,16">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" MinHeight="120" />
-    </Grid.RowDefinitions>
-
-    <!-- Hero -->
-    <Border CornerRadius="16" Padding="20,18" Margin="0,0,0,12">
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-          <GradientStop Color="#FF5B3CF5" Offset="0" />
-          <GradientStop Color="#FF2F80ED" Offset="0.6" />
-          <GradientStop Color="#FF00B4D8" Offset="1" />
-        </LinearGradientBrush>
-      </Border.Background>
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="LibreWPF" FontSize="30" FontWeight="Bold" Foreground="White" />
-          <TextBlock Text="WPF · XSG · Fluent" FontSize="14" Foreground="#DDFFFFFF" Margin="0,2,0,10" />
-          <Border Background="#33FFFFFF" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left">
-            <TextBlock x:Name="PlatformText" Text="desktop" FontSize="12" FontWeight="SemiBold" Foreground="White" />
-          </Border>
-        </StackPanel>
-        <Grid Grid.Column="1" Width="88" Height="88">
-          <Ellipse Fill="#26FFFFFF" />
-          <Ellipse Stroke="White" StrokeThickness="3" Margin="6" />
-          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock x:Name="CountBig" Text="0" FontSize="30" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
-            <TextBlock Text="taps" FontSize="11" Foreground="#DDFFFFFF" HorizontalAlignment="Center" />
-          </StackPanel>
-        </Grid>
-      </Grid>
-    </Border>
-
-    <!-- Stat tiles -->
-    <UniformGrid Grid.Row="1" Columns="3" Margin="-4,0,-4,12">
-      <Border Style="{StaticResource Card}" Margin="4,0" Padding="12,10">
-        <StackPanel>
-          <TextBlock Text="Renderer" Style="{StaticResource Caption}" />
-          <TextBlock Text="WebGPU" FontSize="16" FontWeight="SemiBold" />
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="4,0" Padding="12,10">
-        <StackPanel>
-          <TextBlock Text="XAML" Style="{StaticResource Caption}" />
-          <TextBlock Text="Compiled" FontSize="16" FontWeight="SemiBold" />
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="4,0" Padding="12,10">
-        <StackPanel>
-          <TextBlock Text="Theme" Style="{StaticResource Caption}" />
-          <TextBlock Text="Fluent" FontSize="16" FontWeight="SemiBold" />
-        </StackPanel>
-      </Border>
-    </UniformGrid>
-
-    <!-- Counter -->
-    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,12">
-      <StackPanel>
-        <TextBlock Text="Counter" Style="{StaticResource CardTitle}" />
-        <TextBlock x:Name="CountText" Text="Clicks: 0" FontSize="14" Margin="0,0,0,12"
-                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-        <UniformGrid Columns="2">
-          <Button x:Name="ClickButton" Content="Tap me" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,4,0"
-                  HorizontalAlignment="Stretch" Click="OnClick" />
-          <Button Content="Reset" Margin="4,0,0,0" HorizontalAlignment="Stretch" Click="OnReset" />
-        </UniformGrid>
-      </StackPanel>
-    </Border>
-
-    <!-- Settings and volume side by side -->
-    <Grid Grid.Row="3" Margin="0,0,0,12">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Card}">
-        <StackPanel>
-          <TextBlock Text="Settings" Style="{StaticResource CardTitle}" />
-          <CheckBox Content="Notifications" IsChecked="True" Margin="0,2" />
-          <CheckBox Content="Cellular sync" Margin="0,2" />
-          <RadioButton Content="Light" GroupName="Mode" IsChecked="True" Margin="0,6,0,2" />
-          <RadioButton Content="Dark" GroupName="Mode" Margin="0,2" />
-        </StackPanel>
-      </Border>
-      <Border Grid.Column="2" Style="{StaticResource Card}">
-        <StackPanel>
-          <TextBlock Text="Volume" Style="{StaticResource CardTitle}" />
-          <TextBlock Text="{Binding Value, ElementName=VolumeSlider, StringFormat={}{0:0}%}" FontSize="28" FontWeight="Bold" />
-          <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="60" Margin="0,8,0,0" />
-          <ProgressBar Value="{Binding Value, ElementName=VolumeSlider}" Height="4" Margin="0,10,0,0" />
-        </StackPanel>
-      </Border>
-    </Grid>
-
-    <!-- Activity chart: bar heights are star rows, so the chart stretches with the screen. -->
-    <Border Grid.Row="4" Style="{StaticResource Card}">
-      <Grid>
+  <!-- Two panes: the hero, stat tiles and counter, then the settings and an activity chart that takes whatever height is
+       left. MainView.xaml.cs puts them side by side when the view is wide enough (an unfolded iPhone Duo, a phone or iPad
+       in landscape, a desktop window), otherwise one above the other, and lets the page scroll only when it does not fit:
+       the layout follows the size WPF is given, never the orientation or the device. A view too short for the single
+       column (a folded iPhone Duo in portrait) drops the stat tiles and shortens the chart instead, because LibreWPF does not
+       pan a ScrollViewer by touch yet. -->
+  <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                PanningMode="VerticalOnly" Focusable="False">
+    <Grid x:Name="Panes" Margin="16,12,16,16">
+      <Grid x:Name="LeftPane" VerticalAlignment="Top">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Text="this week" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-          <TextBlock Text="Activity" Style="{StaticResource CardTitle}" />
-        </DockPanel>
-        <UniformGrid x:Name="Bars" Grid.Row="1" Rows="1" Margin="0,4,0,6" />
-        <UniformGrid Grid.Row="2" Rows="1">
-          <TextBlock Text="M" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-          <TextBlock Text="T" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-          <TextBlock Text="W" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-          <TextBlock Text="T" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-          <TextBlock Text="F" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-          <TextBlock Text="S" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-          <TextBlock Text="S" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+        <!-- Hero -->
+        <Border CornerRadius="16" Padding="20,18" Margin="0,0,0,12">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#FF5B3CF5" Offset="0" />
+              <GradientStop Color="#FF2F80ED" Offset="0.6" />
+              <GradientStop Color="#FF00B4D8" Offset="1" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="LibreWPF" FontSize="30" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text="WPF · XSG · Fluent" FontSize="14" Foreground="#DDFFFFFF" Margin="0,2,0,10" />
+              <Border Background="#33FFFFFF" CornerRadius="10" Padding="10,3" HorizontalAlignment="Left">
+                <TextBlock x:Name="PlatformText" Text="desktop" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+              </Border>
+            </StackPanel>
+            <Grid Grid.Column="1" Width="88" Height="88">
+              <Ellipse Fill="#26FFFFFF" />
+              <Ellipse Stroke="White" StrokeThickness="3" Margin="6" />
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="CountBig" Text="0" FontSize="30" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                <TextBlock Text="taps" FontSize="11" Foreground="#DDFFFFFF" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Stat tiles -->
+        <UniformGrid x:Name="StatTiles" Grid.Row="1" Columns="3" Margin="-4,0,-4,12">
+          <Border Style="{StaticResource Card}" Margin="4,0" Padding="12,10">
+            <StackPanel>
+              <TextBlock Text="Renderer" Style="{StaticResource Caption}" />
+              <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                <TextBlock Text="WebGPU" FontSize="16" FontWeight="SemiBold" />
+              </Viewbox>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="4,0" Padding="12,10">
+            <StackPanel>
+              <TextBlock Text="XAML" Style="{StaticResource Caption}" />
+              <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                <TextBlock Text="Compiled" FontSize="16" FontWeight="SemiBold" />
+              </Viewbox>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="4,0" Padding="12,10">
+            <StackPanel>
+              <TextBlock Text="Theme" Style="{StaticResource Caption}" />
+              <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                <TextBlock Text="Fluent" FontSize="16" FontWeight="SemiBold" />
+              </Viewbox>
+            </StackPanel>
+          </Border>
         </UniformGrid>
+
+        <!-- Counter -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Counter" Style="{StaticResource CardTitle}" />
+            <TextBlock x:Name="CountText" Text="Clicks: 0" FontSize="14" Margin="0,0,0,12"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <UniformGrid Columns="2">
+              <Button x:Name="ClickButton" Content="Tap me" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,4,0"
+                      HorizontalAlignment="Stretch" Click="OnClick" />
+              <Button Content="Reset" Margin="4,0,0,0" HorizontalAlignment="Stretch" Click="OnReset" />
+            </UniformGrid>
+          </StackPanel>
+        </Border>
+
       </Grid>
-    </Border>
-  </Grid>
+
+      <Grid x:Name="RightPane">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition x:Name="ChartRow" Height="*" MinHeight="160" />
+        </Grid.RowDefinitions>
+        <!-- Settings and volume side by side, in equal columns: Fluent's Slider is at least 104 wide, so the volume card cannot be
+             the narrower one, and the labels stay short enough for a half pane on a 594-wide landscape phone. -->
+        <Grid Margin="0,0,0,12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Settings" Style="{StaticResource CardTitle}" />
+              <CheckBox Content="Notifications" IsChecked="True" Margin="0,2" />
+              <CheckBox Content="Auto sync" Margin="0,2" />
+              <RadioButton Content="Light" GroupName="Mode" IsChecked="True" Margin="0,6,0,2" />
+              <RadioButton Content="Dark" GroupName="Mode" Margin="0,2" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Volume" Style="{StaticResource CardTitle}" />
+              <TextBlock Text="{Binding Value, ElementName=VolumeSlider, StringFormat={}{0:0}%}" FontSize="28" FontWeight="Bold" />
+              <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="60" Margin="0,8,0,0" />
+              <ProgressBar Value="{Binding Value, ElementName=VolumeSlider}" Height="4" Margin="0,10,0,0" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Activity chart: bar heights are star rows, so the chart stretches with the screen. -->
+        <Border Grid.Row="1" Style="{StaticResource Card}">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="this week" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+              <TextBlock Text="Activity" Style="{StaticResource CardTitle}" />
+            </DockPanel>
+            <UniformGrid x:Name="Bars" Grid.Row="1" Rows="1" Margin="0,4,0,6" />
+            <UniformGrid Grid.Row="2" Rows="1">
+              <TextBlock Text="M" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+              <TextBlock Text="T" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+              <TextBlock Text="W" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+              <TextBlock Text="T" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+              <TextBlock Text="F" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+              <TextBlock Text="S" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+              <TextBlock Text="S" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+            </UniformGrid>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+  </ScrollViewer>
 </UserControl>

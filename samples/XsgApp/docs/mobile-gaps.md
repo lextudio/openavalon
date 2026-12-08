@@ -58,10 +58,26 @@ iPhone Duo treats it as built for its screens. Driven with the simulator's postu
 
 LibreWPF needed no change: the view takes its scale from its window's screen on every layout and resizes the
 `CAMetalLayer` drawable, and the four safe-area insets are passed separately. Not adopted: iOS 27.1's
-`UIViewReservedRegion` for the fold (no .NET binding yet). The first launches on a newly created Duo showed only
-white on the outer screen while frames were rendered and presented without errors; after the first posture change, and
-on every launch since (including after a reboot of the simulator), it rendered. Not reproduced, so not
-explained. Not run: two scenes side by side on the inner screen, a device.
+`UIViewReservedRegion` for the fold (no .NET binding yet). The white outer screen first recorded here was the launch
+screen: a Debug build takes 8 to 15 seconds to its first frame on this simulator, and the screenshots were taken before
+it. Not run: two scenes side by side on the inner screen, a device.
+
+The sample then adapts to the Duo's screens (`Ui/MainView.xaml(.cs)`), by the size WPF is given, never the posture or
+the orientation:
+
+| View | Layout |
+|---|---|
+| 560 or more wide (outer screen rotated, 594x432; inner screen, 867x635) | two panes side by side, the chart filling the right pane's height |
+| Narrower and at least 760 high | one column, the chart taking the height that is left |
+| Narrower and shorter (outer screen, 382x644) | one column without the stat tiles and with a shorter chart, so it fits |
+
+The short single column exists because LibreWPF maps touch to the mouse and does not pan a `ScrollViewer` by touch
+(no manipulation events), so a page taller than the screen cannot be scrolled with a finger; the scroll bar is hidden
+on iOS and Android, and the desktop still scrolls with the wheel. The stat values shrink to their tile (a
+`Viewbox`) and the settings and volume cards keep equal columns, because Fluent's `Slider` has a `MinWidth` of 104.
+Checked on the simulator: the outer screen in portrait and rotated, a cold start in landscape, taps in both. The inner
+screen was not checked again: in this run the posture control set open and half open, but iOS kept the outer screen
+lit and the inner display stayed black.
 
 ## Spike: MAUI Essentials for #14 (2026-12-06)
 
