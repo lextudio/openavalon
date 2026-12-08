@@ -113,6 +113,9 @@ public sealed class App : System.Windows.Application
         // XSG_POPUP=1: a ComboBox, a Popup and a ContextMenu, logging where each popup's content goes (PopupProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_POPUP") == "1")
             PopupProbe.Show(MainWindow);
+        // XSG_CACHE=1: the same text drawn directly and under a BitmapCache, to compare their sharpness (CacheProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_CACHE") == "1")
+            CacheProbe.Show(MainWindow);
         // XSG_SCENES=1: opens a window in a scene of its own on an iPad (ScenesProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SCENES") == "1")
             ScenesProbe.Schedule();
