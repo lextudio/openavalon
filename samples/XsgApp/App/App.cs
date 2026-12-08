@@ -109,6 +109,9 @@ public sealed class App : System.Windows.Application
         // XSG_SEAMS=1: borders whose triangulated backgrounds show uncovered or doubly covered pixels (SeamsProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SEAMS") == "1")
             SeamsProbe.Show();
+        // XSG_DEFERRAL=<seconds>: saves asynchronously under a background deferral when the app leaves the screen (DeferralProbe.cs).
+        if (double.TryParse(Environment.GetEnvironmentVariable("XSG_DEFERRAL"), System.Globalization.CultureInfo.InvariantCulture, out double deferralSeconds))
+            DeferralProbe.Attach(deferralSeconds);
 #endif
     }
 
@@ -146,7 +149,7 @@ public sealed class App : System.Windows.Application
         }
     }
 
-    private static void LogEvent(string text)
+    internal static void LogEvent(string text)
     {
         Console.WriteLine("[Xsg] " + text);
         try
