@@ -109,6 +109,11 @@ public sealed class App : System.Windows.Application
         // XSG_SEAMS=1: borders whose triangulated backgrounds show uncovered or doubly covered pixels (SeamsProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SEAMS") == "1")
             SeamsProbe.Show();
+#if IOS
+        // XSG_UNIVERSALLINK=1: hands the scene delegate a universal-link activity (UniversalLinkProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_UNIVERSALLINK") == "1")
+            UniversalLinkProbe.Schedule();
+#endif
         // XSG_DEFERRAL=<seconds>: saves asynchronously under a background deferral when the app leaves the screen (DeferralProbe.cs).
         if (double.TryParse(Environment.GetEnvironmentVariable("XSG_DEFERRAL"), System.Globalization.CultureInfo.InvariantCulture, out double deferralSeconds))
             DeferralProbe.Attach(deferralSeconds);
