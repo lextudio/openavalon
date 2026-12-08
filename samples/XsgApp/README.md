@@ -171,7 +171,9 @@ On the emulator, two local patches are needed first (see Android gaps below).
    a phone in full screen it is shown over the main window as before. To try it on a phone emulator, put XSG in split screen
    from Recents and tap the probe window's "Open another window". A second instance of the app's activity in a task of its
    own (`adb shell am start -f 0x18080000 -n com.lextudio.xsg/.LibreWpfActivity` from the home screen) raises
-   `NewWindowRequested` the same way. From a freeform window the new window opens as another freeform window (LibreWPF
+   `NewWindowRequested` the same way (`LibreWpfAndroidMultiInstance=true` in `App/Xsg.csproj`, LibreWPF `e168c5214`, local,
+   declares the activity multi-instance for launchers that offer "New window"; after patching a `.targets` file into the
+   private package folder, build with `-nodeReuse:false`, since a reused MSBuild node keeps the old file). From a freeform window the new window opens as another freeform window (LibreWPF
    `730fd1c04`, local; patch its SDK file into the private package folder as for the deferral probe): enable freeform
    windows in developer options and start XSG with `adb shell am start --windowingMode 5 -n com.lextudio.xsg/.LibreWpfActivity`.
 2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so

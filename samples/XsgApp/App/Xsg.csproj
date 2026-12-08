@@ -106,6 +106,8 @@
     <AndroidLinkMode>None</AndroidLinkMode>
     <!-- Installed with adb, not dotnet run: no Fast Deployment. -->
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <!-- A large-screen launcher offers "New window"; App/ScenesProbe.cs answers NewWindowRequested (LibreWPF.Sdk). -->
+    <LibreWpfAndroidMultiInstance>true</LibreWpfAndroidMultiInstance>
   </PropertyGroup>
 
   <!-- ================================================================= Browser -->
