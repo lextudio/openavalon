@@ -107,6 +107,9 @@ public sealed class App : System.Windows.Application
         // scroll events (TouchProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_TOUCH") == "1")
             TouchProbe.Show(MainWindow);
+        // XSG_ANIM=1: a turning square, a fade-in and an indeterminate progress bar, logging the animation clock (AnimationProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_ANIM") == "1")
+            AnimationProbe.Show(MainWindow);
         // XSG_SCENES=1: opens a window in a scene of its own on an iPad (ScenesProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SCENES") == "1")
             ScenesProbe.Schedule();

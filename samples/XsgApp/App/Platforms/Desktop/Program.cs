@@ -45,6 +45,14 @@ public static class Program
                 timer.Start();
             };
         }
+        // XSG_ANIM=1 (XSG_LOG_FILE=<path> keeps its lines, since a GUI process loses Console output): the animation probe the
+        // phones open from App.cs.
+        if (Environment.GetEnvironmentVariable("XSG_ANIM") == "1")
+        {
+            EventHandler? showProbe = null;
+            showProbe = (_, _) => { window.ContentRendered -= showProbe; XsgApp.AnimationProbe.Show(window); };
+            window.ContentRendered += showProbe;
+        }
         app.Run(window);
         return exitCode;
     }
