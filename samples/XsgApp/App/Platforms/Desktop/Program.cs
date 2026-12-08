@@ -53,6 +53,13 @@ public static class Program
             showProbe = (_, _) => { window.ContentRendered -= showProbe; XsgApp.AnimationProbe.Show(window); };
             window.ContentRendered += showProbe;
         }
+        // XSG_POPUP=1: the popup probe, as on the phones.
+        if (Environment.GetEnvironmentVariable("XSG_POPUP") == "1")
+        {
+            EventHandler? showPopups = null;
+            showPopups = (_, _) => { window.ContentRendered -= showPopups; XsgApp.PopupProbe.Show(window); };
+            window.ContentRendered += showPopups;
+        }
         app.Run(window);
         return exitCode;
     }
