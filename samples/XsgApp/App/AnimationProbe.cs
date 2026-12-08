@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+// Android's global usings bring Android.Widget.ProgressBar too.
+using ProgressBar = System.Windows.Controls.ProgressBar;
 
 namespace XsgApp;
 
