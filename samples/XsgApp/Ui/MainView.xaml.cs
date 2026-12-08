@@ -35,7 +35,7 @@ public partial class MainView : UserControl
     private const double WideLayoutWidth = 560;
 
     // The shortest single column that shows everything (about 740 with a 160 chart); a shorter one, such as a folded iPhone
-    // Duo in portrait (644), drops the stat tiles and shortens the chart so the page fits without touch scrolling.
+    // Duo in portrait (644), drops the stat tiles and shortens the chart so the page fits on one screen.
     private const double CompactLayoutHeight = 760;
     private bool? _wide;
     private bool _compact;

@@ -30,8 +30,8 @@
        left. MainView.xaml.cs puts them side by side when the view is wide enough (an unfolded iPhone Duo, a phone or iPad
        in landscape, a desktop window), otherwise one above the other, and lets the page scroll only when it does not fit:
        the layout follows the size WPF is given, never the orientation or the device. A view too short for the single
-       column (a folded iPhone Duo in portrait) drops the stat tiles and shortens the chart instead, because LibreWPF does not
-       pan a ScrollViewer by touch yet. -->
+       column (a folded iPhone Duo in portrait) drops the stat tiles and shortens the chart, so the page fits on one
+       screen; a page that still does not fit pans by touch (PanningMode). -->
   <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                 PanningMode="VerticalOnly" Focusable="False">
     <Grid x:Name="Panes" Margin="16,12,16,16">
