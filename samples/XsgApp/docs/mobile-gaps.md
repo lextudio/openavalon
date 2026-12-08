@@ -44,11 +44,12 @@ Verdict: **map** = reuse an existing WPF API; **svc** = new API outside the WPF 
 ## Still to verify
 
 - A rendering artifact seen only on the iPad (A10X, Metal): three single-pixel light dots inside the accent `Tap me` button near its bottom edge, on every frame; the simulator draws the same button cleanly. Not a lifecycle gap: ProGPU's triangulated rounded-rectangle path fill leaves pixels on a shared internal edge uncovered on that GPU. Fixed for uniform-radius contours in ProGPU `0d1a6add7` (pinned through LibreWPF `2bc369564`; one rounded-box quad, no dots on the iPad), reported upstream as wieslawsoltes/ProGPU#528. Rings, partial-corner contours and stroke joins (2026-12-07): ProGPU `fd566b79e` (pinned through LibreWPF `5ae429271`) decides each triangle's internal edges from the fragment's exact logical position against canonically ordered edge endpoints in certified root passes (single-sampled, or multisampled with the same mapping), so neighbours partition every pixel once. `XSG_SEAMS=1` (`App/SeamsProbe.cs`) on the iPad: 97 isolated defects inside three translucent partially rounded borders before, 0 after. Offscreen layers, GPU-transformed and static-buffer passes still use the interpolated test, and so does an edge a triangle shares with a rounded-box quad.
-- Soft text in the `ComboBox` drop-down (#18), iOS and Android. ProGPU renders an effect's input into a texture at the
-  compositor's DPI, not at the visual's own scale. The popup root carries the device scale as a WPF transform (2.625 on
-  the emulator), so the shadowed drop-down's texture is drawn scaled up. Real WPF renders effect input at
-  device resolution. The fix belongs in ProGPU's effect capture (the raster scale should follow the visual's world
-  transform) and would apply to layer caches too.
+- Soft text in the `ComboBox` drop-down (#18), iOS and Android. **Fixed** (ProGPU `511f5bb39`, through LibreWPF
+  `ae84df8c4`). ProGPU captured an effect's input at the compositor's DPI, but the mobile host carries the
+  device scale as a WPF transform on the root. So the shadowed drop-down was drawn at 1x and scaled up. ProGPU now
+  renders effect input in the scale of the visual's world transform, as WpfGfx does (`SetupEffectTransform`). On the
+  iOS simulator (iPhone 17), the drop-down text went from visibly soft to sharp. Layer caches (`BitmapCache`) still
+  capture at the compositor's DPI. Android is not yet rechecked with the fix.
 - Frame pacing and input latency on an Android device. The emulator (`maui_preview_35`, SwiftShader) is not a measure of it: SurfaceFlinger delivered about 10 app vsyncs a second instead of 60 (116 in 11 s), so an idle XsgApp ran its frame callback at 7-10 fps while its main thread used about 15% of a core (simpleperf), and slow startups raised "Input dispatching timed out" ANRs. The LibreWPF work per idle frame was a few milliseconds. The idle dispatcher fix (LibreWPF `8ad107323`) did not change these numbers.
 
 ## Spike: iPhone Duo (2026-12-08)
