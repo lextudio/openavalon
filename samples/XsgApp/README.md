@@ -57,26 +57,30 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `App/Platforms/iOS/` | `Info.plist` only |
 | `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser; builds, does not run yet ([WASM.md](WASM.md)) |
 
-Packages and the XSG generator come from the NativeAOT sample (`../XsgNativeAot`: run its `prepare.sh` first; `NuGet.config`
-here uses its `packages` folder).
+The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.121.1` (`global.json`) and the ProGPU
+`0.1.0-preview.70.121.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
+sample's private `packages` folder. The XSG generator and the Fluent theme sources still come from this LibreWPF checkout
+(`../XsgNativeAot/XsgLocal.targets`, `Theme/XsgApp.Theme.csproj`). To try an unpublished LibreWPF change, patch the
+rebuilt assembly or SDK file into that version's folder in `../XsgNativeAot/packages` (keep a `.orig`, as
+`../XsgNativeAot/prepare.sh` does), and run `dotnet build-server shutdown` after changing SDK files.
+
+69.121.1 itself does not start on a phone: its SDK entry points set a DllImport resolver that collides with the one
+ProGPU.Backend.Native now registers, and the first text layout throws ("A resolver is already set for the assembly").
+LibreWPF `82dfde116` fixes it. Until a package carries that commit, copy its `LibreWPF.Sdk.Entry.iOS.cs` and
+`LibreWPF.Sdk.Entry.Android.cs` (`packaging/ProGPU.Wpf.Sdk/targets/`) over the ones in
+`../XsgNativeAot/packages/librewpf.sdk/0.1.0-preview.69.121.1/targets/`.
 
 ## Run
 
-Prerequisites beyond the NativeAOT sample: the iOS workload (`sudo dotnet workload install ios` from this folder, so it lands in
-the SDK `global.json` pins), Dawn and ProGPU's C++ engine for iOS (two scripts below, about an hour together), and
-PresentationCore, WindowsBase and ProGPU.Wpf.Interop rebuilt from this LibreWPF checkout, and ProGPU.Backend and
-ProGPU.Backend.Dawn rebuilt from its ProGPU, patched into the `0.1.0-preview.69.92.1` packages in `../XsgNativeAot/packages`
-(the iOS font-directory, Vulkan alpha-mode and AppKit-import fixes are not in a published package yet; keep a `.orig` like
-`prepare.sh` does). The single-project support `App/` relies on (`net10.0-desktop`, the per-platform SDK, `Platforms/`) is in
-LibreWPF.Sdk's `Sdk/` and `targets/` from this LibreWPF checkout: copy them over the 69.92.1 SDK package the same way, and run
-`dotnet build-server shutdown` after changing SDK files. Patch them together: a PresentationCore newer than the packaged ProGPU.Wpf.Interop fails to load
-`IPortableVariableFontInstancer`, and variable fonts such as Android's Roboto then render every weight as regular.
+Prerequisites: the iOS workload (`sudo dotnet workload install ios` from this folder, so it lands in the SDK `global.json`
+pins) and Dawn for iOS (`build-webgpu-dawn-ios.sh` below). ProGPU's C++ engine for iOS comes from the published ProGPU.iOS package
+(`App/Xsg.csproj` downloads it at the ProGPU version above), so it always matches the managed ProGPU assemblies.
+Android still links the engine from the local build (`build-progpu-native-mobile.sh android`).
 
 ```bash
 dotnet build Ui -c Debug   # only for MacCheck: App builds Ui itself
 dotnet build MacCheck -c Debug && MacCheck/bin/Debug/net10.0-windows/osx-arm64/XsgApp.MacCheck /tmp/xsgapp   # PASS + before/after.bmp
 ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh                                                    # Dawn XCFramework (once)
-../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios                                          # ProGPU C++ engine (once)
 dotnet build App -c Debug -f net10.0-desktop && App/bin/Debug/net10.0-desktop/osx-arm64/Xsg check    # desktop (macOS); -p:XsgDesktopRuntime=win-x64 ...
 dotnet build App -c Debug -f net10.0-ios   # simulator; device: -p:XsgIosRuntime=ios-arm64
 xcrun simctl install booted App/bin/Debug/net10.0-ios/iossimulator-arm64/Xsg.app && xcrun simctl launch booted com.lextudio.xsg
@@ -125,7 +129,7 @@ On the emulator, two local patches are needed first (see Android gaps below).
   `Content`); `<LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/icon_foreground.svg" />` renders the
   home-screen icon through Uno.Resizetizer (iOS `Assets.car`, Android `@mipmap/icon`); `LibreWpfMobileNativeRoot` points at
   the Dawn and ProGPU engine builds and the SDK adds the XCFramework references, exported symbols and Android `.so` files.
-  Only the simulator workaround for the engine's component libraries (gap 0) stays in the project.
+  The iOS engine now comes from the ProGPU.iOS package (gap 0).
 - **Android emulator (arm64, API 35, SwiftShader Vulkan, 2026-12-05): works** with the two patches below. Dawn presents to
   the `SurfaceView` at 1080x2400 (density 2.625), system fonts from `/system/fonts`, the same XSG `Ui` assembly and
   `LibreWpfSurfaceHost` unchanged. Tapping the button raises `Click` ("Clicks: 1") and the CheckBox checks. Unlike iOS, no link
@@ -146,13 +150,12 @@ On the emulator, two local patches are needed first (see Android gaps below).
 
 ## Gaps found so far (what a real port needs)
 
-0. **ProGPU mobile native package.** `build-progpu-native-mobile.sh` packs only `libprogpu_native_dawn.a`, but its text
-   interop needs `libprogpu_native_text.a` (and siblings), which the lane builds and leaves out; the MIL channel's
-   `build_scene` is not in the mobile build at all. Also, the iOS DllImport resolver (`NativeDawnAdapter`) maps only
-   `progpu_native_dawn` to the main program, while the text, geometry and document entry points import `progpu_native`,
-   and the app's exported-symbols list hides them. `App/Xsg.csproj` works around all three for the simulator (links the
-   component libraries from the build tree, exports `progpu_native_{text,geometry,document,hinted,get}_*`, sets a
-   resolver). ProGPU's own iOS sample never needs them because ProGPU.WinUI shapes text in managed code.
+0. **ProGPU mobile native package. Resolved for iOS (2026-12-09).** The engine archive used to hold only
+   `libprogpu_native_dawn.a`, so the app linked `libprogpu_native_text.a` and its siblings from the build tree. ProGPU's
+   self-contained iOS slice (`1813f66e3`) puts them all in one archive, and the published ProGPU.iOS package carries it for
+   device and simulator; `App/Xsg.csproj` now links that archive, and LibreWPF.Sdk exports the `progpu_native_*` entry
+   points (they are P/Invoked under `progpu_native`). Dawn is still not in a package (ProGPU.iOS expects the app to supply
+   it), and Android still links the engine from the local build.
 
 1. **Host abstraction.** Done for `Window` (2026-12-06): `LibreWpfSurfaceHost(context, format)` registers PresentationFramework's
    portable window-activation callbacks itself (no `ProGpuWpfWindowHost`, no Silk), so `new Window { Content = ... }.Show()`

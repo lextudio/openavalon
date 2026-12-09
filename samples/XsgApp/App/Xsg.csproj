@@ -71,10 +71,11 @@
     <!-- Same choices as ProGPU.Samples.iOS: interpreter on the simulator, no trimming of the LibreWPF closure for the spike. -->
     <UseInterpreter Condition="'$(Configuration)' == 'Debug' or '$(RuntimeIdentifier)' == 'iossimulator-arm64'">true</UseInterpreter>
     <MtouchLink>None</MtouchLink>
-    <!-- An engine archive built before ProGPU's self-contained iOS slice (rebase/preview70, 1813f66e3) packs only
-         libprogpu_native_dawn.a, whose text interop needs libprogpu_native_text.a and its siblings: link them from the
-         simulator or device build tree until this checkout's ProGPU has that change. -->
-    <XsgProGpuMobileBuild>$(XsgProGpu)progpu-native/mobile-build/</XsgProGpuMobileBuild>
+    <!-- ProGPU's C++ engine for iOS comes from the published ProGPU.iOS package (a self-contained archive: text, geometry,
+         MIL and the rest are inside), at the ProGPU version the LibreWPF.ProGPU package depends on, so the native engine
+         always matches the managed ProGPU assemblies. Only Dawn still comes from the local build (LibreWpfMobileNativeRoot). -->
+    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.121.1</XsgProGpuPackageVersion>
+    <LibreWpfIosProGpuXCFramework>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.ios/$(XsgProGpuPackageVersion)/runtimes/ios/native/progpu_native_dawn.xcframework</LibreWpfIosProGpuXCFramework>
   </PropertyGroup>
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
     <None Remove="Platforms/iOS/Info.plist" />
@@ -85,16 +86,9 @@
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' or '$(LibreWpfPlatform)' == 'android'">
     <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.41" />
   </ItemGroup>
-  <PropertyGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
-    <XsgProGpuSiblings Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">$(XsgProGpuMobileBuild)ios-simulator-arm64/Release-iphonesimulator/</XsgProGpuSiblings>
-    <XsgProGpuSiblings Condition="'$(RuntimeIdentifier)' == 'ios-arm64'">$(XsgProGpuMobileBuild)ios-device/Release-iphoneos/</XsgProGpuSiblings>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios' and '$(XsgProGpuSiblings)' != ''">
-    <NativeReference Include="$(XsgProGpuSiblings)libprogpu_native_text.a;$(XsgProGpuSiblings)libprogpu_native_mil.a;$(XsgProGpuSiblings)libprogpu_native_scene_builder.a;$(XsgProGpuSiblings)libprogpu_native_direct2d_core.a;$(XsgProGpuSiblings)libprogpu_native_compression.a;$(XsgProGpuSiblings)libprogpu_native_hit_testing.a">
-      <Kind>Static</Kind>
-      <IsCxx>true</IsCxx>
-      <SmartLink>true</SmartLink>
-    </NativeReference>
+  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
+    <!-- Downloaded only for its engine archive (above): the app does not reference the ProGPU.iOS assembly. -->
+    <PackageDownload Include="ProGPU.iOS" Version="[$(XsgProGpuPackageVersion)]" />
   </ItemGroup>
 
   <!-- ================================================================= Android -->
