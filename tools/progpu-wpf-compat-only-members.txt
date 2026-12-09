@@ -9,7 +9,6 @@
 # reference pass.
 M:System.Windows.Media.DrawingContext::.ctor(ProGPU.Scene.DrawingContext)Void
 M:System.Windows.Media.DrawingContext::get_NativeContext()ProGPU.Scene.DrawingContext
-M:System.Windows.Media.FontFamily::get_NativeFont()ProGPU.Text.TtfFont
 M:System.Windows.Media.FormattedText::get_Font()ProGPU.Text.TtfFont
 M:System.Windows.Media.FormattedText::get_FontSize()Double
 M:System.Windows.Media.FormattedText::get_Foreground()System.Windows.Media.Brush
@@ -26,4 +25,3 @@ M:System.Windows.Media.GlyphRun::set_IsBold(Boolean)Void
 M:System.Windows.Media.GlyphRun::set_IsItalic(Boolean)Void
 M:System.Windows.Media.GlyphRun::set_Position(System.Numerics.Vector2)Void
 M:System.Windows.Media.GlyphRun::set_Transform(System.Numerics.Matrix4x4)Void
-M:System.Windows.Media.Imaging.BitmapSource::get_GpuTexture()ProGPU.Backend.GpuTexture
