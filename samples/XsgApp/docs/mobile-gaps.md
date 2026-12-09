@@ -50,7 +50,8 @@ Verdict: **map** = reuse an existing WPF API; **svc** = new API outside the WPF 
   device scale as a WPF transform on the root. So the shadowed drop-down was drawn at 1x and scaled up. ProGPU now
   renders effect input in the scale of the visual's world transform, as WpfGfx does (`SetupEffectTransform`). On the
   iOS simulator (iPhone 17), the drop-down text went from visibly soft to sharp. Layer caches (`BitmapCache`) now
-  follow the device scale as well (row #19). Android is not yet rechecked with the fix.
+  follow the device scale as well (row #19). Android rechecked on the emulator (arm64, API 35, density 2.625) with the
+  published 69.121.1 packages (2026-12-09): the drop-down text is sharp at the native 1080x2400.
 - Frame pacing and input latency on an Android device. The emulator (`maui_preview_35`, SwiftShader) is not a measure of it: SurfaceFlinger delivered about 10 app vsyncs a second instead of 60 (116 in 11 s), so an idle XsgApp ran its frame callback at 7-10 fps while its main thread used about 15% of a core (simpleperf), and slow startups raised "Input dispatching timed out" ANRs. The LibreWPF work per idle frame was a few milliseconds. The idle dispatcher fix (LibreWPF `8ad107323`) did not change these numbers.
 
 ## Spike: iPhone Duo (2026-12-08)
