@@ -187,7 +187,7 @@ jobs:
             LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${{ matrix.rid }}
-          key: progpu-native-stage-${{ matrix.rid }}-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/**') }}
+          key: progpu-native-stage-${{ matrix.rid }}-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/src/ProGPU.Backend/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Compute/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Scene/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Vector/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Browser/BrowserAssets/**', 'LibreWPF/external/ProGPU/eng/**') }}
           restore-keys: |
             progpu-native-stage-${{ matrix.rid }}-v3-
       - name: Build the Windows native payload
@@ -264,12 +264,14 @@ jobs:
           git config --global --unset-all http.https://github.com/.extraheader
       # Qualification of an input that already passed is skipped: the marker is cached only when
       # this job succeeds, under the same inputs that key the staged payload. No restore-keys.
+      # The inputs include the WGSL/browser files ProGPU.Native's CMakeLists embeds from sibling
+      # projects: a shader-only change must requalify and restage.
       - name: Check for an earlier qualification of these inputs
         id: qualified
         uses: actions/cache@v4
         with:
           path: artifacts/native-qualified-${{ matrix.rid }}.txt
-          key: progpu-native-qualified-${{ matrix.rid }}-v1-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/**') }}
+          key: progpu-native-qualified-${{ matrix.rid }}-v1-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/src/ProGPU.Backend/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Compute/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Scene/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Vector/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Browser/BrowserAssets/**', 'LibreWPF/external/ProGPU/eng/**') }}
       - uses: actions/setup-dotnet@v6
         if: steps.qualified.outputs.cache-hit != 'true'
         with:
