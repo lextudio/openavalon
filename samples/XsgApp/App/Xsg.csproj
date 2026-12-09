@@ -36,7 +36,7 @@
     <LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/icon_foreground.svg" />
   </ItemGroup>
 
-  <!-- Every head references the shared view as a project: Ui and the themes are plain net10.0 libraries, like the LibreWPF packages. -->
+  <!-- Every head references the shared view as a project: Ui is a plain net10.0 library, like the LibreWPF packages. -->
   <ItemGroup Condition="'$(LibreWpfPlatform)' != 'browser'">
     <ProjectReference Include="../Ui/XsgApp.Ui.csproj" />
   </ItemGroup>
@@ -73,7 +73,7 @@
     <CodesignKey Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'"></CodesignKey>
     <!-- Debug: the interpreter and no trimming, for quick builds. Release (device and simulator): ahead-of-time compiled, with
          the system libraries trimmed. -p:MtouchLink=Full also trims WPF and the app and makes the app much smaller, but
-         ThemeMode then needs LibreWPF 439107db8, not yet in the packages (docs/mobile-gaps.md row 22). LLVM is off: it takes a fully
+         then needs LibreWPF 439107db8, not yet in the packages (docs/mobile-gaps.md row 22). LLVM is off: it takes a fully
          trimmed device build from 2 to 7 minutes and does not make it smaller. After changing MtouchLink, delete App/bin/Release
          and App/obj/Release: an incremental build keeps the assemblies trimmed for the previous setting. -->
     <UseInterpreter Condition="'$(Configuration)' == 'Debug'">true</UseInterpreter>

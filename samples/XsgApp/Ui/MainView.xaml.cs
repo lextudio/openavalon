@@ -105,19 +105,12 @@ public partial class MainView : UserControl
     }
 
     /// <summary>
-    /// Loads the XSG theme assemblies (their module initializers register the compiled dictionaries), then merges Fluent (light)
-    /// into Application.Resources, as WPF's ThemeMode does. Aero2 stays the system theme underneath.
+    /// Uses WPF's in-box Fluent, light or dark with the system, on every platform. It is the only theme a phone app ships.
     /// </summary>
     public static void EnsureTheme()
     {
-        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgAot.Theme.Marker).TypeHandle);
-        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(XsgApp.FluentTheme.Marker).TypeHandle);
-        if (Application.Current is { } app && app.Resources.MergedDictionaries.Count == 0)
-        {
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary
-            {
-                Source = new Uri("pack://application:,,,/XsgApp.FluentTheme;component/Themes/Fluent.Light.xaml", UriKind.Absolute)
-            });
-        }
+#pragma warning disable WPF0001
+        Application.Current.ThemeMode = ThemeMode.System;
+#pragma warning restore WPF0001
     }
 }

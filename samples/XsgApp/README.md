@@ -48,8 +48,7 @@ source root, because WPF hit-tests in the root's own untransformed space.
 
 | Folder | What |
 |---|---|
-| `Ui/` | `XsgApp.Ui`: an ordinary LibreWPF library, XAML compiled by XSG, with the in-box Aero2 theme compiled by XSG (shared with `../XsgNativeAot/Theme`) as the system theme |
-| `Theme/` | `XsgApp.FluentTheme`: LibreWPF's `Fluent.Light.xaml` compiled by XSG; `MainView` merges it as an application dictionary (Fluent sets `OverridesDefaultStyle`, which a system theme may not) |
+| `Ui/` | `XsgApp.Ui`: an ordinary LibreWPF library, XAML compiled by XSG; `MainView.EnsureTheme` sets `ThemeMode.System`, so every platform uses the in-box `PresentationFramework.Fluent`, light or dark |
 | `MacCheck/` | the same path on macOS, offscreen (headless wgpu device, no window): renders, taps the button, checks the click |
 | `App/` | `Xsg.csproj`, one `LibreWPF.Sdk` project for the desktop, iOS, Android and the browser (`net10.0-desktop;net10.0-ios;net10.0-android`, plus `net11.0-browser` with `-p:XsgBrowser=true`); the SDK gives each target framework its platform's SDK and compiles `Platforms/<platform>/` only for that platform |
 | `App/Platforms/Desktop/` | ordinary WPF: a `Window` with `MainView`, presented by LibreWPF's own window host (`check` clicks once and exits 0) |
@@ -59,8 +58,8 @@ source root, because WPF hit-tests in the root's own untransformed space.
 
 The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.125.1` (`global.json`) and the ProGPU
 `0.1.0-preview.70.125.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
-sample's private `packages` folder. The XSG generator and the Fluent theme sources still come from this LibreWPF checkout
-(`../XsgNativeAot/XsgLocal.targets`, `Theme/XsgApp.Theme.csproj`). To try an unpublished LibreWPF change, patch the
+sample's private `packages` folder. The XSG generator still comes from this LibreWPF checkout
+(`../XsgNativeAot/XsgLocal.targets`). To try an unpublished LibreWPF change, patch the
 rebuilt assembly or SDK file into that version's folder in `../XsgNativeAot/packages` (keep a `.orig`, as
 `../XsgNativeAot/prepare.sh` does), and run `dotnet build-server shutdown` after changing SDK files.
 
@@ -178,7 +177,7 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
    declares the activity multi-instance for launchers that offer "New window"). From a freeform window the new window opens as another freeform window (LibreWPF
    `730fd1c04`): enable freeform
    windows in developer options and start XSG with `adb shell am start --windowingMode 5 -n com.lextudio.xsg/.LibreWpfActivity`.
-2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
+2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` is a plain `net10.0` library, so
    every head takes `Ui` through a `ProjectReference`. LibreWPF.Sdk filters what a phone must not pack: the macOS Win32
    shims below, and on Android the packages' `runtimes/linux-*/native` libraries, which the RID graph (`android-arm64`
    falls back to `linux-arm64`) would otherwise pack over the Android `libprogpu_native_dawn.so`.
@@ -193,8 +192,8 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
    (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes.
    **AOT works on the iOS simulator** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. The
    device build compiles with the same settings but has not been run on a device. `-p:MtouchLink=Full` also trims WPF and
-   the app (113 MB instead of 190 MB) and works with the sample's own compiled theme; `ThemeMode`
-   needs LibreWPF `439107db8`, which the packages above do not have yet.
+   the app, but needs LibreWPF `439107db8`, which the packages above do not have yet. From LibreWPF `d0c2b90a4` on (not
+   published either) a phone app ships Fluent as its only theme; `LibreWpfMobileFluentOnly=false` keeps all seven.
 
 ### Android-specific gaps
 

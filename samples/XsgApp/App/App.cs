@@ -20,27 +20,11 @@ public sealed class App : System.Windows.Application
     {
         base.OnStartup(e);
         Console.WriteLine("[Xsg] Application.Startup");
-#if IOS || ANDROID
-        // XSG_THEMEMODE=1 (iOS: SIMCTL_CHILD_XSG_THEMEMODE=1; Android: adb shell setprop debug.mono.env XSG_THEMEMODE=1): use
-        // WPF's in-box Fluent through ThemeMode.System instead of the sample's own dictionary, and log the background it resolves.
-        if (Environment.GetEnvironmentVariable("XSG_THEMEMODE") == "1")
-        {
-#pragma warning disable WPF0001
-            ThemeMode = ThemeMode.System;
-#pragma warning restore WPF0001
-            LogThemeMode();
-            LibreWPF.Hosting.PlatformTheme.Changed += (_, _) =>
-                Dispatcher.BeginInvoke(LogThemeMode, System.Windows.Threading.DispatcherPriority.Background);
-        }
-        else
-        {
-            MainView.EnsureTheme();
-            // The sample merges its own compiled Fluent dictionary instead of using ThemeMode: follow the phone's appearance by hand.
-            ApplyPlatformTheme();
-            LibreWPF.Hosting.PlatformTheme.Changed += (_, _) => ApplyPlatformTheme();
-        }
-#else
         MainView.EnsureTheme();
+#if IOS || ANDROID
+        LogPlatformTheme();
+        LibreWPF.Hosting.PlatformTheme.Changed += (_, _) =>
+            Dispatcher.BeginInvoke(ApplyPlatformTheme, System.Windows.Threading.DispatcherPriority.Background);
 #endif
         var view = new MainView();
         // Runs after MainView's own handler: logs the count the page shows (the device checks read it).
@@ -141,20 +125,16 @@ public sealed class App : System.Windows.Application
     }
 
 #if IOS || ANDROID
-    private void LogThemeMode() =>
-        Console.WriteLine($"[Xsg] ThemeMode.System dark={LibreWPF.Hosting.PlatformTheme.IsDark} ApplicationBackgroundBrush={TryFindResource("ApplicationBackgroundBrush")}");
+    private void LogPlatformTheme() =>
+        Console.WriteLine($"[Xsg] PlatformTheme {(LibreWPF.Hosting.PlatformTheme.IsDark ? "dark" : "light")} ApplicationBackgroundBrush={TryFindResource("ApplicationBackgroundBrush")} FontScale={LibreWPF.Hosting.PlatformTheme.FontScale:0.##} HighContrast={LibreWPF.Hosting.PlatformTheme.HighContrast} SystemParameters.HighContrast={SystemParameters.HighContrast}");
 
+    // ThemeMode.System follows the phone's appearance by itself; the text size is the app's to apply.
     private void ApplyPlatformTheme()
     {
-        bool dark = LibreWPF.Hosting.PlatformTheme.IsDark;
-        Console.WriteLine($"[Xsg] PlatformTheme {(dark ? "dark" : "light")} FontScale={LibreWPF.Hosting.PlatformTheme.FontScale:0.##} HighContrast={LibreWPF.Hosting.PlatformTheme.HighContrast} SystemParameters.HighContrast={SystemParameters.HighContrast}");
+        LogPlatformTheme();
         // Follow the phone's text size: text without its own FontSize inherits the window's.
         if (MainWindow != null)
             MainWindow.FontSize = SystemFonts.MessageFontSize * LibreWPF.Hosting.PlatformTheme.FontScale;
-        Resources.MergedDictionaries[0] = new ResourceDictionary
-        {
-            Source = new Uri($"pack://application:,,,/XsgApp.FluentTheme;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute)
-        };
     }
 #endif
 
