@@ -69,13 +69,16 @@ ProGPU.Backend.Native now registers, and the first text layout throws ("A resolv
 LibreWPF `82dfde116` fixes it. Until a package carries that commit, copy its `LibreWPF.Sdk.Entry.iOS.cs` and
 `LibreWPF.Sdk.Entry.Android.cs` (`packaging/ProGPU.Wpf.Sdk/targets/`) over the ones in
 `../XsgNativeAot/packages/librewpf.sdk/0.1.0-preview.69.121.1/targets/`.
+Android builds also fail with 69.121.1 (XA2001: the SDK packed its theme files as
+`targets/android/values/android/values/librewpf_theme.xml`, and the same for `values-night`); LibreWPF `8a95452d7` fixes
+the packing. Until then, copy each to `targets/android/values/` and `targets/android/values-night/` in the same folder.
 
 ## Run
 
 Prerequisites: the iOS workload (`sudo dotnet workload install ios` from this folder, so it lands in the SDK `global.json`
 pins) and Dawn for iOS (`build-webgpu-dawn-ios.sh` below). ProGPU's C++ engine for iOS comes from the published ProGPU.iOS package
 (`App/Xsg.csproj` downloads it at the ProGPU version above), so it always matches the managed ProGPU assemblies.
-Android still links the engine from the local build (`build-progpu-native-mobile.sh android`).
+Android takes its engine from the ProGPU.Android package the same way; both phones still need Dawn from the local build.
 
 ```bash
 dotnet build Ui -c Debug   # only for MacCheck: App builds Ui itself
@@ -102,13 +105,12 @@ Android (`sudo dotnet workload install android`; an arm64 emulator or device):
 
 ```bash
 ANDROID_HOME=~/Library/Android/sdk ../../LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh arm64     # Dawn (once)
-ANDROID_HOME=~/Library/Android/sdk ../../LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh android    # C++ engine (once)
 dotnet build App -c Debug -f net10.0-android -p:AndroidSdkDirectory=$HOME/Library/Android/sdk
 adb install -r App/bin/Debug/net10.0-android/android-arm64/com.lextudio.xsg-Signed.apk
 adb shell am start -n "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER com.lextudio.xsg | tail -1 | tr -d '\r')"
 ```
 
-On the emulator, two local patches are needed first (see Android gaps below).
+On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode fix (gap 7) is in the published packages.
 
 ## Results
 
@@ -155,7 +157,8 @@ On the emulator, two local patches are needed first (see Android gaps below).
    self-contained iOS slice (`1813f66e3`) puts them all in one archive, and the published ProGPU.iOS package carries it for
    device and simulator; `App/Xsg.csproj` now links that archive, and LibreWPF.Sdk exports the `progpu_native_*` entry
    points (they are P/Invoked under `progpu_native`). Dawn is still not in a package (ProGPU.iOS expects the app to supply
-   it), and Android still links the engine from the local build.
+   it). Android takes `libprogpu_native_dawn.so` from the ProGPU.Android package (`App/Xsg.csproj` swaps it for the one
+   LibreWPF.Sdk adds from `LibreWpfMobileNativeRoot`, which has no property for that path).
 
 1. **Host abstraction.** Done for `Window` (2026-12-06): `LibreWpfSurfaceHost(context, format)` registers PresentationFramework's
    portable window-activation callbacks itself (no `ProGpuWpfWindowHost`, no Silk), so `new Window { Content = ... }.Show()`
@@ -203,7 +206,7 @@ On the emulator, two local patches are needed first (see Android gaps below).
    affected by this path.
 7. **Alpha mode.** SwiftShader's Android surface advertises only `CompositeAlphaMode.Inherit`, and
    `DawnGpuContext.SelectAlphaMode` requires `Opaque` on Vulkan. ProGPU now accepts a lone `Inherit`
-   (`DawnNativePresentation.cs`); until a package has it, patch the rebuilt `ProGPU.Backend.Dawn.dll` into the local feed.
+   (`DawnNativePresentation.cs`), and the published 70.121.1 packages have it (checked on the emulator, 2026-12-09).
 8. **Packaging.** Debug builds need `EmbedAssembliesIntoApk` when installed with `adb` instead of `dotnet run`.
 
 ## WebAssembly

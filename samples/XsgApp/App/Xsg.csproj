@@ -22,7 +22,10 @@
     <ApplicationVersion>1</ApplicationVersion>
     <XsgUiOutput Condition="'$(XsgUiOutput)' == ''">$(MSBuildThisFileDirectory)../Ui/bin/$(Configuration)/net10.0/</XsgUiOutput>
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
-    <!-- Dawn and ProGPU's C++ engine for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links them. -->
+    <!-- The ProGPU version the LibreWPF.ProGPU package depends on: the phones take ProGPU's C++ engine from its ProGPU.iOS and
+         ProGPU.Android packages, so the engine always matches the managed ProGPU assemblies. -->
+    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.121.1</XsgProGpuPackageVersion>
+    <!-- Dawn for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links it. The engine is replaced below. -->
     <LibreWpfMobileNativeRoot>$(XsgProGpu)</LibreWpfMobileNativeRoot>
     <!-- The phones run App (App.cs) from the entry point LibreWPF.Sdk generates for them. -->
     <LibreWpfApplication>XsgApp.App</LibreWpfApplication>
@@ -74,7 +77,6 @@
     <!-- ProGPU's C++ engine for iOS comes from the published ProGPU.iOS package (a self-contained archive: text, geometry,
          MIL and the rest are inside), at the ProGPU version the LibreWPF.ProGPU package depends on, so the native engine
          always matches the managed ProGPU assemblies. Only Dawn still comes from the local build (LibreWpfMobileNativeRoot). -->
-    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.121.1</XsgProGpuPackageVersion>
     <LibreWpfIosProGpuXCFramework>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.ios/$(XsgProGpuPackageVersion)/runtimes/ios/native/progpu_native_dawn.xcframework</LibreWpfIosProGpuXCFramework>
   </PropertyGroup>
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'ios'">
@@ -103,6 +105,22 @@
     <!-- A large-screen launcher offers "New window"; App/ScenesProbe.cs answers NewWindowRequested (LibreWPF.Sdk). -->
     <LibreWpfAndroidMultiInstance>true</LibreWpfAndroidMultiInstance>
   </PropertyGroup>
+  <!-- ProGPU's C++ engine for Android comes from the published ProGPU.Android package, as the iOS one does from ProGPU.iOS
+       (download only, no assembly reference). LibreWPF.Sdk has no property for the Android engine's path, so this swaps the
+       library it adds from LibreWpfMobileNativeRoot for the packaged one; Dawn still comes from the local build. -->
+  <ItemGroup Condition="'$(LibreWpfPlatform)' == 'android'">
+    <PackageDownload Include="ProGPU.Android" Version="[$(XsgProGpuPackageVersion)]" />
+  </ItemGroup>
+  <Target Name="XsgUsePackagedAndroidEngine" BeforeTargets="_CategorizeAndroidLibraries;_CheckProjectItems;_LibreWpfCheckMobileNative" Condition="'$(LibreWpfPlatform)' == 'android'">
+    <PropertyGroup>
+      <_XsgAndroidEngine>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.android/$(XsgProGpuPackageVersion)/runtimes/$(RuntimeIdentifier)/native/libprogpu_native_dawn.so</_XsgAndroidEngine>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_XsgAndroidEngine)')" Text="$(_XsgAndroidEngine) is missing: restore the app." />
+    <ItemGroup>
+      <AndroidNativeLibrary Remove="@(AndroidNativeLibrary)" Condition="'%(Filename)%(Extension)' == 'libprogpu_native_dawn.so'" />
+      <AndroidNativeLibrary Include="$(_XsgAndroidEngine)" Abi="$(LibreWpfAndroidAbi)" />
+    </ItemGroup>
+  </Target>
 
   <!-- ================================================================= Browser -->
   <PropertyGroup Condition="'$(LibreWpfPlatform)' == 'browser'">
