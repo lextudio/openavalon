@@ -92,6 +92,12 @@ xcrun devicectl device process launch --console --device <udid> com.lextudio.xsg
 xcrun devicectl device capture screenshot --device <udid> --destination ipad.png
 ```
 
+A Release build is the ahead-of-time compiled one. To check that it compiles for a device without a signing identity:
+
+```bash
+dotnet build App -c Release -f net10.0-ios -p:XsgIosRuntime=ios-arm64 -p:EnableCodeSigning=false
+```
+
 Android (`sudo dotnet workload install android`; an arm64 emulator or device):
 
 ```bash
@@ -185,9 +191,9 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 5. **Text input, IME, safe areas, lifecycle.** Done, as tracked row by row in `docs/mobile-gaps.md`: lifecycle (rows 1-5),
    safe area and soft keyboard (rows 7-8), text input bridge (LibreWPF `c92f61416`), input method composition
    (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes.
-   **AOT is partly done** (row 22): on the iOS simulator this sample runs with full AOT, untrimmed (`-c Release
-   -p:UseInterpreter=false -p:MtouchUseLlvm=false`). Open: a device build (`ios-arm64`), and trimming, with the roots learned
-   in `../XsgNativeAot`. The project's defaults are still the interpreter on the simulator and no trimming (`MtouchLink=None`).
+   **AOT works on the iOS simulator** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. The
+   device build compiles with the same settings but has not been run on a device. `-p:MtouchLink=Full` also trims WPF and
+   the app (113 MB instead of 190 MB) and works with the sample's own compiled theme, not with `ThemeMode`.
 
 ### Android-specific gaps
 

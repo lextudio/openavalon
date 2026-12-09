@@ -71,9 +71,15 @@
     <AppBundleManifest>Platforms/iOS/Info.plist</AppBundleManifest>
     <ValidateXcodeVersion>false</ValidateXcodeVersion>
     <CodesignKey Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'"></CodesignKey>
-    <!-- Same choices as ProGPU.Samples.iOS: interpreter on the simulator, no trimming of the LibreWPF closure for the spike. -->
-    <UseInterpreter Condition="'$(Configuration)' == 'Debug' or '$(RuntimeIdentifier)' == 'iossimulator-arm64'">true</UseInterpreter>
-    <MtouchLink>None</MtouchLink>
+    <!-- Debug: the interpreter and no trimming, for quick builds. Release (device and simulator): ahead-of-time compiled, with
+         the system libraries trimmed. -p:MtouchLink=Full also trims WPF and the app and makes the app much smaller, but the
+         in-box Fluent theme (ThemeMode) does not survive it (docs/mobile-gaps.md row 22). LLVM is off: it takes a fully
+         trimmed device build from 2 to 7 minutes and does not make it smaller. After changing MtouchLink, delete App/bin/Release
+         and App/obj/Release: an incremental build keeps the assemblies trimmed for the previous setting. -->
+    <UseInterpreter Condition="'$(Configuration)' == 'Debug'">true</UseInterpreter>
+    <MtouchLink Condition="'$(Configuration)' == 'Debug'">None</MtouchLink>
+    <MtouchLink Condition="'$(Configuration)' != 'Debug'">SdkOnly</MtouchLink>
+    <MtouchUseLlvm Condition="'$(MtouchUseLlvm)' == ''">false</MtouchUseLlvm>
     <!-- ProGPU's C++ engine for iOS comes from the published ProGPU.iOS package (a self-contained archive: text, geometry,
          MIL and the rest are inside), at the ProGPU version the LibreWPF.ProGPU package depends on, so the native engine
          always matches the managed ProGPU assemblies. Only Dawn still comes from the local build (LibreWpfMobileNativeRoot). -->
