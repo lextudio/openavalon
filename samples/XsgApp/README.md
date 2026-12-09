@@ -144,7 +144,7 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
   `FontCacheUtil.GetSystemFontsLocalPath`), so `TypefaceMap` failed an invariant on the first TextBlock. Both now use
   `/System/Library/Fonts` there (recursive: Core, CoreUI, ... subfolders). Committed in LibreWPF `3db919e5f`.
 - **LibreWPF, PresentationCore, Android:** the same two functions had no Android branch (`OperatingSystem.IsLinux()` is
-  false on Android); both now use `/system/fonts`. Uncommitted in the LibreWPF checkout at the time of writing.
+  false on Android); both now use `/system/fonts`. Committed in LibreWPF `1efc44606`.
 - **Android sample-local:** window insets are pixels, but the safe-area padding sits under the device-scale transform, so it
   is given in dp.
 - **Sample-local:** `ProGpuWpfNativeMediaServices.Initialize()` before creating WPF objects (the window host does this
@@ -170,17 +170,16 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
    `Closing`/`Closed` and `Exit`), and a window with an owner or a size floats as a dimmed-backdrop card; `ShowDialog` blocks on
    iOS, Android refuses it (use `Show()` and `Closed`). `XSG_DIALOG=1` shows an About window two seconds after startup. iPad
    scenes (2026-12-07): a window marked `PlatformWindows.OpensNewScene` opens in a scene of its own when `Info.plist` allows
-   multiple scenes (`UIApplicationSupportsMultipleScenes`); `XSG_SCENES=1` (`App/ScenesProbe.cs`) opens one three seconds in, and answers `PlatformWindows.NewWindowRequested` (the app icon's "New Window") with another. `XSG_SEAMS=1` (`App/SeamsProbe.cs`) shows translucent, partially rounded borders on black for finding uncovered or doubly covered pixels in ProGPU's triangulated fills. `XSG_DEFERRAL=<seconds>` (`App/DeferralProbe.cs`) saves asynchronously under an `EnteredBackground` deferral and logs when it finishes or expires (also to `Documents/xsg-events.log`, for a device run without a console). It needs LibreWPF `20d97224c` in LibreWPF.Sdk: until a package carries it, the sample builds only with that commit's SDK files patched into its private package folder. `XSG_UNIVERSALLINK=1` (iOS, `App/UniversalLinkProbe.cs`) hands the scene delegate a universal-link activity, which should arrive as `UriActivated` (LibreWPF `2dd0f0ecd`); it checks LibreWPF's delivery, not iOS's domain verification.
+   multiple scenes (`UIApplicationSupportsMultipleScenes`); `XSG_SCENES=1` (`App/ScenesProbe.cs`) opens one three seconds in, and answers `PlatformWindows.NewWindowRequested` (the app icon's "New Window") with another. `XSG_SEAMS=1` (`App/SeamsProbe.cs`) shows translucent, partially rounded borders on black for finding uncovered or doubly covered pixels in ProGPU's triangulated fills. `XSG_DEFERRAL=<seconds>` (`App/DeferralProbe.cs`) saves asynchronously under an `EnteredBackground` deferral and logs when it finishes or expires (also to `Documents/xsg-events.log`, for a device run without a console). `XSG_UNIVERSALLINK=1` (iOS, `App/UniversalLinkProbe.cs`) hands the scene delegate a universal-link activity, which should arrive as `UriActivated` (LibreWPF `2dd0f0ecd`); it checks LibreWPF's delivery, not iOS's domain verification.
    After changing `Info.plist`, delete `App/obj/Debug/net10.0-ios/<rid>/AppManifest.plist`: the incremental build keeps the
    old manifest. Android (2026-12-07): where Android shows several windows (split screen, freeform windows, a screen 600 dp
    and wider) the window opens in an activity of its own (`LibreWpfWindowActivity`, a task of its own next to the app's); on
    a phone in full screen it is shown over the main window as before. To try it on a phone emulator, put XSG in split screen
    from Recents and tap the probe window's "Open another window". A second instance of the app's activity in a task of its
    own (`adb shell am start -f 0x18080000 -n com.lextudio.xsg/.LibreWpfActivity` from the home screen) raises
-   `NewWindowRequested` the same way (`LibreWpfAndroidMultiInstance=true` in `App/Xsg.csproj`, LibreWPF `e168c5214`, local,
-   declares the activity multi-instance for launchers that offer "New window"; after patching a `.targets` file into the
-   private package folder, build with `-nodeReuse:false`, since a reused MSBuild node keeps the old file). From a freeform window the new window opens as another freeform window (LibreWPF
-   `730fd1c04`, local; patch its SDK file into the private package folder as for the deferral probe): enable freeform
+   `NewWindowRequested` the same way (`LibreWpfAndroidMultiInstance=true` in `App/Xsg.csproj`, LibreWPF `e168c5214`,
+   declares the activity multi-instance for launchers that offer "New window"). From a freeform window the new window opens as another freeform window (LibreWPF
+   `730fd1c04`): enable freeform
    windows in developer options and start XSG with `adb shell am start --windowingMode 5 -n com.lextudio.xsg/.LibreWpfActivity`.
 2. **TFM.** Done: the LibreWPF packages carry `lib/net10.0`, and `Ui/` and both themes are plain `net10.0` libraries, so
    every head takes `Ui` through a `ProjectReference`. LibreWPF.Sdk filters what a phone must not pack: the macOS Win32
@@ -189,10 +188,14 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 3. **Win32 shims.** The desktop lane ships macOS Mach-O `kernel32.dll`, `user32.dll`, `gdi32.dll`, `uxtheme.dll`, ... next to
    the managed closure. They cannot load on iOS; every P/Invoke into them that a mobile path reaches must be guarded or get an
    iOS build.
-4. **Popups.** `WpfPortablePopupService` / native popup hosts open separate native windows; on iOS they must stay inside the
-   single surface (compositor layers), as ProGPU.WinUI already does.
-5. **Text input, IME, safe areas, lifecycle, AOT.** Not addressed: ProGPU.iOS has a `UITextInput` bridge to borrow; device
-   builds need full AOT with the trimming roots learned in `../XsgNativeAot`.
+4. **Popups.** Done: the mobile host registers LibreWPF's popup service, so a `Popup`, a `ComboBox` drop-down and a
+   `ContextMenu` draw on their owner's surface above the window, inside the single surface (`docs/mobile-gaps.md` row 18,
+   `XSG_POPUP=1`).
+5. **Text input, IME, safe areas, lifecycle, AOT.** Done except AOT, as tracked row by row in `docs/mobile-gaps.md`:
+   lifecycle (rows 1-5), safe area and soft keyboard (rows 7-8), text input bridge (LibreWPF `c92f61416`), input method
+   composition (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes. AOT is
+   open: the simulator runs the interpreter and nothing is trimmed (`MtouchLink=None`); a Release device build needs full
+   AOT with the trimming roots learned in `../XsgNativeAot`, and this sample has not been built that way.
 
 ### Android-specific gaps
 

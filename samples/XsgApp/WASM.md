@@ -39,7 +39,7 @@ What works: the .NET runtime starts, WebGPU initializes, the XSG theme and `Main
 `wwwroot/fonts` is written to the virtual file system and registered with `ApplicationFonts.AddFile`, and layout reaches
 ProGPU's native text engine.
 
-Fixed on the way (LibreWPF PresentationCore, uncommitted):
+Fixed on the way (LibreWPF PresentationCore, `aba310e86`):
 - `FontCacheUtil.GetSystemFontsLocalPath`: a browser branch (`/`; `AppContext.BaseDirectory` is empty there), and the root
   path no longer trims to an empty string before `Path.GetFullPath`.
 - `PortablePresentationSource`: the synthetic handle counter started at `0x505750460000`, which `new IntPtr(long)` rejects

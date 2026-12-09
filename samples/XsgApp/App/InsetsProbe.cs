@@ -8,8 +8,8 @@ namespace XsgApp;
 /// <summary>
 /// Logs what LibreWPF.Sdk reports through <see cref="PlatformInsets"/> (safe area, keyboard) and the size left to the
 /// window's content. XSG_KEYBOARD=1 (iOS: SIMCTL_CHILD_XSG_KEYBOARD=1; Android: adb shell setprop debug.mono.env
-/// XSG_KEYBOARD=1) shows the soft keyboard for four seconds through a hidden native text field: LibreWPF has no text input
-/// bridge yet, so no WPF TextBox can raise it.
+/// XSG_KEYBOARD=1) shows the soft keyboard for four seconds through a hidden native text field, so the keyboard inset can
+/// be checked without a focused WPF text box (XSG_TEXT=1 raises it from WPF text boxes).
 /// </summary>
 internal static class InsetsProbe
 {
