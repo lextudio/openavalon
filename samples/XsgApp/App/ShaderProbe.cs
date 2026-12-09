@@ -11,10 +11,10 @@ namespace XsgApp;
 
 /// <summary>
 /// XSG_SHADER=1 (iOS: SIMCTL_CHILD_XSG_SHADER=1; Android: adb shell setprop debug.mono.env XSG_SHADER=1; desktop: the
-/// window's content): four SteelBlue tiles under ShaderEffects with registered WGSL replacements, since ProGPU runs no DX9
-/// bytecode. The first two show their second sampler (s1), a VisualBrush of a gradient rectangle and an ImageBrush of a
-/// checkerboard: the paths where ProGPU.Wpf records a sampler brush into a texture. The third draws constant red and the
-/// fourth passes its input through, so it shows the tile itself.
+/// window's content): five SteelBlue tiles under ShaderEffects with registered WGSL replacements, since ProGPU runs no DX9
+/// bytecode. The first three show their second sampler (s1), a VisualBrush of a gradient rectangle, an ImageBrush of a
+/// checkerboard and a VisualBrush of a TextBlock: the paths where ProGPU.Wpf records a sampler brush into a texture. The
+/// fourth draws constant red and the fifth passes its input through, so it shows the tile itself.
 /// </summary>
 internal static class ShaderProbe
 {
@@ -46,6 +46,7 @@ internal static class ShaderProbe
         panel.Children.Add(new TextBlock { Text = "ShaderEffect samplers", FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
         panel.Children.Add(Tile("Visual sampler", new VisualBrush(new System.Windows.Shapes.Rectangle { Width = 64, Height = 32, Fill = new LinearGradientBrush(Colors.OrangeRed, Colors.Gold, 0) })));
         panel.Children.Add(Tile("Bitmap sampler", new ImageBrush(Checkerboard())));
+        panel.Children.Add(Tile("Text sampler", new VisualBrush(new TextBlock { Text = "Text in a VisualBrush", Foreground = Brushes.Black, Background = Brushes.White, Padding = new Thickness(4) })));
         panel.Children.Add(Tile("Red (no sampler)", null, new RedEffect()));
         panel.Children.Add(Tile("Pass-through", null, new PassEffect()));
         return panel;
