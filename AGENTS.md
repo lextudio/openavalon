@@ -38,6 +38,23 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
 - Never delete the global NuGet cache to "fix" a restore/build mismatch; first verify the local source, package
   versions, nested-repository commits and architecture-specific feeds.
 
+## ProGPU fork patches and upstream (wieslawsoltes/ProGPU)
+
+Before proposing a fork patch upstream: read the upstream issue history for it, rebuild and test it on a branch
+cut from `upstream/main` (never from `openavalon`), and follow upstream's `CONTRIBUTING.md`, which requires a fix
+to land in the C++, Rust and C# implementations together. Push pull-request branches to `lextm/ProGPU`.
+
+These fork commits were examined on 2026-12-08 and are **not** to be sent as pull requests:
+
+| Fork commit | Why there is no pull request | Correct handling |
+|---|---|---|
+| `4bc96e3dd` relax the Cocoa popup `styleMask` identity check | The maintainer closed wieslawsoltes/ProGPU#401: the guard must stay strict; LibreWPF's `ApplySquareCorners` was clearing the nonactivating-panel bit. | Root cause is fixed in LibreWPF `b99c00f0a`. The fork commit is redundant: drop it at the next ProGPU rebase, after confirming that a Popup and a ContextMenu open on macOS with the strict check. |
+| `ede91f90e` keep rendering when `PathAtlas` cannot hold the live path set | Upstream fails on purpose: its tests assert the exception (`CompositorFailsExplicitlyWhenSingleArbitraryPathExceedsAtlas` and two `ResetForRenderRetry` cases), and the patch rewrites them. | Keep it in the fork; a WPF host must not die on atlas pressure. The upstream route is an issue that describes the crash (a ListBox of about 100 rows), not a pull request. None is filed yet. |
+| `254f1ca2f` compile the private EDIT ICU as UTF-8 under MSVC | Only an MSVC build of the ICU target needs it. Upstream and `dist.local.sh` build that target with ClangCL; the MSVC compatibility job builds without ICU. | Dead in every lane we run: drop it at the next ProGPU rebase. |
+
+Sent on 2026-12-08, one fix each: wieslawsoltes/ProGPU#533, #534, #535 and #536. A fork commit whose pull
+request merges drops out at the next upstream sync.
+
 ## Skills (loaded on demand, in `.claude/skills/`)
 
 Read the matching skill file by path before touching the area below if your client does not load skills
