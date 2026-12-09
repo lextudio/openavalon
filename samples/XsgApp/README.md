@@ -193,7 +193,8 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
    (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes.
    **AOT works on the iOS simulator** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. The
    device build compiles with the same settings but has not been run on a device. `-p:MtouchLink=Full` also trims WPF and
-   the app (113 MB instead of 190 MB) and works with the sample's own compiled theme, not with `ThemeMode`.
+   the app (113 MB instead of 190 MB) and works with the sample's own compiled theme; `ThemeMode`
+   needs LibreWPF `439107db8`, which the packages above do not have yet.
 
 ### Android-specific gaps
 
