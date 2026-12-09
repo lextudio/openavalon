@@ -12,11 +12,12 @@ namespace XsgApp;
 /// for ever (a DoubleAnimation on a RotateTransform), a bar that fades in once (a Storyboard whose Completed is logged) and an
 /// indeterminate ProgressBar (the theme's own Storyboard, started by its Indeterminate visual state). The angle and the progress
 /// bar's visual state are logged once a second, so a stalled animation clock or a state that never starts shows. The desktop head
-/// opens it too (Platforms/Desktop/Program.cs).
+/// opens it too (Platforms/Desktop/Program.cs). With XSG_ANIM=page it is a page of its own (a window with no owner and no size),
+/// not a floating window over the main page, so no backdrop draws the main page through a VisualBrush.
 /// </summary>
 internal static class AnimationProbe
 {
-    public static void Show(Window owner)
+    public static void Show(Window owner, bool asPage = false)
     {
         var rotation = new RotateTransform();
         var square = new Border
@@ -53,7 +54,9 @@ internal static class AnimationProbe
         panel.Children.Add(square);
         panel.Children.Add(bar);
         panel.Children.Add(progress);
-        var window = new Window { Title = "Animation", Owner = owner, Width = 300, SizeToContent = SizeToContent.Height, Content = panel };
+        var window = asPage
+            ? new Window { Title = "Animation", Content = panel }
+            : new Window { Title = "Animation", Owner = owner, Width = 300, SizeToContent = SizeToContent.Height, Content = panel };
         window.Loaded += (_, _) =>
         {
             started = Environment.TickCount64;

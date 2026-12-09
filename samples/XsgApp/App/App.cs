@@ -108,8 +108,9 @@ public sealed class App : System.Windows.Application
         if (Environment.GetEnvironmentVariable("XSG_TOUCH") == "1")
             TouchProbe.Show(MainWindow);
         // XSG_ANIM=1: a turning square, a fade-in and an indeterminate progress bar, logging the animation clock (AnimationProbe.cs).
-        if (Environment.GetEnvironmentVariable("XSG_ANIM") == "1")
-            AnimationProbe.Show(MainWindow);
+        // XSG_ANIM=page shows them as a page of their own instead of a floating window over the main page.
+        if (Environment.GetEnvironmentVariable("XSG_ANIM") is "1" or "page")
+            AnimationProbe.Show(MainWindow, asPage: Environment.GetEnvironmentVariable("XSG_ANIM") == "page");
         // XSG_POPUP=1: a ComboBox, a Popup and a ContextMenu, logging where each popup's content goes (PopupProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_POPUP") == "1")
             PopupProbe.Show(MainWindow);
