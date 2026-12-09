@@ -24,7 +24,7 @@
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
     <!-- The ProGPU version the LibreWPF.ProGPU package depends on: the phones take ProGPU's C++ engine from its ProGPU.iOS and
          ProGPU.Android packages, so the engine always matches the managed ProGPU assemblies. -->
-    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.125.1</XsgProGpuPackageVersion>
+    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.130.1</XsgProGpuPackageVersion>
     <!-- Dawn for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links it. The engine is replaced below. -->
     <LibreWpfMobileNativeRoot>$(XsgProGpu)</LibreWpfMobileNativeRoot>
     <!-- The phones run App (App.cs) from the entry point LibreWPF.Sdk generates for them. -->
@@ -72,8 +72,8 @@
     <ValidateXcodeVersion>false</ValidateXcodeVersion>
     <CodesignKey Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'"></CodesignKey>
     <!-- Debug: the interpreter and no trimming, for quick builds. Release (device and simulator): ahead-of-time compiled, with
-         the system libraries trimmed. -p:MtouchLink=Full also trims WPF and the app and makes the app much smaller, but
-         then needs LibreWPF 439107db8, not yet in the packages (docs/mobile-gaps.md row 22). LLVM is off: it takes a fully
+         the system libraries trimmed. -p:MtouchLink=Full also trims WPF and the app and makes the app much smaller
+         (docs/mobile-gaps.md row 22). LLVM is off: it takes a fully
          trimmed device build from 2 to 7 minutes and does not make it smaller. After changing MtouchLink, delete App/bin/Release
          and App/obj/Release: an incremental build keeps the assemblies trimmed for the previous setting. -->
     <UseInterpreter Condition="'$(Configuration)' == 'Debug'">true</UseInterpreter>
