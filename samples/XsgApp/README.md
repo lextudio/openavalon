@@ -182,11 +182,12 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 4. **Popups.** Done: the mobile host registers LibreWPF's popup service, so a `Popup`, a `ComboBox` drop-down and a
    `ContextMenu` draw on their owner's surface above the window, inside the single surface (`docs/mobile-gaps.md` row 18,
    `XSG_POPUP=1`).
-5. **Text input, IME, safe areas, lifecycle, AOT.** Done except AOT, as tracked row by row in `docs/mobile-gaps.md`:
-   lifecycle (rows 1-5), safe area and soft keyboard (rows 7-8), text input bridge (LibreWPF `c92f61416`), input method
-   composition (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes. AOT is
-   open: the simulator runs the interpreter and nothing is trimmed (`MtouchLink=None`); a Release device build needs full
-   AOT with the trimming roots learned in `../XsgNativeAot`, and this sample has not been built that way.
+5. **Text input, IME, safe areas, lifecycle.** Done, as tracked row by row in `docs/mobile-gaps.md`: lifecycle (rows 1-5),
+   safe area and soft keyboard (rows 7-8), text input bridge (LibreWPF `c92f61416`), input method composition
+   (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes.
+   **AOT is partly done** (row 22): on the iOS simulator this sample runs with full AOT, untrimmed (`-c Release
+   -p:UseInterpreter=false -p:MtouchUseLlvm=false`). Open: a device build (`ios-arm64`), and trimming, with the roots learned
+   in `../XsgNativeAot`. The project's defaults are still the interpreter on the simulator and no trimming (`MtouchLink=None`).
 
 ### Android-specific gaps
 
