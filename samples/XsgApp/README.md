@@ -17,7 +17,8 @@ built from the one `App/Xsg.csproj`:
   progress bar are bound to the slider, and an activity chart. The chart's bars are star-sized grid rows, so the chart
   takes whatever height the screen leaves and the view fills a phone screen of any height.
 - **Desktop.** Ordinary WPF: a `Window` whose content is `MainView`, presented by LibreWPF's own macOS window host. Captured
-  by the app itself (`XSG_CAPTURE=<png>`), which needs no Screen Recording permission.
+  by the app itself (`XSG_CAPTURE=<png>`), which needs no Screen Recording permission but needs the screen on and
+  unlocked: otherwise macOS draws no windows, and the app says so and exits with 1.
 - **iOS.** The view is hosted on a `CAMetalLayer` through LibreWPF.Sdk's `LibreWpfSurfaceHost` and Dawn (Metal). The tap is a
   real simulator touch routed to WPF input.
 - **Android.** The same host on a `SurfaceView` through Dawn (Vulkan); the tap is `adb shell input tap`. Android's

@@ -6,7 +6,8 @@ namespace XsgDesktop;
 /// <summary>
 /// The desktop head: ordinary WPF. LibreWPF's own window host (Silk on macOS/Linux, Win32 on Windows) owns the surface and
 /// input, so the SDK's phone host (LibreWpfSurfaceHost) is not involved. Run with "check" to click the button once rendered and exit 0 when it counts;
-/// on macOS, XSG_CAPTURE=&lt;png&gt; saves the window after the first frames (README screenshot) and exits.
+/// on macOS, XSG_CAPTURE=&lt;png&gt; saves the window after the first frames (README screenshot) and exits, with 1 when there is
+/// nothing to save (the screen must be on and unlocked).
 /// </summary>
 public static class Program
 {
@@ -45,7 +46,9 @@ public static class Program
                 timer.Tick += (_, _) =>
                 {
                     timer.Stop();
+                    System.IO.File.Delete(capturePath);
                     Console.WriteLine("capture=" + XsgAot.MacWindowCapture.Save(capturePath, window.Title));
+                    exitCode = System.IO.File.Exists(capturePath) ? exitCode : 1;
                     window.Close();
                 };
                 timer.Start();

@@ -53,7 +53,7 @@ build (Aero2 compiled by XSG). Aligned on the content (the title bars are not co
 (in the last run all 924,000 compared pixels were exactly equal; an earlier run had about 0.4% of them one level apart, in the TextBox and
 ListBox edge rows: the frame it caught); the contents are identical. The title bars differ because macOS draws the frame of a binary by the SDK it was linked with (the JIT
 apphost: SDK 15.5, classic grey bar with a centred title; the NativeAOT executable: SDK 27.0, the new taller bar with the title on the left),
-which is also the 4 pt (612 vs 608) of client height in the visual-tree diff above. Screenshots need an unlocked screen (a locked session is not composited and every capture is blank: `compare-pixels.sh` refuses to run then)
+which is also the 4 pt (612 vs 608) of client height in the visual-tree diff above. Screenshots need a screen that is on and unlocked (windows are not composited otherwise, and every capture is blank: `MacWindowCapture` then saves nothing and says why, and `compare-pixels.sh` refuses to run on a locked screen)
 and are taken by the app itself
 (`MacWindowCapture`, `XSGAOT_CAPTURE=<png>` with `check`): a process may capture its own windows without the Screen Recording permission;
 `screencapture` and another process cannot. DevFlow's `/api/v1/ui/screenshot` could not with `LeXtudio.DevFlow.Agent.LibreWpf` 0.3.1 (it went through `RenderTargetBitmap`, which needs the

@@ -17,8 +17,15 @@ export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
 out="$(mktemp -d)"
 dotnet build -c Release -p:PublishAot=false -o "${out}/jit" > "${out}/jit-build.log" 2>&1
 dotnet publish -c Release > "${out}/aot-publish.log" 2>&1
-XSGAOT_CAPTURE="${out}/jit.png" "${out}/jit/XsgAot" check > /dev/null 2>&1
-XSGAOT_CAPTURE="${out}/aot.png" "bin/Release/net10.0-windows/osx-arm64/publish/XsgAot" check > /dev/null 2>&1
+XSGAOT_CAPTURE="${out}/jit.png" "${out}/jit/XsgAot" check > "${out}/jit-run.log" 2>&1
+XSGAOT_CAPTURE="${out}/aot.png" "bin/Release/net10.0-windows/osx-arm64/publish/XsgAot" check > "${out}/aot-run.log" 2>&1
+# MacWindowCapture saves nothing when the window was not drawn (for example, the display is asleep) and prints the reason.
+for build in jit aot; do
+  if [[ ! -s "${out}/${build}.png" ]]; then
+    echo "${build}: no capture: $(grep '^capture=' "${out}/${build}-run.log" || echo "see ${out}/${build}-run.log")" >&2
+    exit 2
+  fi
+done
 # Align on the content, not on the frame: the top of the first (large) text line is the anchor, found as the first dark pixel in the
 # left columns below the title bar.
 anchor() { magick "$1" -crop 9x160+0+40 +repage txt:- 2>/dev/null | awk -F'[,:() ]+' 'NR>1 && !found && $3+0 < 128 {print $2; found=1}'; }

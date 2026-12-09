@@ -21,6 +21,13 @@ internal static class MacWindowCapture
     [DllImport(CoreGraphics)] private static extern IntPtr CGWindowListCreateImage(CGRect bounds, uint listOption, uint windowId, uint imageOption);
     [DllImport(CoreGraphics)] private static extern nuint CGImageGetWidth(IntPtr image);
     [DllImport(CoreGraphics)] private static extern nuint CGImageGetHeight(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern nuint CGImageGetBytesPerRow(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern nuint CGImageGetBitsPerPixel(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern IntPtr CGImageGetDataProvider(IntPtr image);
+    [DllImport(CoreGraphics)] private static extern IntPtr CGDataProviderCopyData(IntPtr provider);
+    [DllImport(CoreGraphics)] private static extern uint CGMainDisplayID();
+    [DllImport(CoreGraphics)] private static extern uint CGDisplayIsAsleep(uint display);
+    [DllImport(CoreFoundation)] private static extern IntPtr CFDataGetBytePtr(IntPtr data);
     [DllImport(CoreFoundation)] private static extern nint CFArrayGetCount(IntPtr array);
     [DllImport(CoreFoundation)] private static extern IntPtr CFArrayGetValueAtIndex(IntPtr array, nint index);
     [DllImport(CoreFoundation)] private static extern IntPtr CFDictionaryGetValue(IntPtr dictionary, IntPtr key);
@@ -81,6 +88,32 @@ internal static class MacWindowCapture
         finally { CFRelease(windows); }
     }
 
+    /// <summary>
+    /// Whether the middle of the image, away from the title bar and the rounded corners, is one color. While the screen is locked or the
+    /// display is asleep, macOS does not composite windows and returns an empty white image without any error.
+    /// </summary>
+    private static bool IsBlank(IntPtr image)
+    {
+        if (CGImageGetBitsPerPixel(image) != 32) return false;
+        int width = (int)CGImageGetWidth(image), height = (int)CGImageGetHeight(image), stride = (int)CGImageGetBytesPerRow(image);
+        var data = CGDataProviderCopyData(CGImageGetDataProvider(image));
+        if (data == IntPtr.Zero) return false;
+        try
+        {
+            var bytes = CFDataGetBytePtr(data);
+            var row = new int[width * 8 / 10];
+            int? first = null;
+            for (int y = height / 10; y < height * 9 / 10; y++)
+            {
+                Marshal.Copy(bytes + (nint)y * stride + width / 10 * 4, row, 0, row.Length);
+                first ??= row[0];
+                if (row.AsSpan().ContainsAnyExcept(first.Value)) return false;
+            }
+            return true;
+        }
+        finally { CFRelease(data); }
+    }
+
     /// <summary>Saves this process's window titled <paramref name="title"/> to <paramref name="path"/>; returns "WxH" or the reason it could not.</summary>
     public static string Save(string path, string title)
     {
@@ -88,6 +121,12 @@ internal static class MacWindowCapture
         if (OwnWindow(title) is not { } window) return $"no on-screen window titled '{title}' in this process";
         var image = CGWindowListCreateImage(new CGRect { X = double.PositiveInfinity, Y = double.PositiveInfinity }, 1 << 3, window, 1 << 0);
         if (image == IntPtr.Zero) return "CGWindowListCreateImage returned no image";
+        if (IsBlank(image))
+        {
+            return CGDisplayIsAsleep(CGMainDisplayID()) != 0
+                ? "blank, not saved: the display is asleep, and macOS does not draw windows then"
+                : "blank, not saved: the screen is locked, or the window has no content";
+        }
         var cfPath = CFStringCreateWithCString(IntPtr.Zero, path, Utf8);
         var url = CFURLCreateWithFileSystemPath(IntPtr.Zero, cfPath, 0, 0);
         var type = CFStringCreateWithCString(IntPtr.Zero, "public.png", Utf8);
