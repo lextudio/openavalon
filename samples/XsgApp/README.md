@@ -57,21 +57,12 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `App/Platforms/iOS/` | `Info.plist` only |
 | `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser; builds, does not run yet ([WASM.md](WASM.md)) |
 
-The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.121.1` (`global.json`) and the ProGPU
-`0.1.0-preview.70.121.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
+The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.125.1` (`global.json`) and the ProGPU
+`0.1.0-preview.70.125.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
 sample's private `packages` folder. The XSG generator and the Fluent theme sources still come from this LibreWPF checkout
 (`../XsgNativeAot/XsgLocal.targets`, `Theme/XsgApp.Theme.csproj`). To try an unpublished LibreWPF change, patch the
 rebuilt assembly or SDK file into that version's folder in `../XsgNativeAot/packages` (keep a `.orig`, as
 `../XsgNativeAot/prepare.sh` does), and run `dotnet build-server shutdown` after changing SDK files.
-
-69.121.1 itself does not start on a phone: its SDK entry points set a DllImport resolver that collides with the one
-ProGPU.Backend.Native now registers, and the first text layout throws ("A resolver is already set for the assembly").
-LibreWPF `82dfde116` fixes it. Until a package carries that commit, copy its `LibreWPF.Sdk.Entry.iOS.cs` and
-`LibreWPF.Sdk.Entry.Android.cs` (`packaging/ProGPU.Wpf.Sdk/targets/`) over the ones in
-`../XsgNativeAot/packages/librewpf.sdk/0.1.0-preview.69.121.1/targets/`.
-Android builds also fail with 69.121.1 (XA2001: the SDK packed its theme files as
-`targets/android/values/android/values/librewpf_theme.xml`, and the same for `values-night`); LibreWPF `8a95452d7` fixes
-the packing. Until then, copy each to `targets/android/values/` and `targets/android/values-night/` in the same folder.
 
 ## Run
 
