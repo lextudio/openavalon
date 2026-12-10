@@ -102,7 +102,7 @@ public sealed class App : System.Windows.Application
         if (Environment.GetEnvironmentVariable("XSG_CACHE") == "1")
             CacheProbe.Show(MainWindow);
         // XSG_SHADER=1: ShaderEffects sampling a VisualBrush, an ImageBrush and their own input (ShaderProbe.cs).
-        if (Environment.GetEnvironmentVariable("XSG_SHADER") == "1")
+        if (Environment.GetEnvironmentVariable("XSG_SHADER") is { Length: > 0 })
             ShaderProbe.Show(MainWindow);
         // XSG_GLYPHS=1: a GlyphRun built from a GlyphTypeface, drawn as an image and a brush (GlyphProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_GLYPHS") == "1")

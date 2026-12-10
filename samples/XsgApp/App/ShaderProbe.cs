@@ -15,6 +15,8 @@ namespace XsgApp;
 /// bytecode. The first three show their second sampler (s1), a VisualBrush of a gradient rectangle, an ImageBrush of a
 /// checkerboard and a VisualBrush of a TextBlock: the paths where ProGPU.Wpf records a sampler brush into a texture. The
 /// fourth draws constant red and the fifth passes its input through, so it shows the tile itself.
+/// XSG_SHADER=nested: a line of text drawn directly, by a VisualBrush whose visual has no effect or one of several effects, and
+/// by a VisualBrush that is itself an effect's sampler ("in a sampler"). All must be equally sharp.
 /// </summary>
 internal static class ShaderProbe
 {
@@ -24,8 +26,54 @@ internal static class ShaderProbe
         // A managed exception in the frame callback becomes an NSException without its text; log it first.
         ObjCRuntime.Runtime.MarshalManagedException += (_, e) => Console.WriteLine("[Xsg] managed exception: " + e.Exception);
 #endif
-        new Window { Title = "ShaderEffect", Owner = owner, Width = 340, SizeToContent = SizeToContent.Height, Content = CreatePanel() }.Show();
+        new Window { Title = "ShaderEffect", Owner = owner, Width = 340, SizeToContent = SizeToContent.Height, Content = CreateContent() }.Show();
     }
+
+    /// <summary>The probe's content; the desktop head shows it as its window's content.</summary>
+    public static FrameworkElement CreateContent() =>
+        Environment.GetEnvironmentVariable("XSG_SHADER") == "nested" ? CreateNestedPanel() : CreatePanel();
+
+    private static FrameworkElement CreateNestedPanel()
+    {
+        RegisterShaders();
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock { Text = "Effects in a VisualBrush", FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+        panel.Children.Add(TextTile("Direct"));
+        panel.Children.Add(Brushed("No effect", null));
+        panel.Children.Add(Brushed("Pass-through", new PassEffect()));
+        panel.Children.Add(Brushed("Text sampler", new SecondSamplerEffect { Second = new VisualBrush(TextTile("Text sampler")) }));
+        panel.Children.Add(Sampled("Effect in a sampler", new PassEffect()));
+        panel.Children.Add(Sampled("Sampler in a sampler", new SecondSamplerEffect { Second = new VisualBrush(TextTile("Sampler in a sampler")) }));
+        panel.Children.Add(Sampled("Shadow in a sampler", new DropShadowEffect { BlurRadius = 2, ShadowDepth = 2, Opacity = 0.4 }));
+        panel.Children.Add(Brushed("Blur 0.1", new BlurEffect { Radius = 0.1 }));
+        panel.Children.Add(Brushed("Drop shadow", new DropShadowEffect { BlurRadius = 2, ShadowDepth = 2, Opacity = 0.4 }));
+        return panel;
+    }
+
+    // Under an effect that draws its sampler: a VisualBrush of the line, which has the given effect of its own.
+    private static FrameworkElement Sampled(string label, Effect effect)
+    {
+        var content = TextTile(label);
+        content.Effect = effect;
+        var tile = TextTile("");
+        tile.Effect = new SecondSamplerEffect { Second = new VisualBrush(content) };
+        return tile;
+    }
+
+    private static FrameworkElement Brushed(string label, Effect? effect)
+    {
+        var tile = TextTile(label);
+        tile.Effect = effect;
+        return new System.Windows.Shapes.Rectangle { Width = TileWidth, Height = TileHeight, Margin = tile.Margin, Fill = new VisualBrush(tile) { Stretch = Stretch.None } };
+    }
+
+    private const double TileWidth = 260, TileHeight = 36;
+
+    private static Border TextTile(string label) => new()
+    {
+        Width = TileWidth, Height = TileHeight, Margin = new Thickness(0, 0, 0, 8), Background = Brushes.White,
+        Child = new TextBlock { Text = label + ": sharp text", Foreground = Brushes.Black, FontSize = 16, VerticalAlignment = VerticalAlignment.Center },
+    };
 
     private static void RegisterShaders()
     {
@@ -38,8 +86,7 @@ internal static class ShaderProbe
             "fn wpf_effect_main(uv: vec2<f32>, inputColor: vec4<f32>) -> vec4<f32> { return inputColor; }");
     }
 
-    /// <summary>The probe's content; the desktop head shows it as its window's content (XSG_SHADER=1).</summary>
-    public static FrameworkElement CreatePanel()
+    private static FrameworkElement CreatePanel()
     {
         RegisterShaders();
         var panel = new StackPanel { Margin = new Thickness(20) };

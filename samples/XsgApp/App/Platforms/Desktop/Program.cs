@@ -19,8 +19,8 @@ public static class Program
         var view = new MainView();
         var window = new Window { Title = "XSG", Width = 420, Height = 860, Content = view };
         // XSG_SHADER=1: the ShaderEffect probe the phones open from App.cs, as this window's content.
-        if (Environment.GetEnvironmentVariable("XSG_SHADER") == "1")
-            window.Content = XsgApp.ShaderProbe.CreatePanel();
+        if (Environment.GetEnvironmentVariable("XSG_SHADER") is { Length: > 0 })
+            window.Content = XsgApp.ShaderProbe.CreateContent();
         // XSG_GLYPHS=1: the GlyphRun probe, as this window's content.
         if (Environment.GetEnvironmentVariable("XSG_GLYPHS") == "1")
             window.Content = XsgApp.GlyphProbe.CreatePanel();
