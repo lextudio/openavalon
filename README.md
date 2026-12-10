@@ -169,6 +169,11 @@ For a short-lived OpenDevelop experiment, use `dev-overlay.sh` or
 `dev-patch-feed.sh`. Never hand-copy assemblies: a consumer rebuild or restore
 would erase the change and can conceal a mismatched package closure.
 
+## Contributing
+
+Send changes to the upstream LibreWPF, LibreWinForms and ProGPU projects whenever you can. Only problems that are
+specific to this distribution belong here. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to tell them apart.
+
 ## Support boundaries and further reading
 
 Read [LibreWPF's README](LibreWPF/README.md) for framework goals, supported
