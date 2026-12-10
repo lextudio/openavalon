@@ -106,7 +106,8 @@ The closure includes:
 - LibreWinForms compatibility packages;
 - ProGPU managed, native, text, media, and rendering packages; and
 - the mobile host packages `ProGPU.Android`, `ProGPU.iOS`,
-  `ProGPU.Android.Media`, and `ProGPU.Apple.Media`.
+  `ProGPU.Android.Media`, and `ProGPU.Apple.Media`, and
+  `ProGPU.Backend.Dawn.Android`, the WebGPU provider `ProGPU.Android` depends on.
 
 All packages are preview software. A successful publication proves that the
 coordinated closure built, was packaged, and passed its release gates. It does

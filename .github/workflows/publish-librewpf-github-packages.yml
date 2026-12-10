@@ -917,7 +917,8 @@ jobs:
     name: Stage Android and iOS native payloads
     needs: preflight
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Dawn for two Android ABIs is about 2000 compile steps when its cache entry is missing.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -964,6 +965,21 @@ jobs:
         run: |
           set -euo pipefail
           LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
+      # ProGPU.Backend.Dawn.Android packs these libraries. Dawn is pinned, so they only change with
+      # its build script, its patches and the NDK.
+      - name: Restore the Dawn provider for Android
+        id: dawn-android
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          key: dawn-android-${{ env.ANDROID_NDK_ROOT }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh', 'LibreWPF/external/ProGPU/eng/dawn-android/**') }}
+      - name: Build the Dawn provider for Android
+        if: steps.dawn-android.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh all
       - name: Pack the ProGPU mobile package closure
         shell: bash
         env:
@@ -1205,7 +1221,7 @@ jobs:
             ProGPU.RichText ProGPU.RichText.Native
             ProGPU.System.Drawing.Common ProGPU.Text ProGPU.Text.Shaping ProGPU.Transpiler ProGPU.Vector
             ProGPU.Virtualization ProGPU.WinRT ProGPU.WinUI
-            ProGPU.Android ProGPU.Android.Media ProGPU.iOS ProGPU.Apple.Media
+            ProGPU.Android ProGPU.Backend.Dawn.Android ProGPU.Android.Media ProGPU.iOS ProGPU.Apple.Media
           )
           for id in "${required[@]}"; do
             if [[ ! -f "${DIST_LOCAL_FEED}/${id}.$(version_of "${id}").nupkg" ]]; then
