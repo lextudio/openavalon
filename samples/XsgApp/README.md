@@ -191,8 +191,9 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 5. **Text input, IME, safe areas, lifecycle.** Done, as tracked row by row in `docs/mobile-gaps.md`: lifecycle (rows 1-5),
    safe area and soft keyboard (rows 7-8), text input bridge (LibreWPF `c92f61416`), input method composition
    (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes.
-   **AOT works on the iOS simulator** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. The
-   device build compiles with the same settings but has not been run on a device. `-p:MtouchLink=Full` also trims WPF and
+   **AOT works on the iOS simulator and on an iPad** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. With
+   the packages above a device build must not be stripped (`NoSymbolStrip`, set in `App/Xsg.csproj`) until they have
+   LibreWPF `3575d4350`. `-p:MtouchLink=Full` also trims WPF and
    the app. A phone app ships Fluent as its only theme; `LibreWpfMobileFluentOnly=false` keeps all seven. After moving from
    packages older than 69.130.1, delete `App/bin` and `App/obj`: an incremental build keeps the other themes in the app.
 
