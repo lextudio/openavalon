@@ -21,7 +21,6 @@
     <!-- Printing is Windows-only (System.Printing is C++/CLI): the document viewers, which cannot load without it, get no style on this platform. -->
     <LibreWpfXsgExcludeTargetTypes>DocumentViewer,FlowDocumentReader,FlowDocumentScrollViewer,FlowDocumentPageViewer,FlowDocument,FixedDocument,FixedDocumentSequence</LibreWpfXsgExcludeTargetTypes>
   </PropertyGroup>
-  <Import Project="../XsgLocal.targets" />
   <!-- UseWPF references every in-box theme assembly and several of them define the same types (SystemDropShadowChrome). The real
        Aero2 build has only its own; keep Aero2 (for Microsoft.Windows.Themes.*) and drop the rest from the compile references. -->
   <Target Name="CheckThemeFile" BeforeTargets="CoreCompile">

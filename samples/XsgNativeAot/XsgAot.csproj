@@ -44,5 +44,4 @@
   <PropertyGroup>
     <DevFlowVersion Condition="'$(DevFlowVersion)' == ''">0.3.2-preview.13</DevFlowVersion>
   </PropertyGroup>
-  <Import Project="XsgLocal.targets" />
 </Project>
