@@ -24,7 +24,7 @@
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
     <!-- The ProGPU version the LibreWPF.ProGPU package depends on: the phones take ProGPU's C++ engine from its ProGPU.iOS and
          ProGPU.Android packages, so the engine always matches the managed ProGPU assemblies. -->
-    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.130.1</XsgProGpuPackageVersion>
+    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.133.1</XsgProGpuPackageVersion>
     <!-- Dawn for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links it. The engine is replaced below. -->
     <LibreWpfMobileNativeRoot>$(XsgProGpu)</LibreWpfMobileNativeRoot>
     <!-- The phones run App (App.cs) from the entry point LibreWPF.Sdk generates for them. -->
@@ -80,9 +80,6 @@
     <MtouchLink Condition="'$(Configuration)' == 'Debug'">None</MtouchLink>
     <MtouchLink Condition="'$(Configuration)' != 'Debug'">SdkOnly</MtouchLink>
     <MtouchUseLlvm Condition="'$(MtouchUseLlvm)' == ''">false</MtouchUseLlvm>
-    <!-- Until the packages have LibreWPF 3575d4350: a stripped device build loses ProGPU's entry points and fails at its first text
-         (docs/mobile-gaps.md row 22). Not stripping makes the device app 63 MB larger. Remove with the next package version. -->
-    <NoSymbolStrip Condition="'$(NoSymbolStrip)' == ''">true</NoSymbolStrip>
     <!-- ProGPU's C++ engine for iOS comes from the published ProGPU.iOS package (a self-contained archive: text, geometry,
          MIL and the rest are inside), at the ProGPU version the LibreWPF.ProGPU package depends on, so the native engine
          always matches the managed ProGPU assemblies. Only Dawn still comes from the local build (LibreWpfMobileNativeRoot). -->

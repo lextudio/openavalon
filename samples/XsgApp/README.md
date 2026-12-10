@@ -57,10 +57,9 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `App/Platforms/iOS/` | `Info.plist` only |
 | `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser; builds, does not run yet ([WASM.md](WASM.md)) |
 
-The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.130.1` (`global.json`) and the ProGPU
-`0.1.0-preview.70.130.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
-sample's private `packages` folder. The XSG generator still comes from this LibreWPF checkout
-(`../XsgNativeAot/XsgLocal.targets`). To try an unpublished LibreWPF change, patch the
+The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.133.1` (`global.json`) and the ProGPU
+`0.1.0-preview.70.133.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
+sample's private `packages` folder. The XSG generator is a package of the same closure. To try an unpublished LibreWPF change, patch the
 rebuilt assembly or SDK file into that version's folder in `../XsgNativeAot/packages` (keep a `.orig`, as
 `../XsgNativeAot/prepare.sh` does), and run `dotnet build-server shutdown` after changing SDK files.
 
@@ -191,9 +190,7 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 5. **Text input, IME, safe areas, lifecycle.** Done, as tracked row by row in `docs/mobile-gaps.md`: lifecycle (rows 1-5),
    safe area and soft keyboard (rows 7-8), text input bridge (LibreWPF `c92f61416`), input method composition
    (`1bdc79c78`), touch selection and clipboard (`8615faafe`); `XSG_TEXT=1` types into WPF text boxes.
-   **AOT works on the iOS simulator and on an iPad** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. With
-   the packages above a device build must not be stripped (`NoSymbolStrip`, set in `App/Xsg.csproj`) until they have
-   LibreWPF `3575d4350`. `-p:MtouchLink=Full` also trims WPF and
+   **AOT works on the iOS simulator and on an iPad** (row 22): `-c Release` is ahead-of-time compiled with the system libraries trimmed. `-p:MtouchLink=Full` also trims WPF and
    the app. A phone app ships Fluent as its only theme; `LibreWpfMobileFluentOnly=false` keeps all seven. After moving from
    packages older than 69.130.1, delete `App/bin` and `App/obj`: an incremental build keeps the other themes in the app.
 

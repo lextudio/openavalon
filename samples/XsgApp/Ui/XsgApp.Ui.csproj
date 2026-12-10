@@ -17,5 +17,4 @@
   <ItemGroup>
     <AdditionalFiles Include="MainView.xaml" />
   </ItemGroup>
-  <Import Project="../../XsgNativeAot/XsgLocal.targets" />
 </Project>

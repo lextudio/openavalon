@@ -6,11 +6,10 @@ at run time. XAML is compiled by the LibreWPF XAML source generator (XSG), inclu
 
 **Package source.** `NuGet.config` takes the OpenAvalon packages (`LibreWPF.*`, `LibreWinForms.*`, `ProGPU.*`) from the OpenDevelop checkout
 beside this repository: `../../../OpenDevelop/artifacts/openavalon-feed`, the folder OpenDevelop fills with `pwsh ./sync-openavalon-feed.ps1`.
-It must contain `LibreWPF.Sdk` and the closure at the version `global.json` pins (`0.1.0-preview.69.61.1`). In any other layout `dotnet restore`
+It must contain `LibreWPF.Sdk` and the closure at the version `global.json` pins (`0.1.0-preview.69.133.1`). In any other layout `dotnet restore`
 fails with NU1101 until you point the `openavalon` source in `NuGet.config` at a folder (or feed) that has those packages.
 
 ```bash
-./prepare.sh                                   # build + patch the LibreWPF assemblies newer than the packages (see below)
 dotnet publish -c Release                      # PublishAot=true, RuntimeIdentifier=osx-arm64 (see XsgAot.csproj)
 bin/Release/net10.0-windows/osx-arm64/publish/XsgAot          # the window
 bin/Release/net10.0-windows/osx-arm64/publish/XsgAot check    # self-check, prints PASS/FAIL and exits
@@ -77,7 +76,7 @@ its own: the three things a real application has that a lone window does not. No
 | Document viewers cannot load | `System.Printing` is C++/CLI and Windows-only; its portable implementation has 1 of 56 public types. ILC replaces every method that needs `XpsDocumentWriter` (`DocumentViewerBase`, `FlowDocumentReader`, ...) with a throwing stub, including the theme's `InitializeComponent`. | Printing stays Windows-only: `LibreWpfXsgExcludeTargetTypes` (comma-separated: a `;` starts an .editorconfig comment) leaves the styles of `DocumentViewer`, `FlowDocument*`, `FixedDocument*` out of this theme. |
 | Templates need more than `SetValue` | `FrameworkElementFactory` sets dependency properties only. | Three additive hooks: `SetInitializer` (fill a collection / set an object property after creation), `SetAttacher` (`Track.Thumb`, named `RowDefinition`s: the item is a real, named, targetable template node), `SetCreator` (`new T()` instead of `Activator.CreateInstance`). The content property written as an element (`<Border.Child>`) becomes an ordinary factory child. |
 | `StartupUri`, `ResourceDictionary Source=`, `UserControl` | BAML resolves them at run time with `Application.LoadComponent` and pack URIs: no resource to read. | Each `x:Class` root object except the `Application` (a window, page or user control that can be created without arguments) is registered by resource path (`RegisterComponent`) and `LoadComponent(Uri)` asks that registry first; `Source` is resolved at build time to a registry lookup; `Uri` values are typed. |
-| `<Image Source>` and other `Resource` items | The XSG path does not import `Microsoft.WinFX.targets`, so a `Resource` item is not embedded: nothing to read through `pack://application`. | `ProGPU.Wpf.Sdk.XamlSourceGeneratorResources.targets` (imported by `XsgLocal.targets` until the next SDK) writes `<AssemblyName>.g.resources` and embeds it; `ImageSource` text becomes `new BitmapImage(new Uri(...))`. |
+| `<Image Source>` and other `Resource` items | The XSG path does not import `Microsoft.WinFX.targets`, so a `Resource` item is not embedded: nothing to read through `pack://application`. | `ProGPU.Wpf.Sdk.XamlSourceGeneratorResources.targets` writes `<AssemblyName>.g.resources` and embeds it; `ImageSource` text becomes `new BitmapImage(new Uri(...))`. |
 | Binding paths `(Owner.Member)`, `(prefix:Owner.Member)` | The run-time path parser knows no prefix and resolves by reflection: `(base:AccessibilitySwitches.X)` throws and the binding silently does not apply. | Resolved at build time (a `DependencyProperty`, or a static `PropertyInfo`). Nine paths name `internal` types only the in-box theme assemblies can see (`AccessibilitySwitches`, `FrameworkAppContextSwitches`): the generated code finds the static property by the type's name when the binding is created (`__XsgStaticPath`), and the SDK's rd.xml keeps both types, so the bindings now apply and the `TypeNameParserException` first-chance exceptions are gone. |
 | Styles with triggers, converters, commands, VisualStateManager | Not a NativeAOT problem: a generator gap found by `Dynamics.xaml` (DataTrigger, MultiTrigger, EventTrigger + Storyboard, IValueConverter / IMultiValueConverter, MultiBinding, ICommand, a template with VisualStateGroups, ToolTip, ContextMenu, ItemsControl with ItemsPanel): `{StaticResource}` on `MultiBinding.Converter` had no cast, and `x:Name` on a `VisualState` was not its `Name`, so `GoToState` failed. | Fixed in the generator; the `dynamics` check is the same in JIT and NativeAOT. |
 | A custom control with `Themes/Generic.xaml` | Nothing to fix: `Badge` (`DefaultStyleKey` + `ThemeInfo(None, SourceAssembly)`) finds its default style because the generator registers `Themes/Generic.xaml` under the assembly name like any loose dictionary; the template, TemplateBindings and a trigger work in JIT and NativeAOT (the `generic theme` checks). | Covered by `Badge.cs` and `Themes/Generic.xaml`. |
@@ -128,10 +127,9 @@ the status payload is an anonymous type that the agent's source-generated JSON c
 
 ## Prototype shortcuts (what is not product yet)
 
-- `prepare.sh` patches `PresentationFramework` (ref + lib) and `ProGPU.Wpf` from a local LibreWPF build into this sample's private
-  `packages/` folder (never the shared feed or NuGet cache); `./prepare.sh --restore` undoes it. Both changes ship with the next
-  LibreWPF publish, after which `prepare.sh` is unnecessary.
-- `XsgLocal.targets` uses the generator from the checkout and declares the compiler-visible switches the next SDK ships.
+- The published packages are enough; `prepare.sh` is only for trying an unpublished LibreWPF change. It patches `PresentationFramework`
+  (ref + lib) and `ProGPU.Wpf` from a local LibreWPF build into this sample's private `packages/` folder (never the shared feed or NuGet
+  cache); `./prepare.sh --restore` undoes it.
 - `Theme/` builds the one theme that this window uses, Aero2, as a separate project that stands in for `PresentationFramework.Aero2` by
   name. The in-box theme assemblies themselves still carry BAML, and of the other themes AeroLite and Aero were run (see "Other in-box themes"); Classic, Luna and Royale do not build yet and Fluent was not tried (it needs its own
   assembly's converters). The document viewers are left out of this theme on purpose (printing is Windows-only); each theme needs its own such list.
