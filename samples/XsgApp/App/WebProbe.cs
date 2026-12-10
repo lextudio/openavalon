@@ -13,7 +13,8 @@ namespace XsgApp;
 /// <summary>
 /// XSG_WEB=&lt;address&gt; (iOS: SIMCTL_CHILD_XSG_WEB=...; desktop: the window's content) shows that page in a WebBrowser with buttons to go back,
 /// forward, refresh and stop showing it. XSG_WEB=1 shows a page from a string. XSG_WEB=check:&lt;address&gt; goes through the kinds of navigation,
-/// one every second and a half, with the pages /a, /b and /self of a local server at that address. The log shows the events.
+/// one every second and a half, with the pages /a, /b and /self of a local server at that address. XSG_WEB=script calls functions of a page, and
+/// the page calls the application and shows its dialogs. The log shows the events.
 /// </summary>
 internal static class WebProbe
 {
@@ -66,9 +67,15 @@ internal static class WebProbe
 
         const string Text = "<!doctype html><meta name=viewport content='width=device-width'><h1>Text ü 中文</h1><p>A page from a string.</p>";
         string request = Requested ?? "1";
+        bool isStarted = false;
         panel.Loaded += (_, _) =>
         {
-            if (request == "1")
+            if (isStarted) // on a phone also after a dialog over this window has closed
+                return;
+            isStarted = true;
+            if (request == "script")
+                CheckScripts();
+            else if (request == "1")
                 browser.NavigateToString(Text);
             else if (request.StartsWith("check:", StringComparison.Ordinal))
                 Check(request["check:".Length..].TrimEnd('/'));
@@ -76,6 +83,69 @@ internal static class WebProbe
                 browser.Source = new Uri(request);
         };
         return panel;
+
+        void CheckScripts()
+        {
+            browser.ObjectForScripting = new ScriptTarget(browser, Log);
+            browser.LoadCompleted += (_, _) =>
+            {
+                Call("add", 1, 2.5);
+                Call("add", "ü ", "中文 </script>");
+                Call("add", 1, 2);
+                Call("kind", true);
+                Call("kind", [null]);
+                Call("kind", DBNull.Value);
+                Call("nothing");
+                Call("nullValue");
+                Call("anObject");
+                Call("fails");
+                Call("missing");
+                Call("eval", "document.title");
+                Call("frameAnswer"); // a frame must not reach the application
+                Call("useApplication");
+                Log("title " + browser.InvokeScript("eval", "document.title"));
+                Call("dialogs");
+                Log("scripts done");
+            };
+            browser.NavigateToString("""
+                <!doctype html><title>Scripts</title><meta name=viewport content='width=device-width'><h1>Scripts</h1><pre id=log></pre><script>
+                function add(a, b) { return a + b; }
+                function kind(a) { return a === null ? "null" : typeof a; }
+                function nothing() { }
+                function nullValue() { return null; }
+                function anObject() { return {}; }
+                function fails() { throw new Error("on purpose"); }
+                function attempt(action) { try { return String(action()); } catch (e) { return "error: " + e.message; } }
+                function useApplication() {
+                    const x = window.external, results = [
+                        attempt(() => x.Greet("ü")), attempt(() => x.greet("case")), attempt(() => x.Sum(1, 2)), attempt(() => x.Sum(1)), attempt(() => x.Sum("a", 1)),
+                        attempt(() => x.Name), attempt(() => { x.Name = "new"; return x.Name; }), attempt(() => x.Missing), attempt(() => x.Missing()),
+                        attempt(() => x.Fail()), attempt(() => x.Pick(1)), attempt(() => x.Pick("1")), attempt(() => "Greet" in x), attempt(() => x.Greet({})),
+                        attempt(() => x.CallBack())];
+                    document.getElementById("log").textContent = results.join("\n");
+                    document.title = "changed";
+                    return results.join(" | ");
+                }
+                function dialogs() { alert("An alert ü"); return confirm("A question?") + " " + prompt("A prompt", "x"); }
+                window.external.Greet("while loading");
+                function frameAnswer() { return window.fromFrame; }
+                </script>
+                <iframe srcdoc="<script>parent.fromFrame = 'frame got ' + prompt('LibreWPF.window.external', JSON.stringify(['call', 'Greet', ['s', 'frame']]))</script>"></iframe>
+                """);
+
+            void Call(string function, params object?[] arguments)
+            {
+                try
+                {
+                    object? result = browser.InvokeScript(function, arguments);
+                    Log($"{function} = {(result is null ? "null" : $"{result} ({result.GetType().Name})")}");
+                }
+                catch (Exception e)
+                {
+                    Log($"{function} threw {e.GetType().Name} 0x{e.HResult:X8} {e.Message}");
+                }
+            }
+        }
 
         void Check(string server)
         {
@@ -120,5 +190,28 @@ internal static class WebProbe
             };
             timer.Start();
         }
+    }
+
+    /// <summary>What the page sees as window.external.</summary>
+    [System.Runtime.InteropServices.ComVisible(true)]
+    public sealed class ScriptTarget(WebBrowser browser, Action<string> log)
+    {
+        public string Name { get; set; } = "name";
+
+        public string Greet(string name)
+        {
+            log("greet " + name);
+            return "Hello " + name;
+        }
+
+        public double Sum(double a, double b = 10) => a + b;
+
+        public string Pick(string value) => "string " + value;
+
+        public string Pick(int value) => "int " + value;
+
+        public void Fail() => throw new InvalidOperationException("of the application");
+
+        public object CallBack() => browser.InvokeScript("add", 1, 1);
     }
 }
