@@ -10,7 +10,8 @@ namespace XsgApp;
 /// <summary>
 /// XSG_MEDIA=1 (iOS: SIMCTL_CHILD_XSG_MEDIA=1; desktop: the window's content) plays a two-second tone this probe writes to the
 /// temporary folder; XSG_MEDIA=&lt;path&gt; plays that sound or video file. A MediaElement plays it, half a second after it has
-/// opened it seeks to one second, and the log shows its duration, size, position and end.
+/// opened it seeks to one second, and the log shows its duration, size, position and end. Android: adb shell setprop
+/// debug.mono.env XSG_MEDIA=&lt;path&gt;, at most 50 characters in all, or the .NET runtime aborts; the app must be able to read the file.
 /// </summary>
 internal static class MediaProbe
 {
