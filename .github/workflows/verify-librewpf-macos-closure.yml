@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   verify-macos-closure:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -68,6 +68,9 @@ jobs:
             done
           done
       - name: Build the macOS ARM64 native payload
+        env:
+          # As in publish-librewpf-github-packages.yml.
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
         run: ./LibreWPF/external/ProGPU/eng/build-progpu-native.sh --build-only --rid osx-arm64
       - name: Aggregate native package input diagnostics
         run: python3 LibreWPF/external/ProGPU/eng/progpu-preflight-native-package.py --root LibreWPF/external/ProGPU/artifacts --rids win-x64 win-arm64 osx-arm64

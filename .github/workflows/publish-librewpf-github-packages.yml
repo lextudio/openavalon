@@ -492,8 +492,11 @@ jobs:
   stage-macos-native:
     name: Stage macOS ARM64 native payload
     needs: preflight
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      # Without it the libraries would need the macOS version of the runner, and macos-latest moves on.
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -554,6 +557,16 @@ jobs:
         env:
           CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
         run: ccache --show-stats --verbose
+      - name: Check the oldest macOS version the libraries run on
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in libprogpu_native.dylib libprogpu_native_dawn.dylib; do
+            library="LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/osx-arm64/native/${name}"
+            minimum="$(otool -l "${library}" | awk '$1 == "minos" {print $2}')"
+            echo "${name} runs on macOS ${minimum} or later"
+            test "${minimum}" = "${MACOSX_DEPLOYMENT_TARGET}"
+          done
       - name: Upload macOS native payload
         uses: actions/upload-artifact@v4
         with:
@@ -572,7 +585,7 @@ jobs:
     needs:
       - preflight
       - stage-macos-native
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -650,7 +663,7 @@ jobs:
       - stage-windows-native
       - stage-linux-native
       - stage-macos-native
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -783,7 +796,7 @@ jobs:
       - stage-windows-native
       - stage-linux-native
       - stage-macos-native
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -903,7 +916,7 @@ jobs:
   stage-mobile-native:
     name: Stage Android and iOS native payloads
     needs: preflight
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -974,7 +987,7 @@ jobs:
 
   publish:
     name: Windows, Linux, and macOS package closure
-    runs-on: macos-15
+    runs-on: macos-latest
     needs:
       - stage-managed-closure
       - stage-librewinforms
