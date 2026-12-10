@@ -24,6 +24,9 @@ public static class Program
         // XSG_GLYPHS=1: the GlyphRun probe, as this window's content.
         if (Environment.GetEnvironmentVariable("XSG_GLYPHS") == "1")
             window.Content = XsgApp.GlyphProbe.CreatePanel();
+        // XSG_MEDIA=1 or a file path: the sound and video probe, as this window's content.
+        if (XsgApp.MediaProbe.Requested != null)
+            window.Content = XsgApp.MediaProbe.CreatePanel();
         int exitCode = 0;
         if (args.Contains("check"))
         {

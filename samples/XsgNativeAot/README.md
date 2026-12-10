@@ -6,7 +6,7 @@ at run time. XAML is compiled by the LibreWPF XAML source generator (XSG), inclu
 
 **Package source.** `NuGet.config` takes the OpenAvalon packages (`LibreWPF.*`, `LibreWinForms.*`, `ProGPU.*`) from the OpenDevelop checkout
 beside this repository: `../../../OpenDevelop/artifacts/openavalon-feed`, the folder OpenDevelop fills with `pwsh ./sync-openavalon-feed.ps1`.
-It must contain `LibreWPF.Sdk` and the closure at the version `global.json` pins (`0.1.0-preview.69.133.1`). In any other layout `dotnet restore`
+It must contain `LibreWPF.Sdk` and the closure at the version `global.json` pins (`0.1.0-preview.69.140.1`). In any other layout `dotnet restore`
 fails with NU1101 until you point the `openavalon` source in `NuGet.config` at a folder (or feed) that has those packages.
 
 ```bash

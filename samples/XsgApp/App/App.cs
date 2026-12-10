@@ -107,6 +107,9 @@ public sealed class App : System.Windows.Application
         // XSG_GLYPHS=1: a GlyphRun built from a GlyphTypeface, drawn as an image and a brush (GlyphProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_GLYPHS") == "1")
             GlyphProbe.Show(MainWindow);
+        // XSG_MEDIA=1 or a file path: a MediaElement playing a tone or that sound or video file (MediaProbe.cs).
+        if (MediaProbe.Requested != null)
+            MediaProbe.Show(MainWindow);
         // XSG_SCENES=1: opens a window in a scene of its own on an iPad (ScenesProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_SCENES") == "1")
             ScenesProbe.Schedule();

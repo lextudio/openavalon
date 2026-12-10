@@ -24,7 +24,7 @@
     <XsgProGpu>$(MSBuildThisFileDirectory)../../../LibreWPF/external/ProGPU/artifacts/</XsgProGpu>
     <!-- The ProGPU version the LibreWPF.ProGPU package depends on: the phones take ProGPU's C++ engine from its ProGPU.iOS and
          ProGPU.Android packages, so the engine always matches the managed ProGPU assemblies. -->
-    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.133.1</XsgProGpuPackageVersion>
+    <XsgProGpuPackageVersion Condition="'$(XsgProGpuPackageVersion)' == ''">0.1.0-preview.70.140.1</XsgProGpuPackageVersion>
     <!-- Dawn for the phones, from this checkout's ProGPU build (see ../README.md); LibreWPF.Sdk links it. The engine is replaced below. -->
     <LibreWpfMobileNativeRoot>$(XsgProGpu)</LibreWpfMobileNativeRoot>
     <!-- The phones run App (App.cs) from the entry point LibreWPF.Sdk generates for them. -->
