@@ -27,6 +27,9 @@ public static class Program
         // XSG_MEDIA=1 or a file path: the sound and video probe, as this window's content.
         if (XsgApp.MediaProbe.Requested != null)
             window.Content = XsgApp.MediaProbe.CreatePanel();
+        // XSG_WEB=1 or an address: a WebBrowser as the window's content (WebProbe.cs).
+        if (XsgApp.WebProbe.Requested != null)
+            window.Content = XsgApp.WebProbe.CreatePanel();
         int exitCode = 0;
         if (args.Contains("check"))
         {
