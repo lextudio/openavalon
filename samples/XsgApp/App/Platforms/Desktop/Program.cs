@@ -68,6 +68,13 @@ public static class Program
             showProbe = (_, _) => { window.ContentRendered -= showProbe; XsgApp.AnimationProbe.Show(window); };
             window.ContentRendered += showProbe;
         }
+        // XSG_PRINT=1: the printing probe, as on the phones.
+        if (Environment.GetEnvironmentVariable("XSG_PRINT") is { Length: > 0 })
+        {
+            EventHandler? showPrinting = null;
+            showPrinting = (_, _) => { window.ContentRendered -= showPrinting; XsgApp.PrintProbe.Show(window); };
+            window.ContentRendered += showPrinting;
+        }
         // XSG_POPUP=1: the popup probe, as on the phones.
         if (Environment.GetEnvironmentVariable("XSG_POPUP") == "1")
         {
