@@ -96,6 +96,9 @@ public sealed class App : System.Windows.Application
         // XSG_CONTROLS=1 to 4: controls to try by touch; 5: a hardware keyboard and mouse; 6: a screen reader (ControlsProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_CONTROLS") is { Length: > 0 } controls)
             ControlsProbe.Show(MainWindow, controls);
+        // XSG_PRINT=1: printing (PrintProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_PRINT") is { Length: > 0 })
+            PrintProbe.Show(MainWindow);
 #if IOS || ANDROID
         // XSG_ESSENTIALS=1 (iOS: SIMCTL_CHILD_XSG_ESSENTIALS=1; Android: adb shell setprop debug.mono.env XSG_ESSENTIALS=1): a card
         // with MAUI Essentials probes (EssentialsProbe.cs).
