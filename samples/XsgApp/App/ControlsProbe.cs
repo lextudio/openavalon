@@ -1,0 +1,172 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+// The Android SDK has controls of these names too.
+using Button = System.Windows.Controls.Button;
+using DatePicker = System.Windows.Controls.DatePicker;
+using GridView = System.Windows.Controls.GridView;
+using ListView = System.Windows.Controls.ListView;
+using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
+
+namespace XsgApp;
+
+/// <summary>
+/// The controls that the main page does not use, to be tried by touch (XSG_CONTROLS=1 to 4, a page of controls each). Logs what they
+/// report.
+/// </summary>
+internal static class ControlsProbe
+{
+    internal static void Show(Window owner, string page)
+    {
+        FrameworkElement content = page switch
+        {
+            "2" => Data(),
+            "3" => Text(),
+            "4" => Commands(),
+            _ => Pickers(),
+        };
+        var window = new Window { Title = "Controls", Owner = owner, Width = 360, Height = 620, Content = content };
+        window.Show();
+    }
+
+    private static StackPanel Pickers()
+    {
+        var panel = new StackPanel { Margin = new Thickness(12) };
+        var date = new DatePicker { SelectedDate = new DateTime(2026, 12, 11) };
+        date.SelectedDateChanged += (_, _) => Log($"date {date.SelectedDate:yyyy-MM-dd}");
+        date.CalendarOpened += (_, _) => Log("calendar opened");
+        date.CalendarClosed += (_, _) => Log("calendar closed");
+        var slider = new Slider { Maximum = 100, Value = 20, Margin = new Thickness(0, 12, 0, 0) };
+        slider.ValueChanged += (_, e) => Log($"slider {e.NewValue:0}");
+        var toggle = new ToggleButton { Content = "Toggle", Margin = new Thickness(0, 12, 0, 0) };
+        toggle.Click += (_, _) => Log($"toggle {toggle.IsChecked}");
+        int ticks = 0;
+        var repeat = new RepeatButton { Content = "Repeat", Margin = new Thickness(0, 12, 0, 0) };
+        repeat.Click += (_, _) => Log($"repeat {++ticks}");
+        var expander = new Expander { Header = "Expander", Margin = new Thickness(0, 12, 0, 0), Content = new TextBlock { Text = "Inside" } };
+        expander.Expanded += (_, _) => Log("expanded");
+        expander.Collapsed += (_, _) => Log("collapsed");
+        var combo = new ComboBox { IsEditable = true, Margin = new Thickness(0, 12, 0, 0), ItemsSource = new[] { "One", "Two", "Three" } };
+        combo.SelectionChanged += (_, _) => Log($"editable combo {combo.SelectedItem}");
+        foreach (UIElement child in new UIElement[] { date, slider, toggle, repeat, expander, combo }) panel.Children.Add(child);
+        return panel;
+    }
+
+    private static TabControl Data()
+    {
+        var rows = new ObservableCollection<Row>(Enumerable.Range(1, 40).Select(i => new Row { Name = "Item " + i, Count = i, Done = i % 3 == 0 }));
+        var grid = new DataGrid { ItemsSource = rows };
+        grid.SelectionChanged += (_, _) => Log($"grid row {(grid.SelectedItem as Row)?.Name}");
+        grid.Sorting += (_, e) => Log($"grid sorting {e.Column.Header}");
+        grid.BeginningEdit += (_, e) => Log($"grid edit {e.Column.Header}");
+        grid.CellEditEnding += (_, e) => Log($"grid edit ends {e.EditAction}");
+        var tree = new TreeView();
+        foreach (string name in new[] { "Fruit", "Trees" })
+        {
+            var node = new TreeViewItem { Header = name };
+            for (int i = 1; i <= 3; i++) node.Items.Add(new TreeViewItem { Header = $"{name} {i}" });
+            node.Expanded += (_, _) => Log($"tree expanded {name}");
+            tree.Items.Add(node);
+        }
+        tree.SelectedItemChanged += (_, e) => Log($"tree {(e.NewValue as TreeViewItem)?.Header}");
+        var view = new GridView();
+        view.Columns.Add(new GridViewColumn { Header = "Name", Width = 160, DisplayMemberBinding = new System.Windows.Data.Binding("Name") });
+        view.Columns.Add(new GridViewColumn { Header = "Count", DisplayMemberBinding = new System.Windows.Data.Binding("Count") });
+        var list = new ListView { ItemsSource = rows, View = view, SelectionMode = SelectionMode.Multiple };
+        list.SelectionChanged += (_, _) => Log($"list {list.SelectedItems.Count}");
+        var tabs = new TabControl();
+        tabs.Items.Add(new TabItem { Header = "Grid", Content = grid });
+        tabs.Items.Add(new TabItem { Header = "Tree", Content = tree });
+        tabs.Items.Add(new TabItem { Header = "List", Content = list });
+        tabs.SelectionChanged += (_, e) => { if (e.Source == tabs) Log($"tab {tabs.SelectedIndex}"); };
+        return tabs;
+    }
+
+    private static StackPanel Text()
+    {
+        var panel = new StackPanel { Margin = new Thickness(12) };
+        var rich = new RichTextBox { Height = 120, IsDocumentEnabled = true };
+        var link = new Hyperlink(new Run("a link")) { NavigateUri = new Uri("https://example.com/") };
+        link.RequestNavigate += (_, e) => { Log("rich link"); e.Handled = true; };
+        rich.Document = new FlowDocument(new Paragraph(new Run("Rich text with ")) { Inlines = { new Bold(new Run("bold words")), new Run(" and "), link } });
+        rich.TextChanged += (_, _) => Log("rich text changed");
+        rich.SelectionChanged += (_, _) => Log($"rich selection '{rich.Selection.Text}'");
+        panel.Children.Add(rich);
+        var viewer = new FlowDocumentScrollViewer
+        {
+            Height = 200, Margin = new Thickness(0, 12, 0, 0),
+            Document = new FlowDocument(new Paragraph(new Run(string.Join(" ", Enumerable.Range(1, 300).Select(i => "word" + i)))))
+        };
+        panel.Children.Add(viewer);
+        panel.Children.Add(new TextBox { Margin = new Thickness(0, 12, 0, 0), Text = "Read only text", IsReadOnly = true });
+        return panel;
+    }
+
+    private static DockPanel Commands()
+    {
+        var panel = new DockPanel();
+        var menu = new Menu();
+        var file = new MenuItem { Header = "_File" };
+        var recent = new MenuItem { Header = "_Recent" };
+        foreach (string name in new[] { "One", "Two" }) recent.Items.Add(Item(name));
+        file.Items.Add(Item("Open"));
+        file.Items.Add(recent);
+        file.Items.Add(new Separator());
+        var check = new MenuItem { Header = "Checked", IsCheckable = true };
+        check.Click += (_, _) => Log($"menu check {check.IsChecked}");
+        file.Items.Add(check);
+        menu.Items.Add(file);
+        menu.Items.Add(Item("Help"));
+        DockPanel.SetDock(menu, Dock.Top);
+        panel.Children.Add(menu);
+        var bar = new ToolBar();
+        for (int i = 1; i <= 8; i++)
+        {
+            string name = "Tool " + i;
+            var button = new Button { Content = name };
+            button.Click += (_, _) => Log(name);
+            bar.Items.Add(button);
+        }
+        DockPanel.SetDock(bar, Dock.Top);
+        panel.Children.Add(bar);
+        var split = new Grid();
+        split.ColumnDefinitions.Add(new ColumnDefinition());
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        split.ColumnDefinitions.Add(new ColumnDefinition());
+        var splitter = new GridSplitter { Width = 16, HorizontalAlignment = HorizontalAlignment.Center, Background = System.Windows.Media.Brushes.Gray };
+        splitter.DragCompleted += (_, _) => Log($"splitter {split.ColumnDefinitions[0].ActualWidth:0}");
+        Grid.SetColumn(splitter, 1);
+        var source = new Border { Background = System.Windows.Media.Brushes.Orange, Margin = new Thickness(12), Child = new TextBlock { Text = "Drag me" } };
+        source.MouseMove += (_, e) =>
+        {
+            if (e.LeftButton == System.Windows.Input.MouseButtonState.Pressed)
+                Log("drop result " + DragDrop.DoDragDrop(source, "text", DragDropEffects.Copy));
+        };
+        var target = new Border { Background = System.Windows.Media.Brushes.LightGreen, Margin = new Thickness(12), AllowDrop = true, Child = new TextBlock { Text = "Drop here" } };
+        target.Drop += (_, e) => Log("dropped " + e.Data.GetData(typeof(string)));
+        Grid.SetColumn(target, 2);
+        split.Children.Add(source);
+        split.Children.Add(splitter);
+        split.Children.Add(target);
+        panel.Children.Add(split);
+        return panel;
+    }
+
+    private static MenuItem Item(string name)
+    {
+        var item = new MenuItem { Header = name };
+        item.Click += (_, _) => Log("menu " + name);
+        return item;
+    }
+
+    private static void Log(string message) => Console.WriteLine("[Xsg] controls: " + message);
+
+    public sealed class Row
+    {
+        public string Name { get; set; } = "";
+        public int Count { get; set; }
+        public bool Done { get; set; }
+    }
+}
