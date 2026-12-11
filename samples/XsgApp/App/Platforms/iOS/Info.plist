@@ -16,6 +16,9 @@
   <!-- The user activity LibreWPF tags a window's new scene with. -->
   <key>NSUserActivityTypes</key>
   <array><string>org.librewpf.window</string></array>
+  <!-- A mouse or trackpad is one, not a finger. -->
+  <key>UIApplicationSupportsIndirectInputEvents</key>
+  <true/>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>The Essentials probe asks for location to test the permission flow.</string>
   <key>UISupportedInterfaceOrientations</key>

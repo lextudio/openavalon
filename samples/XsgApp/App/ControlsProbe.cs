@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 // The Android SDK has controls of these names too.
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using DatePicker = System.Windows.Controls.DatePicker;
 using GridView = System.Windows.Controls.GridView;
 using ListView = System.Windows.Controls.ListView;
@@ -13,8 +14,8 @@ using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
 namespace XsgApp;
 
 /// <summary>
-/// The controls that the main page does not use, to be tried by touch (XSG_CONTROLS=1 to 4, a page of controls each). Logs what they
-/// report.
+/// The controls that the main page does not use, to be tried by touch (XSG_CONTROLS=1 to 4, a page of controls each),
+/// and a page for a hardware keyboard and mouse (5). Logs what they report.
 /// </summary>
 internal static class ControlsProbe
 {
@@ -25,10 +26,59 @@ internal static class ControlsProbe
             "2" => Data(),
             "3" => Text(),
             "4" => Commands(),
+            "5" => Keyboard(),
             _ => Pickers(),
         };
         var window = new Window { Title = "Controls", Owner = owner, Width = 360, Height = 620, Content = content };
         window.Show();
+    }
+
+    // Tab goes from one to the next; Ctrl+S, Alt+F and F5 work everywhere.
+    private static DockPanel Keyboard()
+    {
+        var panel = new DockPanel { LastChildFill = true };
+        var file = new MenuItem { Header = "_File" };
+        var close = new MenuItem { Header = "_Close" };
+        close.Click += (_, _) => Log("menu close");
+        file.Items.Add(close);
+        var menu = new Menu { Items = { file } };
+        DockPanel.SetDock(menu, Dock.Top);
+        var top = new StackPanel { Margin = new Thickness(12) };
+        DockPanel.SetDock(top, Dock.Top);
+        var box = new TextBox();
+        box.TextChanged += (_, _) => Log($"text '{box.Text}'");
+        var button = new Button { Content = "_Press", Margin = new Thickness(0, 12, 0, 0) };
+        var tip = new ToolTip { Content = "A tool tip" };
+        tip.Opened += (_, _) => Log("tool tip opened");
+        tip.Closed += (_, _) => Log("tool tip closed");
+        button.ToolTip = tip;
+        button.Click += (_, _) => Log("button");
+        button.MouseEnter += (_, _) => Log("enter");
+        button.MouseLeave += (_, _) => Log("leave");
+        button.ContextMenu = new ContextMenu { Items = { new MenuItem { Header = "Context" } } };
+        button.ContextMenuOpening += (_, _) => Log("context menu");
+        var check = new CheckBox { Content = "Check", Margin = new Thickness(0, 12, 0, 0) };
+        check.Click += (_, _) => Log($"check {check.IsChecked}");
+        top.Children.Add(box);
+        top.Children.Add(button);
+        top.Children.Add(check);
+        var list = new ListBox { ItemsSource = new[] { "Apple", "Banana", "Cherry" }.Concat(Enumerable.Range(1, 40).Select(i => $"Item {i}")).ToArray() };
+        list.SelectionChanged += (_, _) => Log($"list {list.SelectedItem}");
+        panel.Children.Add(menu);
+        panel.Children.Add(top);
+        panel.Children.Add(list);
+        // On the window, which has the focus until something in it gets it.
+        panel.Loaded += (_, _) =>
+        {
+            Window window = Window.GetWindow(panel)!;
+            var save = new System.Windows.Input.CommandBinding(System.Windows.Input.ApplicationCommands.Save, (_, _) => Log("save"));
+            window.CommandBindings.Add(save);
+            window.PreviewKeyDown += (_, e) => Log($"key {(e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key)} {System.Windows.Input.Keyboard.Modifiers}{(e.IsRepeat ? " repeat" : "")}");
+            window.GotKeyboardFocus += (_, e) => Log($"focus {e.NewFocus.GetType().Name}");
+            window.PreviewMouseWheel += (_, e) => Log($"wheel {e.Delta}");
+            window.PreviewMouseDown += (_, e) => Log($"mouse {e.ChangedButton} {e.ClickCount} {System.Windows.Input.Keyboard.Modifiers}");
+        };
+        return panel;
     }
 
     private static StackPanel Pickers()
