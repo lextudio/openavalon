@@ -70,9 +70,17 @@ public sealed class App : System.Windows.Application
 #if IOS || ANDROID
         MainWindow.FontSize = SystemFonts.MessageFontSize * LibreWPF.Hosting.PlatformTheme.FontScale;
 #endif
+        // XSG_DIALOG=startup shows a message box before there is any window.
+        if (Environment.GetEnvironmentVariable("XSG_DIALOG") == "startup")
+        {
+            ShutdownMode mode = ShutdownMode;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown; // the message box is a window here, and the last one that closes
+            Console.WriteLine("[Xsg] startup: " + MessageBox.Show("Before the main window", "XSG", MessageBoxButton.YesNo));
+            ShutdownMode = mode;
+        }
         MainWindow.Show();
         // XSG_DIALOG=1 (iOS: SIMCTL_CHILD_XSG_DIALOG=1; Android: adb shell setprop debug.mono.env XSG_DIALOG=1) shows a small
-        // owned window two seconds in: on a phone it floats as a card over the main window.
+        // owned dialog two seconds in: on a phone it floats as a card over the main window.
         if (Environment.GetEnvironmentVariable("XSG_DIALOG") == "1")
         {
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -181,16 +189,24 @@ public sealed class App : System.Windows.Application
         panel.Children.Add(ok);
         var dialog = new System.Windows.Window { Title = "About", Owner = owner, Width = 320, SizeToContent = SizeToContent.Height, Content = panel };
         dialog.Closed += (_, _) => Console.WriteLine("[Xsg] About closed");
-        if (OperatingSystem.IsIOS())
+        if (OperatingSystem.IsBrowser())
         {
-            ok.Click += (_, _) => dialog.DialogResult = true;
-            Console.WriteLine("[Xsg] ShowDialog returned " + dialog.ShowDialog());
-        }
-        else
-        {
-            // ShowDialog cannot block on Android: show it and react to Closed.
+            // ShowDialog cannot block in a browser: show it and react to Closed.
             ok.Click += (_, _) => dialog.Close();
             dialog.Show();
+            return;
         }
+        ok.Click += (_, _) => dialog.DialogResult = true;
+        // A dialog over the dialog, and one from the code that closes it (Back on Android closes it too).
+        var ask = new System.Windows.Controls.Button { Content = "Ask", Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(24, 6, 24, 6), HorizontalAlignment = HorizontalAlignment.Right };
+        ask.Click += (_, _) => Console.WriteLine("[Xsg] MessageBox returned " + MessageBox.Show(dialog, "A message box over the dialog?", "XSG", MessageBoxButton.YesNoCancel, MessageBoxImage.Question));
+        panel.Children.Add(ask);
+        dialog.Closing += (_, e) =>
+        {
+            MessageBoxResult result = MessageBox.Show(dialog, "Close the dialog?", "XSG", MessageBoxButton.OKCancel);
+            Console.WriteLine("[Xsg] closing: " + result);
+            e.Cancel = result != MessageBoxResult.OK;
+        };
+        Console.WriteLine("[Xsg] ShowDialog returned " + (dialog.ShowDialog()?.ToString() ?? "null"));
     }
 }
