@@ -90,6 +90,9 @@ public sealed class App : System.Windows.Application
         // XSG_FILE=open, openmany, save or folder: a file dialog two seconds in (FileProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_FILE") is { Length: > 0 } fileMode)
             FileProbe.Start(MainWindow, fileMode);
+        // XSG_NAV=1 or the address of a web page: a Frame with pages and links (NavigationProbe.cs).
+        if (Environment.GetEnvironmentVariable("XSG_NAV") is { Length: > 0 } address)
+            NavigationProbe.Show(MainWindow, address);
 #if IOS || ANDROID
         // XSG_ESSENTIALS=1 (iOS: SIMCTL_CHILD_XSG_ESSENTIALS=1; Android: adb shell setprop debug.mono.env XSG_ESSENTIALS=1): a card
         // with MAUI Essentials probes (EssentialsProbe.cs).
