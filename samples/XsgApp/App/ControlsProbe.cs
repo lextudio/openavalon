@@ -15,7 +15,7 @@ namespace XsgApp;
 
 /// <summary>
 /// The controls that the main page does not use, to be tried by touch (XSG_CONTROLS=1 to 4, a page of controls each),
-/// and a page for a hardware keyboard and mouse (5). Logs what they report.
+/// a page for a hardware keyboard and mouse (5) and one for a screen reader (6). Logs what they report.
 /// </summary>
 internal static class ControlsProbe
 {
@@ -27,10 +27,56 @@ internal static class ControlsProbe
             "3" => Text(),
             "4" => Commands(),
             "5" => Keyboard(),
+            "6" => Accessible(),
             _ => Pickers(),
         };
         var window = new Window { Title = "Controls", Owner = owner, Width = 360, Height = 620, Content = content };
         window.Show();
+    }
+
+    // For VoiceOver and TalkBack: names, values and states, a page that scrolls, a live region, and actions on what is out of sight.
+    private static ScrollViewer Accessible()
+    {
+        var panel = new StackPanel { Margin = new Thickness(12) };
+        var heading = new TextBlock { Text = "Heading", FontSize = 20 };
+        System.Windows.Automation.AutomationProperties.SetHeadingLevel(heading, System.Windows.Automation.AutomationHeadingLevel.Level1);
+        var name = new TextBox { Text = "Ada" };
+        System.Windows.Automation.AutomationProperties.SetName(name, "Your name");
+        name.TextChanged += (_, _) => Log($"name '{name.Text}'");
+        var password = new PasswordBox { Password = "secret" };
+        System.Windows.Automation.AutomationProperties.SetName(password, "Password");
+        var slider = new Slider { Maximum = 200, Value = 50 };
+        System.Windows.Automation.AutomationProperties.SetName(slider, "Speed");
+        var status = new TextBlock { Text = "Speed 50" };
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
+        slider.ValueChanged += (_, e) =>
+        {
+            status.Text = $"Speed {e.NewValue:0}";
+            Log(status.Text);
+            // WPF leaves this event of a live region to the application.
+            System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(status)?
+                .RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+        };
+        var combo = new ComboBox { ItemsSource = new[] { "Red", "Green", "Blue" }, SelectedIndex = 0 };
+        System.Windows.Automation.AutomationProperties.SetName(combo, "Colour");
+        combo.SelectionChanged += (_, _) => Log($"combo {combo.SelectedItem}");
+        var expander = new Expander { Header = "More", Content = new TextBlock { Text = "Hidden text" } };
+        expander.Expanded += (_, _) => Log("expanded");
+        expander.Collapsed += (_, _) => Log("collapsed");
+        var disabled = new Button { Content = "Disabled", IsEnabled = false };
+        var help = new Button { Content = new StackPanel { Children = { new TextBlock { Text = "Two" }, new TextBlock { Text = "lines" } } } };
+        System.Windows.Automation.AutomationProperties.SetHelpText(help, "Shows a message");
+        help.Click += (_, _) => { Log("message"); MessageBox.Show(Window.GetWindow(help)!, "Body", "Caption"); };
+        var rows = new ListBox { Height = 90, ItemsSource = new[] { new Row { Name = "Alpha", Count = 1 }, new Row { Name = "Beta", Count = 2 }, new Row { Name = "Gamma", Count = 3 }, new Row { Name = "Delta", Count = 4 } } };
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
+        rows.ItemTemplate = new DataTemplate { VisualTree = text };
+        rows.SelectionChanged += (_, _) => Log($"row {(rows.SelectedItem as Row)?.Name}");
+        var last = new Button { Content = "Last", Margin = new Thickness(0, 500, 0, 0) };
+        last.Click += (_, _) => Log("last");
+        foreach (UIElement element in new UIElement[] { heading, name, password, slider, status, combo, expander, disabled, help, rows, last })
+            panel.Children.Add(element);
+        return new ScrollViewer { Content = panel, PanningMode = PanningMode.VerticalOnly };
     }
 
     // Tab goes from one to the next; Ctrl+S, Alt+F and F5 work everywhere.

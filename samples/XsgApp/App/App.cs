@@ -93,7 +93,7 @@ public sealed class App : System.Windows.Application
         // XSG_NAV=1 or the address of a web page: a Frame with pages and links (NavigationProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_NAV") is { Length: > 0 } address)
             NavigationProbe.Show(MainWindow, address);
-        // XSG_CONTROLS=1 to 4: controls to try by touch; 5: a hardware keyboard and mouse (ControlsProbe.cs).
+        // XSG_CONTROLS=1 to 4: controls to try by touch; 5: a hardware keyboard and mouse; 6: a screen reader (ControlsProbe.cs).
         if (Environment.GetEnvironmentVariable("XSG_CONTROLS") is { Length: > 0 } controls)
             ControlsProbe.Show(MainWindow, controls);
 #if IOS || ANDROID
