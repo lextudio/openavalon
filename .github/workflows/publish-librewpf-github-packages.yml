@@ -31,6 +31,8 @@ permissions:
 # earlier attempt may have uploaded. Keep accessibility-published-windows.yml in step with this.
 env:
   DIST_LOCAL_PACKAGE_VERSION_SUFFIX: ${{ github.run_number }}.1
+  # LibreWPF/eng/sync-lextudio-feed.sh (run by dist.local.sh) reads the lextudio packages LibreWPF pins with it.
+  LEXTUDIO_PACKAGES_TOKEN: ${{ github.token }}
 
 jobs:
   # Checks the submodule pointers this push commits (tools/preflight-publish.sh) in a minute, because the

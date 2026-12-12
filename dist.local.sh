@@ -138,6 +138,12 @@ print_section_times() {
 
 section "Package versions:LibreWPF/LibreWinForms ${dev_package_version}, ProGPU ${progpu_package_version}"
 
+# LibreWPF restores the lextudio packages it pins from GitHub Packages (TextCore) through a local source that
+# this fills; it reads LEXTUDIO_PACKAGES_TOKEN, GITHUB_TOKEN or the GitHub CLI's credential.
+if [[ -x "${wpf_root}/eng/sync-lextudio-feed.sh" ]]; then
+  "${wpf_root}/eng/sync-lextudio-feed.sh"
+fi
+
 wpf_dotnet="${wpf_root}/.dotnet/dotnet"
 if [[ ! -x "${wpf_dotnet}" && -x "${wpf_dotnet}.exe" ]]; then
   wpf_dotnet="${wpf_dotnet}.exe"
