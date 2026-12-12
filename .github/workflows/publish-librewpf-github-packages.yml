@@ -1099,6 +1099,8 @@ jobs:
           DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
         run: |
           consumer_dir="${RUNNER_TEMP}/librewpf-net10-consumer"
+          # LibreWPF's packages depend on TextCore, which only lextudio GitHub Packages has: dist.local.sh synced
+          # it into LibreWPF's local source in the step before.
           # Outside the project: the SDK's default Compile glob would otherwise build the .cs files the
           # LibreWPF.Sdk package ships in targets/ (the iOS and Android entry points) into this desktop app.
           packages_dir="${RUNNER_TEMP}/librewpf-net10-packages"
@@ -1126,6 +1128,7 @@ jobs:
             <packageSources>
               <clear />
               <add key="librewpf-local" value="${DIST_LOCAL_FEED}" />
+              <add key="lextudio-local" value="${GITHUB_WORKSPACE}/LibreWPF/eng/lextudio-feed" />
               <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
             </packageSources>
           </configuration>
