@@ -57,8 +57,8 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `App/Platforms/iOS/` | `Info.plist` only |
 | `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser; builds, does not run yet ([WASM.md](WASM.md)) |
 
-The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.152.1` (`global.json`) and the ProGPU
-`0.1.0-preview.70.152.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
+The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.153.1` (`global.json`) and the ProGPU
+`0.1.0-preview.70.153.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
 sample's private `packages` folder. The XSG generator is a package of the same closure. To try an unpublished LibreWPF change, patch the
 rebuilt assembly or SDK file into that version's folder in `../XsgNativeAot/packages` (keep a `.orig`, as
 `../XsgNativeAot/prepare.sh` does), and run `dotnet build-server shutdown` after changing SDK files.

@@ -12,7 +12,7 @@ Verdict: **map** = reuse an existing WPF API; **svc** = new API outside the WPF 
 
 ## Status (2026-12-11)
 
-**Published** = in the newest published packages, LibreWPF.Sdk `0.1.0-preview.69.152.1`. **Not published** = committed
+**Published** = in the newest published packages, LibreWPF.Sdk `0.1.0-preview.69.153.1`. **Not published** = committed
 in LibreWPF, waiting for a publish run that contains it. The rows below have the details.
 
 | State | Items |
