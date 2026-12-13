@@ -112,7 +112,7 @@ jobs:
           path: |
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/download/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/wgpu-native-windows/${{ matrix.rid }}
-          key: progpu-dx12-downloads-${{ matrix.rid }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/wgpu-dxc/**') }}
+          key: progpu-dx12-downloads-${{ matrix.rid }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/wgpu-dxc/**', 'LibreWPF/external/ProGPU/eng/build-wgpu-native-windows.ps1') }}
       # The native stage deletes its CMake tree before every rebuild, so an input change compiles
       # ProGPU.Native from scratch and then runs CTest and the benchmarks: measured at ~29 minutes
       # on x64 and ~42 on ARM64 for the whole stage. ccache keeps the object files keyed by
@@ -298,7 +298,7 @@ jobs:
           path: |
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/download/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/wgpu-native-windows/${{ matrix.rid }}
-          key: progpu-dx12-downloads-${{ matrix.rid }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/wgpu-dxc/**') }}
+          key: progpu-dx12-downloads-${{ matrix.rid }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/wgpu-dxc/**', 'LibreWPF/external/ProGPU/eng/build-wgpu-native-windows.ps1') }}
       # The native stage deletes its CMake tree before every rebuild, so an input change compiles
       # ProGPU.Native from scratch and then runs CTest and the benchmarks: measured at ~29 minutes
       # on x64 and ~42 on ARM64 for the whole stage. ccache keeps the object files keyed by
