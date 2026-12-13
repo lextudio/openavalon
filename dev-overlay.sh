@@ -54,8 +54,12 @@ for name in "$@"; do
   # Overlay only replaces what the consumer already loads; adding a new file would hide a
   # packaging gap that the real feed build would then expose.
   [[ -f "${target}" ]] || { echo "${target} does not exist; overlay replaces existing files only." >&2; exit 1; }
-  project="$(cd "${wpf_root}" && git ls-files "src/*/${name}.csproj" "src/*/${name}/${name}.csproj" | grep -v -e '/ref/' -e '/tests/' | head -n 1)"
-  [[ -n "${project}" ]] || { echo "No LibreWPF project found for ${name}." >&2; exit 1; }
+  project="$(cd "${wpf_root}" && git ls-files "src/*/${name}.csproj" "src/*/${name}/${name}.csproj" | grep -v -e '/ref/' -e '/tests/' | head -n 1 || true)"
+  # ProGPU assemblies (ProGPU.Text, ProGPU.Scene, ...) build from the pinned external/ProGPU checkout.
+  if [[ -z "${project}" && -f "${wpf_root}/external/ProGPU/src/${name}/${name}.csproj" ]]; then
+    project="external/ProGPU/src/${name}/${name}.csproj"
+  fi
+  [[ -n "${project}" ]] || { echo "No LibreWPF or ProGPU project found for ${name}." >&2; exit 1; }
 
   echo "== Building ${project} =="
   # The same switches dist.local.sh's local-feed lane uses for the validation graph.
