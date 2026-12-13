@@ -175,6 +175,9 @@ would erase the change and can conceal a mismatched package closure.
 Send changes to the upstream LibreWPF, LibreWinForms and ProGPU projects whenever you can. Only problems that are
 specific to this distribution belong here. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to tell them apart.
 
+This repository does not take issues. Report problems with OpenAvalon in
+[lextudio/OpenDevelop](https://github.com/lextudio/OpenDevelop/issues/new/choose).
+
 ## Support boundaries and further reading
 
 Read [LibreWPF's README](LibreWPF/README.md) for framework goals, supported

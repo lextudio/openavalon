@@ -13,7 +13,7 @@ the change when it takes over a newer upstream version. Only a problem that is s
 | WPF: controls, layout, text, XAML, windows | [wieslawsoltes/LibreWPF](https://github.com/wieslawsoltes/LibreWPF) |
 | Windows Forms, also when hosted in WPF | [wieslawsoltes/LibreWinForms](https://github.com/wieslawsoltes/LibreWinForms) |
 | Rendering, the graphics backends and the native window layer | [wieslawsoltes/ProGPU](https://github.com/wieslawsoltes/ProGPU) |
-| OpenAvalon only (see below) | This repository |
+| OpenAvalon only (see below) | This repository; issues go to [lextudio/OpenDevelop](https://github.com/lextudio/OpenDevelop/issues/new/choose) |
 
 These problems are specific to OpenAvalon:
 
@@ -27,7 +27,10 @@ These problems are specific to OpenAvalon:
 1. Reproduce it in a small WPF or Windows Forms application. If it needs OpenDevelop to happen, report it to
    [OpenDevelop](https://github.com/lextudio/OpenDevelop/issues/new/choose).
 2. Check whether the upstream source has the same problem. If it does, report or fix it upstream.
-3. If it does not, or if you cannot tell, open an [issue here](https://github.com/lextudio/openavalon/issues).
+3. If it does not, or if you cannot tell, open an issue in
+   [OpenDevelop](https://github.com/lextudio/OpenDevelop/issues/new/choose).
+
+This repository does not take issues. OpenAvalon is treated as part of OpenDevelop, so its issues are kept there too.
 
 Name the package version, the operating system and its architecture, and attach the small application.
 
