@@ -42,7 +42,7 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
 
 Before proposing a fork patch upstream: read the upstream issue history for it, rebuild and test it on a branch
 cut from `upstream/main` (never from `openavalon`), and follow upstream's `CONTRIBUTING.md`, which requires a fix
-to land in the C++, Rust and C# implementations together. Push pull-request branches to `lextm/ProGPU`.
+to land in the C++, Rust and C# implementations together. Push pull-request branches to `lextudio/ProGPU` (the user wants every upstream PR created from the lextudio org, not from lextm).
 
 These fork commits were examined on 2026-12-08 and are **not** to be sent as pull requests:
 
