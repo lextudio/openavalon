@@ -1001,10 +1001,59 @@ jobs:
           path: ${{ runner.temp }}/progpu-mobile-feed
           if-no-files-found: error
 
+  # LibreWinForms' own CI runs only on upstream's branch, so nothing else runs its lifecycle suite on
+  # the openavalon branch. Run it here, with the native edit tests (RichTextBox, word selection) that
+  # need this run's ProGPU native library, and keep a failure from publishing.
+  test-librewinforms:
+    name: LibreWinForms lifecycle tests (linux-x64, native edit runtime)
+    needs: stage-linux-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize nested submodules
+        shell: bash
+        run: |
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive
+          git config --global --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.100-rc.2.26504.105
+            10.0.x
+      - name: Download the linux-x64 native payload
+        uses: actions/download-artifact@v4
+        with:
+          name: progpu-native-linux-linux-x64
+          path: ${{ runner.temp }}/progpu-native
+      - name: Download the linux-x64 wgpu runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: progpu-xlib-linux-linux-x64
+          path: ${{ runner.temp }}/progpu-xlib
+      - name: Run the lifecycle suite with the native edit runtime
+        shell: bash
+        working-directory: LibreWPF/external/LibreWinForms
+        run: |
+          set -euo pipefail
+          project=src/test/integration/LibreWinForms.CanonicalLifecycle.Tests/LibreWinForms.CanonicalLifecycle.Tests.csproj
+          args=(-c Release -p:NetCurrent=net10.0 -p:LibreWinFormsUseProGpuSystemDrawing=true
+                -p:LibreWinFormsReferenceMode=Project -p:LibreWinFormsTestNativeEditRuntime=true)
+          dotnet build "${project}" "${args[@]}" -nologo -v q -m:1
+          # Tests that need the native runtime run in child processes, which do not inherit a loader
+          # path: put the libraries next to the test assembly.
+          out=artifacts/bin/LibreWinForms.CanonicalLifecycle.Tests/Release/net10.0
+          cp "${RUNNER_TEMP}"/progpu-native/runtimes/linux-x64/native/libprogpu_native*.so "${out}/"
+          cp "$(find "${RUNNER_TEMP}/progpu-xlib" -name libwgpu_native.so | head -1)" "${out}/"
+          dotnet run --project "${project}" "${args[@]}" --no-build
+
   publish:
     name: Windows, Linux, and macOS package closure
     runs-on: macos-latest
     needs:
+      - test-librewinforms
       - stage-managed-closure
       - stage-librewinforms
       - stage-mobile-native
