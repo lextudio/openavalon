@@ -1018,6 +1018,11 @@ jobs:
           git submodule sync --recursive
           git submodule update --init --force --recursive
           git config --global --unset-all http.https://github.com/.extraheader
+      # The tests paint through WebGPU: without a software Vulkan driver the runner has no adapter.
+      - name: Install the software WebGPU adapter and test fonts
+        shell: bash
+        working-directory: LibreWPF/external/ProGPU
+        run: ./eng/progpu-install-linux-packages.sh libvulkan1 mesa-vulkan-drivers fontconfig fonts-dejavu-core
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
