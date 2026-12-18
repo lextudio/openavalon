@@ -38,8 +38,10 @@ public static partial class Program
             {
                 Directory.CreateDirectory("/fonts");
                 File.WriteAllBytes("/fonts/Inter-Regular.ttf", await http.GetByteArrayAsync("fonts/Inter-Regular.ttf"));
+                File.WriteAllBytes("/fonts/LibreWPF.FluentSymbols.ttf", await http.GetByteArrayAsync("fonts/LibreWPF.FluentSymbols.ttf"));
             }
             System.Windows.Media.ApplicationFonts.AddFile("/fonts/Inter-Regular.ttf");
+            System.Windows.Media.ApplicationFonts.AddFile("/fonts/LibreWPF.FluentSymbols.ttf");
             _ = new System.Windows.Application();
             MainView.EnsureTheme();
             s_content = new MainView { FontFamily = new System.Windows.Media.FontFamily("Inter") };

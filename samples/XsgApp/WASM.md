@@ -1,14 +1,9 @@
-# XSG in the browser (WebAssembly): status and blockers (2026-12-05)
+# XSG in the browser (WebAssembly): status (2026-12-18)
 
-The browser target of `App/Xsg.csproj` builds but does not run yet. This page records what was tried and why it stops.
-
-## Why it stops
-
-Two things block it, both outside LibreWPF. First, ProGPU's paradigm: its C++ text,
-geometry and document engine is driven through flat P/Invokes with long argument lists (9 to 27 arguments), which the Mono
-interpreter cannot call. Second, Mono AOT, which would call them directly, crashes on the ProGPU backend assemblies. Mono
-remains the only .NET runtime for the browser until CoreCLR's WebAssembly target arrives. That target, together with
-ProGPU's move to request structs, is expected in the .NET 12 cycle and should remove both blockers. The details follow.
+The browser target of `App/Xsg.csproj` runs on .NET 11 with the Mono interpreter: the Fluent view renders on a WebGPU
+canvas and takes clicks. It needs LibreWPF `56098c428` and ProGPU `b83e82ddf` or later, and a `progpu_native.a` built
+from that ProGPU source (below). Startup of a Debug build takes about two minutes; frame rate is not measured, and Mono
+AOT still fails (see the end).
 
 ## What the target is
 
@@ -46,10 +41,23 @@ Fixed on the way (LibreWPF PresentationCore, `aba310e86`):
   in a 32-bit process (WebAssembly, x86); it now starts at `0x50570000` there.
 Sample-local: `InvariantGlobalization=false` (WPF reads `en-US` culture data).
 
-Blocked: the Mono interpreter cannot call ProGPU's text, document and geometry imports. Many take 9 to 27 arguments, and
-the interpreter's generic P/Invoke path aborts past its fixed register budget (`interp.c`, `build_args_from_sig: TODO,
-allocate gregs`). AOT code calls P/Invokes directly, but `RunAOTCompilation` (with `PublishTrimmed`, `TrimMode=partial`)
-fails deterministically in the .NET 11 Mono AOT compiler on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and
-`ProGPU.Backend.Dawn.dll` (`sgen-alloc.c:409, condition '*p == NULL'`). Ways forward: AOT with the .NET 10 wasm toolchain
-(the one ProGPU's browser gallery uses), a reduced Mono repro for the compiler crash, or ProGPU packing those long
-argument lists into request structs, which also lifts the interpreter limit.
+Fixed for .NET 11 (2026-12-18):
+- The interpreter passes at most 12 integer-class and 12 floating-point arguments to a native function on wasm
+  (`INTERP_ICALL_TRAMP_IARGS`/`FARGS` in Mono's `interp.h`) and aborts on a longer signature. Seventeen ProGPU exports
+  are longer. ProGPU `b83e82ddf` adds a `<export>_packed` twin of each that takes the arguments in an array of 8-byte
+  slots; `ProGPU.Backend.Native` uses the twin in a browser (`NativePackedCalls`). ProGPU.Direct2D's two over-limit
+  glyph-run imports are not covered; a browser does not load that library.
+- LibreWPF `56098c428`: pack URIs are read from the package part instead of through `WebRequest` (resource
+  dictionaries, images, cursors, fonts); the four `ConfigurationManager.AppSettings` reads tolerate the missing
+  configuration file; the last-resort family "Arial" resolves to a registered family when no stand-in is installed.
+- Sample: `LibreWPF.FluentSymbols.ttf` is served and registered like Inter, for the theme's glyphs.
+
+Running it: the .NET dev host (`dotnet run -f net11.0-browser -p:XsgBrowser=true --no-build`) serves the
+fingerprinted `_framework` files but empty copies of `main.js` and `progpu-browser-host.js`; a static server over
+`bin/Debug/net11.0-browser/wwwroot` has those two but not the fingerprinted names. Serve the static folder first and
+fall back to the dev host, without caching.
+
+Still open: Mono AOT. `RunAOTCompilation` (with `PublishTrimmed`, `TrimMode=partial`) fails deterministically in the
+.NET 11 Mono AOT compiler on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and `ProGPU.Backend.Dawn.dll`
+(`sgen-alloc.c:409, condition '*p == NULL'`). CoreCLR's WebAssembly target, expected in the .NET 12 cycle, would
+replace both the interpreter and that compiler.

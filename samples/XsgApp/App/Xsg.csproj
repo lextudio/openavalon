@@ -152,6 +152,8 @@
     <NativeFileReference Include="$(XsgProGpuSource)src/ProGPU.Backend/Native/progpu-static-resolver-stub.c" />
     <!-- No system fonts in a browser: serve one; Program writes it to the virtual file system for ApplicationFonts. -->
     <Content Include="$(XsgProGpuSource)src/ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" Link="wwwroot/fonts/Inter-Regular.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The glyphs of the Fluent theme (check marks, arrows): the font LibreWPF ships beside a desktop app. -->
+    <Content Include="$(XsgUiOutput)LibreWPF/Fonts/LibreWPF.FluentSymbols.ttf" Link="wwwroot/fonts/LibreWPF.FluentSymbols.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- ProGPU's browser shell (WebGPU dispatcher, animation frames, canvas metrics) is the page's entry module. -->
     <Content Include="$(XsgProGpuSource)src/ProGPU.Browser/BrowserAssets/progpu-browser.js" Link="wwwroot/main.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Update="wwwroot/index.html;wwwroot/xsg-input.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
