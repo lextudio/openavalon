@@ -67,7 +67,8 @@ To port an existing Windows WPF app, see
 [samples/XsgApp](samples/XsgApp/README.md) builds one project for the desktop, iOS, Android and the browser. It runs the
 same XSG-compiled LibreWPF view, with the Fluent theme, in a macOS desktop window, on the iOS simulator (Dawn on
 Metal) and on the Android emulator (Dawn on Vulkan), each after one tap; the device frames are illustrative. Layout,
-text, templates, and touch input are real; the host is a small sample-level surface, not yet a packaged mobile `Window`.
+text, templates, and touch input are real. `LibreWPF.Sdk` generates the entry point on each phone, and the app shows
+an ordinary `Window`. The phones are still a preview: see the [support matrix](doc/support-matrix.md).
 
 ![The OpenAvalon distribution of LibreWPF on a MacBook, an iPhone and a Pixel](samples/XsgApp/docs/poster.png)
 
@@ -179,6 +180,8 @@ This repository does not take issues. Report problems with OpenAvalon in
 [lextudio/OpenDevelop](https://github.com/lextudio/OpenDevelop/issues/new/choose).
 
 ## Support boundaries and further reading
+
+The [support matrix](doc/support-matrix.md) says what runs on each platform today.
 
 Read [LibreWPF's README](LibreWPF/README.md) for framework goals, supported
 scenarios, migration guidance, and package details. Read [AGENTS.md](AGENTS.md)
