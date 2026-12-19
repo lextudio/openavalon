@@ -1010,7 +1010,7 @@ if [[ -n "${winforms_prebuilt}" ]]; then
 else
   section "Packing LibreWinForms packages"
 fi
-# This closure runs one SDK family: whichever the host carries, rc.2 or newer. Arcade's
+# This closure runs one SDK family: whichever the host carries, 11.0.101 or newer. Arcade's
 # InitializeDotNetCli installs the SDK that LibreWinForms' global.json names into
 # LibreWinForms/.dotnet whenever that checkout-local copy is missing (its tools/runtimes block
 # skips the "use the installed CLI" shortcut), and that checkout-only SDK becomes what

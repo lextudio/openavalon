@@ -92,9 +92,9 @@ jobs:
           git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.100-rc.2.26504.105
+          dotnet-version: 11.0.101
           architecture: ${{ matrix.dotnet_architecture }}
-      - name: Show the pinned .NET 11 RC2 SDK
+      - name: Show the pinned .NET 11 SDK
         shell: bash
         run: dotnet --info
       - name: Verify the native runner architecture
@@ -275,9 +275,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         if: steps.qualified.outputs.cache-hit != 'true'
         with:
-          dotnet-version: 11.0.100-rc.2.26504.105
+          dotnet-version: 11.0.101
           architecture: ${{ matrix.dotnet_architecture }}
-      - name: Show the pinned .NET 11 RC2 SDK
+      - name: Show the pinned .NET 11 SDK
         if: steps.qualified.outputs.cache-hit != 'true'
         shell: bash
         run: dotnet --info
@@ -605,10 +605,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
           architecture: arm64
-      - name: Show the pinned .NET 11 RC2 SDK
+      - name: Show the pinned .NET 11 SDK
         run: dotnet --info
       - name: Expose the pinned SDK to LibreWPF canonical tools
         shell: bash
@@ -684,10 +684,10 @@ jobs:
         with:
           # Canonical WinForms and LibreWinForms pack with the same SDK family as the closure.
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
           architecture: arm64
-      - name: Show the pinned .NET 11 RC2 SDK
+      - name: Show the pinned .NET 11 SDK
         run: dotnet --info
       - name: Expose the pinned SDK to LibreWPF canonical tools
         shell: bash
@@ -816,10 +816,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
           architecture: arm64
-      - name: Show the pinned .NET 11 RC2 SDK
+      - name: Show the pinned .NET 11 SDK
         run: dotnet --info
       - name: Expose the pinned SDK to LibreWPF canonical tools
         shell: bash
@@ -939,7 +939,7 @@ jobs:
           # Pack with the same SDK family and targeting packs as the final
           # closure, but do it while the native mobile build is in flight.
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
           architecture: arm64
       - uses: actions/setup-java@v6
@@ -1026,7 +1026,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
       - name: Download the linux-x64 native payload
         uses: actions/download-artifact@v4
@@ -1081,13 +1081,13 @@ jobs:
           git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
-          # RC2 builds the packages. Keep .NET 10 installed as well: the
+          # .NET 11 builds the packages. Keep .NET 10 installed as well: the
           # package contract must remain consumable by the released SDK.
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
           architecture: arm64
-      - name: Show the pinned .NET 11 RC2 SDK
+      - name: Show the pinned .NET 11 SDK
         run: dotnet --info
       - name: Expose the pinned SDK to LibreWPF canonical tools
         shell: bash

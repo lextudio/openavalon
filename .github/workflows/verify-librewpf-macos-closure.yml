@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            11.0.100-rc.2.26504.105
+            11.0.101
             10.0.x
           architecture: arm64
       - name: Expose the pinned SDK to LibreWPF canonical tools
