@@ -95,6 +95,11 @@ id), and the primary one is also the pointer (`PointerDown`/`PointerMove`/`Point
 presses go through the same touch handling as on iOS and Android. Checked in Chromium with touch pointer events sent
 from a script: a tap checks a check box. The iOS simulator's Safari has no WebGPU adapter
 (`requestProGpuWebGpuDevice` fails with "No WebGPU adapter"), so the sample cannot be tried there; a device can.
+The Android emulator was no better on this Mac (2026-12-19, emulator 37.3.10): the Android 15 image's Chrome 124 has a
+WebGPU adapter (with `--enable-unsafe-webgpu`), but the .NET 11 runtime needs Chrome 137 (its WebAssembly uses exnref)
+and stops with "This emscripten-generated code requires Chrome v137"; the Android 16 QPR2 and Android 17 images, whose
+Chrome would be new enough, never finish booting (the emulator's hang detector stops them). An Android 12 or later
+phone with a current Chrome can try touch and Gboard.
 
 The mouse cursor WPF asks for becomes the canvas's CSS cursor: `LibreWpfSurfaceHost.UsePlatformCursor` (LibreWPF.Sdk)
 hands over the name of the `Cursors` member, for the window and for every popup, and `setCursor` in `xsg-input.js` maps
