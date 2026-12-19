@@ -1,0 +1,130 @@
+using System.Drawing;
+using Microsoft.Web.WebView2.Core;
+
+namespace LeXtudio.Web.WebView2.Core.Backends;
+
+/// <summary>
+/// One platform web view (the WebView2 runtime, WKWebView, Android's WebView, WebKit on Linux) behind
+/// <see cref="CoreWebView2"/>. A backend is used on the thread that created it.
+/// </summary>
+public interface IWebViewBackend : IDisposable
+{
+    /// <summary>The address of the current document, or <c>about:blank</c>.</summary>
+    string Source { get; }
+
+    /// <summary>The title of the current document.</summary>
+    string DocumentTitle { get; }
+
+    /// <summary>Whether the history has an earlier entry.</summary>
+    bool CanGoBack { get; }
+
+    /// <summary>Whether the history has a later entry.</summary>
+    bool CanGoForward { get; }
+
+    /// <summary>Starts loading an absolute address.</summary>
+    void Navigate(string uri);
+
+    /// <summary>Shows a document given as HTML text.</summary>
+    void NavigateToString(string html);
+
+    /// <summary>Loads the current document again.</summary>
+    void Reload();
+
+    /// <summary>Stops the navigation in progress.</summary>
+    void Stop();
+
+    /// <summary>Goes to the earlier history entry.</summary>
+    void GoBack();
+
+    /// <summary>Goes to the later history entry.</summary>
+    void GoForward();
+
+    /// <summary>Runs a script in the top document and returns its result as JSON (<c>null</c> for no value).</summary>
+    Task<string> ExecuteScriptAsync(string script);
+
+    /// <summary>Adds a script that runs in every new document before the page's own scripts; returns its id.</summary>
+    Task<string> AddDocumentCreatedScriptAsync(string script);
+
+    /// <summary>Removes a script that <see cref="AddDocumentCreatedScriptAsync"/> added.</summary>
+    void RemoveDocumentCreatedScript(string id);
+
+    /// <summary>
+    /// Delivers a message to the page: listeners of <c>window.chrome.webview</c>'s <c>message</c> event get the value
+    /// this JSON text stands for.
+    /// </summary>
+    void PostWebMessage(string json);
+
+    /// <summary>Applies the settings; called once after creation and again whenever one changes.</summary>
+    void ApplySettings(CoreWebView2Settings settings);
+
+    /// <summary>Places the web view inside its parent view, in the parent's coordinates.</summary>
+    void SetBounds(Rectangle bounds);
+
+    /// <summary>Shows or hides the web view.</summary>
+    void SetVisible(bool visible);
+
+    /// <summary>Sets the zoom of the page, 1 for 100%.</summary>
+    void SetZoomFactor(double zoomFactor);
+
+    /// <summary>Gives the web view the keyboard focus.</summary>
+    void MoveFocus(CoreWebView2MoveFocusReason reason);
+}
+
+/// <summary>What a backend reports back; <see cref="CoreWebView2"/> turns it into the WebView2 events.</summary>
+public interface IWebViewBackendClient
+{
+    /// <summary>A navigation is about to start.</summary>
+    /// <returns>True when a handler cancelled it: the backend must not load the address.</returns>
+    bool NavigationStarting(ulong navigationId, string uri, bool isUserInitiated, bool isRedirected);
+
+    /// <summary>The address changed; <paramref name="isNewDocument"/> is false for a move inside one document.</summary>
+    void SourceChanged(bool isNewDocument);
+
+    /// <summary>The new document started to load.</summary>
+    void ContentLoading(ulong navigationId, bool isErrorPage);
+
+    /// <summary>The navigation finished, loaded or failed.</summary>
+    void NavigationCompleted(ulong navigationId, bool isSuccess, int httpStatusCode, CoreWebView2WebErrorStatus webErrorStatus);
+
+    /// <summary>The history changed (see <see cref="IWebViewBackend.CanGoBack"/>).</summary>
+    void HistoryChanged();
+
+    /// <summary>The document's title changed.</summary>
+    void DocumentTitleChanged();
+
+    /// <summary>The page called <c>window.chrome.webview.postMessage</c>; the value arrives as JSON text.</summary>
+    void WebMessageReceived(string source, string json);
+
+    /// <summary>The web view got or lost the keyboard focus.</summary>
+    void FocusChanged(bool focused);
+}
+
+/// <summary>What a backend is created with.</summary>
+/// <param name="ParentView">The native view to put the web view in (an HWND, an NSView, a UIView, an Android View...).</param>
+/// <param name="UserDataFolder">Where the engine keeps cookies and storage; null for its default.</param>
+/// <param name="Options">The environment's options; null for the defaults.</param>
+public sealed record WebViewBackendRequest(nint ParentView, string? UserDataFolder, CoreWebView2EnvironmentOptions? Options);
+
+/// <summary>Creates the platform's web views.</summary>
+public interface IWebViewBackendFactory
+{
+    /// <summary>What <see cref="CoreWebView2Environment.BrowserVersionString"/> returns, such as <c>WebKit 619.1</c>.</summary>
+    string BrowserVersionString { get; }
+
+    /// <summary>Creates a web view inside a native parent view.</summary>
+    Task<IWebViewBackend> CreateAsync(WebViewBackendRequest request, IWebViewBackendClient client);
+}
+
+/// <summary>The backend that <see cref="CoreWebView2Environment"/> uses in this process.</summary>
+public static class WebViewBackends
+{
+    private static IWebViewBackendFactory? s_factory;
+
+    /// <summary>The registered factory, or null where no backend is available.</summary>
+    public static IWebViewBackendFactory? Current => Volatile.Read(ref s_factory);
+
+    /// <summary>
+    /// Registers the factory of this process: a host's own backend, or a test's. Returns what was registered before.
+    /// </summary>
+    public static IWebViewBackendFactory? Register(IWebViewBackendFactory? factory) => Interlocked.Exchange(ref s_factory, factory);
+}
