@@ -1,0 +1,17 @@
+<Project Sdk="LibreWPF.Sdk">
+  <!-- The acceptance probe of the WPF assembly: a LibreWPF window with a WebView2 control and a WebBrowser control on
+       the same engine, driven against a web server on this machine. One line a check; the exit code is the failures. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0-desktop</TargetFrameworks>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">osx-arm64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LeXtudio.Web.WebView2.Wpf\LeXtudio.Web.WebView2.Wpf.csproj" />
+  </ItemGroup>
+</Project>

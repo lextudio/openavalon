@@ -33,6 +33,15 @@ Tests: `dotnet test tests/LeXtudio.Web.WebView2.Core.Tests` (a fake engine), and
 `dotnet run --project samples/MacProbe`, which drives WKWebView in a window that is never shown against a web server
 on the same machine and prints one line per check.
 
+## The WPF control
+
+`src/LeXtudio.Web.WebView2.Wpf` is the counterpart of `Microsoft.Web.WebView2.Wpf.dll` for LibreWPF: the `WebView2`
+control (`Source`, `CoreWebView2`, `EnsureCoreWebView2Async`, the navigation events, `ExecuteScriptAsync`, zoom and
+history), and `WebBrowserOnCore.Register()`, which puts WPF's own `WebBrowser` control on the same engine. It builds
+against the LibreWPF packages on lextudio's GitHub Packages (see `NuGet.config` for the credential), and needs a
+LibreWPF whose windows tell an element the native view they draw into (later than 0.1.0-preview.69.173.1).
+`samples/WpfProbe` checks both controls in a real window. Not packed yet.
+
 ## Differences from Microsoft's assembly
 
 - Members an engine cannot offer throw `NotSupportedException` and are listed in `docs/coverage.md` as they are added.

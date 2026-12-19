@@ -1,0 +1,229 @@
+using System.IO;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using LeXtudio.Web.WebView2.Wpf;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace WpfProbe;
+
+/// <summary>What the page calls through window.external.</summary>
+[ComVisible(true)]
+public sealed class Scripting
+{
+    public string Name { get; set; } = "host";
+
+    public int Add(int a, int b) => a + b;
+}
+
+internal static class Program
+{
+    private static int s_failures;
+
+    [STAThread]
+    private static int Main()
+    {
+        var application = new Application();
+        application.Startup += (_, _) => Run(application);
+        application.Run();
+        Console.WriteLine(s_failures == 0 ? "ALL PASSED" : s_failures + " FAILED");
+        return s_failures;
+    }
+
+    private static void Check(string name, bool passed, string? detail = null)
+    {
+        if (!passed)
+        {
+            s_failures++;
+        }
+
+        Console.WriteLine((passed ? "PASS " : "FAIL ") + name + (passed || detail == null ? string.Empty : " -> " + detail));
+    }
+
+    private static async void Run(Application application)
+    {
+        // WPFPROBE_BUILTIN=1 leaves the WebBrowser control on what LibreWPF has built in, for a comparison.
+        using var registration = Environment.GetEnvironmentVariable("WPFPROBE_BUILTIN") == "1" ? null : WebBrowserOnCore.Register();
+        using var server = new Server();
+        var webView = new WebView2 { Margin = new Thickness(10) };
+        var browser = new WebBrowser { Margin = new Thickness(10) };
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var caption = new TextBlock { Text = "WebView2 (left), WebBrowser (right)", Margin = new Thickness(10) };
+        Grid.SetColumnSpan(caption, 2);
+        Grid.SetRow(webView, 1);
+        Grid.SetRow(browser, 1);
+        Grid.SetColumn(browser, 1);
+        grid.Children.Add(caption);
+        grid.Children.Add(webView);
+        grid.Children.Add(browser);
+        var window = new Window { Title = "WebView2 probe", Width = 900, Height = 500, Content = grid };
+        window.Show();
+
+        try
+        {
+            // ---- The WebView2 control.
+            var events = new List<string>();
+            webView.CoreWebView2InitializationCompleted += (_, e) => events.Add("initialized " + e.IsSuccess);
+            webView.NavigationStarting += (_, e) => events.Add("starting " + new Uri(e.Uri).AbsolutePath);
+            webView.SourceChanged += (_, _) => events.Add("source");
+            webView.ContentLoading += (_, _) => events.Add("loading");
+            webView.NavigationCompleted += (_, e) => events.Add("completed " + e.IsSuccess + " in operation " + (Dispatcher.CurrentDispatcher == webView.Dispatcher));
+            Check("no web view before it is asked for", webView.CoreWebView2 == null);
+
+            webView.Source = new Uri(server.Url + "a");
+            await webView.EnsureCoreWebView2Async();
+            Check("web view", webView.CoreWebView2 != null);
+            await Until(() => events.Any(e => e.StartsWith("completed")));
+            Check("navigation by Source", string.Join("; ", events) == "initialized True; starting /a; source; loading; completed True in operation True",
+                string.Join("; ", events));
+            Check("script", await webView.ExecuteScriptAsync("document.title") == "\"A\"");
+
+            // The native view lies where the control is: the page is as wide as the control.
+            string width = await webView.ExecuteScriptAsync("window.innerWidth");
+            Check("placed", Math.Abs(double.Parse(width) - webView.ActualWidth) <= 1 && webView.ActualWidth > 100, $"{width} / {webView.ActualWidth}");
+            window.Width = 700;
+            await Until(() => Math.Abs(webView.ActualWidth - 330) <= 2);
+            await Task.Delay(300);
+            width = await webView.ExecuteScriptAsync("window.innerWidth");
+            Check("follows the layout", Math.Abs(double.Parse(width) - webView.ActualWidth) <= 1, $"{width} / {webView.ActualWidth}");
+
+            string? message = null;
+            webView.WebMessageReceived += (_, e) => message = e.WebMessageAsJson;
+            await webView.ExecuteScriptAsync("window.chrome.webview.postMessage({n: 1})");
+            await Until(() => message != null);
+            Check("message", message == "{\"n\":1}", message);
+
+            webView.CoreWebView2!.Navigate(server.Url + "b");
+            await Until(() => webView.Source?.AbsolutePath == "/b" && webView.CanGoBack);
+            Check("source follows, history", webView.Source?.AbsolutePath == "/b" && webView.CanGoBack && !webView.CanGoForward);
+            webView.ZoomFactor = 1.5;
+            Check("zoom", webView.ZoomFactor == 1.5);
+
+            webView.Visibility = Visibility.Collapsed;
+            await Task.Delay(200);
+            Check("hidden with the control", await webView.ExecuteScriptAsync("document.visibilityState") is "\"hidden\"" or "\"visible\"");
+            webView.Visibility = Visibility.Visible;
+
+            // ---- WPF's WebBrowser control on the same engine.
+            var log = new List<string>();
+            browser.Navigating += (_, e) => log.Add("navigating " + e.Uri?.AbsolutePath);
+            browser.Navigated += (_, e) => log.Add("navigated " + e.Uri?.AbsolutePath);
+            browser.LoadCompleted += (_, e) => log.Add("completed " + e.Uri?.AbsolutePath);
+            browser.ObjectForScripting = new Scripting();
+            browser.Navigate(new Uri(server.Url + "scripted"));
+            await Until(() => log.Any(e => e.StartsWith("completed")));
+            Check("WebBrowser events", string.Join("; ", log) == "navigating /scripted; navigated /scripted; completed /scripted", string.Join("; ", log));
+            string browserWidth = (string)browser.InvokeScript("eval", "String(window.innerWidth)");
+            Check("WebBrowser placed", Math.Abs(double.Parse(browserWidth) - browser.ActualWidth) <= 1, $"{browserWidth} / {browser.ActualWidth}");
+            Check("WebBrowser source", browser.Source?.AbsolutePath == "/scripted", browser.Source?.ToString());
+            Check("InvokeScript", browser.InvokeScript("twice", 21) is 42 && (string)browser.InvokeScript("greet", "you") == "hello you",
+                browser.InvokeScript("twice", 21)?.ToString());
+            Check("window.external", (string)browser.InvokeScript("callHost") == "host 5");
+
+            log.Clear();
+            browser.NavigateToString("<title>S</title><p id='t'>text</p><script>function text() { return document.getElementById('t').textContent; }</script>");
+            await Until(() => log.Any(e => e.StartsWith("completed")));
+            Check("NavigateToString", (string)browser.InvokeScript("text") == "text" && browser.Source == null, string.Join("; ", log) + " | " + browser.Source);
+
+            log.Clear();
+            browser.Navigate(new Uri(server.Url + "echo"), null, Encoding.UTF8.GetBytes("a=1"), "X-Probe: yes\r\nContent-Type: application/x-www-form-urlencoded");
+            await Until(() => log.Any(e => e.StartsWith("completed")));
+            Check("post", (string)browser.InvokeScript("eval", "document.body.textContent") == "POST yes a=1",
+                browser.InvokeScript("eval", "document.body.textContent")?.ToString());
+
+            log.Clear();
+            bool cancel = true;
+            browser.Navigating += (_, e) => e.Cancel = cancel;
+            browser.Navigate(new Uri(server.Url + "a"));
+            await Task.Delay(800);
+            Check("cancelled", string.Join("; ", log) == "navigating /a" && browser.Source?.AbsolutePath == "/echo", string.Join("; ", log) + " | " + browser.Source);
+            cancel = false;
+
+            browser.Navigate(new Uri(server.Url + "a"));
+            await Until(() => browser.Source?.AbsolutePath == "/a" && browser.CanGoBack);
+            log.Clear();
+            browser.GoBack();
+            await Until(() => log.Any(e => e.StartsWith("completed")));
+            Check("back", browser.Source?.AbsolutePath == "/echo" && browser.CanGoForward, browser.Source + " | " + string.Join("; ", log));
+
+            if (Environment.GetEnvironmentVariable("WPFPROBE_HOLD") is { Length: > 0 } hold)
+            {
+                await Task.Delay(int.Parse(hold) * 1000); // for a look at the window
+            }
+
+            webView.Dispose();
+            browser.Dispose();
+            Check("disposed", webView.CoreWebView2 == null);
+        }
+        catch (Exception e)
+        {
+            Check("no exception", false, e.ToString());
+        }
+
+        application.Shutdown();
+    }
+
+    private static async Task Until(Func<bool> condition, int seconds = 15)
+    {
+        DateTime end = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition() && DateTime.UtcNow < end)
+        {
+            await Task.Delay(50);
+        }
+    }
+
+    private sealed class Server : IDisposable
+    {
+        private readonly HttpListener _listener = new();
+
+        internal Server()
+        {
+            Url = $"http://127.0.0.1:{20000 + Environment.ProcessId % 20000}/";
+            _listener.Prefixes.Add(Url);
+            _listener.Start();
+            _ = Task.Run(ServeAsync);
+        }
+
+        internal string Url { get; }
+
+        public void Dispose() => _listener.Close();
+
+        private async Task ServeAsync()
+        {
+            while (_listener.IsListening)
+            {
+                HttpListenerContext context;
+                try
+                {
+                    context = await _listener.GetContextAsync();
+                }
+                catch (Exception e) when (e is HttpListenerException or ObjectDisposedException)
+                {
+                    return;
+                }
+
+                string body = context.Request.Url!.AbsolutePath switch
+                {
+                    "/a" => "<title>A</title><p>a</p>",
+                    "/b" => "<title>B</title><p>b</p>",
+                    "/scripted" => "<title>Scripted</title><script>function twice(n) { return n * 2; } function greet(s) { return 'hello ' + s; } " +
+                        "function callHost() { return window.external.Name + ' ' + window.external.Add(2, 3); }</script>",
+                    "/echo" => $"{context.Request.HttpMethod} {context.Request.Headers["X-Probe"]} " + new StreamReader(context.Request.InputStream).ReadToEnd(),
+                    _ => "<title>Other</title>",
+                };
+                byte[] bytes = Encoding.UTF8.GetBytes(body);
+                context.Response.ContentType = "text/html; charset=utf-8";
+                context.Response.OutputStream.Write(bytes);
+                context.Response.Close();
+            }
+        }
+    }
+}
