@@ -24,9 +24,16 @@ public sealed class CoreWebView2Tests : IDisposable
     }
 
     [Fact]
-    public async Task WithoutABackendTheEnvironmentIsNotSupported()
+    public async Task WithoutARegisteredBackendThePlatformDecides()
     {
         WebViewBackends.Register(null);
+        if (OperatingSystem.IsMacOS())
+        {
+            // The platform's own backend steps in.
+            Assert.StartsWith("WebKit", (await CoreWebView2Environment.CreateAsync()).BrowserVersionString);
+            return;
+        }
+
         await Assert.ThrowsAsync<PlatformNotSupportedException>(() => CoreWebView2Environment.CreateAsync());
     }
 

@@ -7,7 +7,8 @@ compiles against it, and it puts the platform's own web view behind them: no bro
 | Platform | Engine | State |
 |---|---|---|
 | Windows | WebView2 runtime (Edge) | planned |
-| macOS, iOS | WKWebView | planned (to be moved here from LibreWPF) |
+| macOS | WKWebView | works: navigation, scripts, web messages, settings (see `docs/coverage.md`) |
+| iOS | WKWebView | same code as macOS, not run yet |
 | Android | android.webkit.WebView | planned |
 | Linux | WPE WebKit or WebKitGTK | planned |
 
@@ -16,9 +17,21 @@ view to put the web view in and gets a `CoreWebView2Controller` back.
 
 ## State
 
-The API surface for navigation, scripts and web messages, and the backend contract (`IWebViewBackend`). No platform
-backend yet: `CoreWebView2Environment.CreateAsync` throws `PlatformNotSupportedException` unless a backend factory is
-registered, which is what the tests do.
+The API surface for navigation, scripts and web messages, the backend contract (`IWebViewBackend`), and the WKWebView
+backend. On a platform without a backend `CoreWebView2Environment.CreateAsync` throws `PlatformNotSupportedException`
+unless a host registers one (`WebViewBackends.Register`).
+
+```csharp
+CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync();
+CoreWebView2Controller controller = await environment.CreateCoreWebView2ControllerAsync(parentView); // an NSView or NSWindow
+controller.Bounds = new Rectangle(0, 0, 800, 600);   // in the parent's coordinates, from its top left
+controller.CoreWebView2.WebMessageReceived += (s, e) => Handle(e.WebMessageAsJson);
+controller.CoreWebView2.Navigate("https://example.com/");
+```
+
+Tests: `dotnet test tests/LeXtudio.Web.WebView2.Core.Tests` (a fake engine), and on macOS
+`dotnet run --project samples/MacProbe`, which drives WKWebView in a window that is never shown against a web server
+on the same machine and prints one line per check.
 
 ## Differences from Microsoft's assembly
 

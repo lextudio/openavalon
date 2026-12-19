@@ -119,9 +119,26 @@ public interface IWebViewBackendFactory
 public static class WebViewBackends
 {
     private static IWebViewBackendFactory? s_factory;
+    private static IWebViewBackendFactory? s_platform;
 
-    /// <summary>The registered factory, or null where no backend is available.</summary>
-    public static IWebViewBackendFactory? Current => Volatile.Read(ref s_factory);
+    /// <summary>
+    /// The registered factory, else the platform's own (WKWebView on macOS and iOS), or null where no backend is
+    /// available.
+    /// </summary>
+    public static IWebViewBackendFactory? Current => Volatile.Read(ref s_factory) ?? Platform;
+
+    private static IWebViewBackendFactory? Platform
+    {
+        get
+        {
+            if (s_platform == null && (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()))
+            {
+                s_platform = new Apple.AppleWebViewBackendFactory();
+            }
+
+            return s_platform;
+        }
+    }
 
     /// <summary>
     /// Registers the factory of this process: a host's own backend, or a test's. Returns what was registered before.
