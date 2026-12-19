@@ -10,16 +10,15 @@ namespace XsgBrowser;
 /// </summary>
 /// <remarks>
 /// TextCore edits a document; here the document is only the text being composed, as in LibreWPF's desktop bridge, so
-/// the focused box's own text is never copied out. TextCore counts positions from the text it has delivered so far,
-/// so a composition's ranges are read relative to where its first update starts.
+/// the focused box's own text is never copied out. After each piece of final text the caret is reported back at 0, so
+/// TextCore's document stays empty and a composition's ranges count from its own start (this needs TextCore 1.3.1,
+/// where a selection reported while handling TextUpdating is kept).
 /// </remarks>
 internal sealed class BrowserTextInput
 {
     private readonly LibreWpfSurfaceHost _host;
     private readonly CoreTextEditContext _context;
     private string _text = string.Empty;
-    // Where TextCore says the composition starts; -1 until its first update.
-    private int _compositionStart = -1;
     private bool _isComposing;
     private bool _focused;
     private System.Windows.Rect? _caret;
@@ -31,7 +30,6 @@ internal sealed class BrowserTextInput
         context.CompositionStarted += (_, _) =>
         {
             _isComposing = true;
-            _compositionStart = -1;
             _text = string.Empty;
         };
         context.TextUpdating += (_, e) => OnTextUpdating(e);
@@ -81,12 +79,12 @@ internal sealed class BrowserTextInput
         {
             // Text without a composition is final at once.
             if (e.NewText.Length > 0) _host.InsertText(e.NewText);
+            ResetDocument();
             return;
         }
 
-        if (_compositionStart < 0) _compositionStart = e.Range.StartCaretPosition;
-        int start = Math.Clamp(e.Range.StartCaretPosition - _compositionStart, 0, _text.Length);
-        int end = Math.Clamp(e.Range.EndCaretPosition - _compositionStart, start, _text.Length);
+        int start = Math.Clamp(e.Range.StartCaretPosition, 0, _text.Length);
+        int end = Math.Clamp(e.Range.EndCaretPosition, start, _text.Length);
         string text = string.Concat(_text.AsSpan(0, start), e.NewText, _text.AsSpan(end));
 
         // The composed text is in the box, ends at the caret and is underlined until the input method commits it.
@@ -104,7 +102,12 @@ internal sealed class BrowserTextInput
         _isComposing = false;
         _host.SetComposition(0, 0);
         _text = string.Empty;
+        ResetDocument();
     }
+
+    // The final text went to the box, not to TextCore's document, which starts again empty.
+    private void ResetDocument() =>
+        _context.NotifySelectionChanged(new CoreTextRange { StartCaretPosition = 0, EndCaretPosition = 0 });
 
     // An edit without a key the page saw (a virtual keyboard's Backspace or Return).
     private bool OnCommand(string command)

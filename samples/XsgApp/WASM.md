@@ -69,8 +69,8 @@ fall back to the dev host, without caching.
 cut write the page's clipboard; paste arrives as the browser's paste event, the only way to read the clipboard without
 a permission prompt. Command is Control on a Mac.
 
-The input method goes through TextCore (`LeXtudio.UI.Text.Core` 1.3.0 or later, the first with a browser adapter;
-`Platforms/Browser/BrowserTextInput.cs`). TextCore adds a hidden `textarea` to the page that holds the keyboard focus,
+The input method goes through TextCore (`LeXtudio.UI.Text.Core` 1.3.1 or later: 1.3.0 added the browser adapter,
+and 1.3.1 keeps a caret the app reports while it handles an update; `Platforms/Browser/BrowserTextInput.cs`). TextCore adds a hidden `textarea` to the page that holds the keyboard focus,
 so the browser sends it key, composition, input and paste events, which bubble to the document where `xsg-input.js`
 reads the keys. The app tells TextCore where the caret is each frame, which is where an input method opens its
 candidate window. Text being composed is in the box and underlined until the input method commits it.
