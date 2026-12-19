@@ -42,6 +42,10 @@ against the LibreWPF packages on lextudio's GitHub Packages (see `NuGet.config` 
 LibreWPF whose windows tell an element the native view they draw into (later than 0.1.0-preview.69.173.1).
 `samples/WpfProbe` checks both controls in a real window. Not packed yet.
 
+To look inside the probe while it runs, start it with `WPFPROBE_DEVFLOW=<port>` (the DevFlow agent: the visual tree at
+`/api/v1/ui/tree`, and the actions `probe.state`, `probe.navigate` and `probe.script`) and `WPFPROBE_HOLD=<seconds>`,
+which keeps the window open after the checks.
+
 ## Differences from Microsoft's assembly
 
 - Members an engine cannot offer throw `NotSupportedException` and are listed in `docs/coverage.md` as they are added.

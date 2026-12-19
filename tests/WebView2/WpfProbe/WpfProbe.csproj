@@ -3,7 +3,7 @@
        the same engine, driven against a web server on this machine. One line a check; the exit code is the failures. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0-desktop</TargetFrameworks>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">osx-arm64</RuntimeIdentifier>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
@@ -13,5 +13,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeXtudio.Web.WebView2.Wpf\LeXtudio.Web.WebView2.Wpf.csproj" />
+    <!-- WPFPROBE_DEVFLOW=<port> starts the DevFlow agent: the window can be inspected and driven while it runs. -->
+    <PackageReference Include="LeXtudio.DevFlow.Agent.Core" Version="0.3.1" />
+    <PackageReference Include="LeXtudio.DevFlow.Agent.LibreWpf" Version="0.3.1" />
   </ItemGroup>
 </Project>

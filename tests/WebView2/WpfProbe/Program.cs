@@ -2,10 +2,15 @@ using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using LeXtudio.DevFlow.Agent.Core;
+using LeXtudio.DevFlow.Agent.Wpf;
 using LeXtudio.Web.WebView2.Wpf;
+using Microsoft.Maui.DevFlow.Agent.Core;
+using LeXtudio.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -20,6 +25,83 @@ public sealed class Scripting
     public int Add(int a, int b) => a + b;
 }
 
+/// <summary>What DevFlow can ask the probe while its window is open.</summary>
+[DevFlowUIThread]
+public static class ProbeActions
+{
+    internal static WebView2? WebView { get; set; }
+
+    internal static WebBrowser? Browser { get; set; }
+
+    [DevFlowAction("probe.state", Description = "Where the two controls are, what they show, and how wide their pages are")]
+    public static string State()
+    {
+        if (WebView is not { } webView || Browser is not { } browser)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = "The window is not there yet." });
+        }
+
+        PresentationSource? source = PresentationSource.FromVisual(webView);
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            presentationSource = source?.GetType().FullName,
+            hasNativeView = source is ProGPU.Wpf.Interop.IPortableNativeViewHost { NativeViewProvider: { } provider } && provider() != 0,
+            webView2 = new
+            {
+                ready = webView.CoreWebView2 != null,
+                source = webView.Source?.ToString(),
+                bounds = Bounds(webView),
+                pageWidth = webView.CoreWebView2?.ExecuteScript("window.innerWidth"),
+                canGoBack = webView.CanGoBack,
+            },
+            webBrowser = new
+            {
+                source = browser.Source?.ToString(),
+                bounds = Bounds(browser),
+                pageWidth = Try(() => browser.InvokeScript("eval", "String(window.innerWidth)")?.ToString()),
+                canGoBack = browser.CanGoBack,
+            },
+        });
+    }
+
+    [DevFlowAction("probe.navigate", Description = "Navigates a control: args are 'webview2' or 'webbrowser', and an absolute address")]
+    public static string Navigate(string control, string address)
+    {
+        if (control == "webview2")
+        {
+            WebView!.Source = new Uri(address);
+        }
+        else
+        {
+            Browser!.Navigate(new Uri(address));
+        }
+
+        return JsonSerializer.Serialize(new { success = true });
+    }
+
+    [DevFlowAction("probe.script", Description = "Runs a script in the WebView2 control's page and returns its value as JSON")]
+    public static string Script(string javaScript) =>
+        JsonSerializer.Serialize(new { success = true, result = WebView!.CoreWebView2!.ExecuteScript(javaScript) });
+
+    private static string Bounds(FrameworkElement element) =>
+        Window.GetWindow(element) is { } window && element.IsVisible
+            ? element.TransformToAncestor(window).TransformBounds(new Rect(element.RenderSize)).ToString()
+            : "not shown";
+
+    private static string? Try(Func<string?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e)
+        {
+            return e.GetType().Name + ": " + e.Message;
+        }
+    }
+}
+
 internal static class Program
 {
     private static int s_failures;
@@ -28,6 +110,13 @@ internal static class Program
     private static int Main()
     {
         var application = new Application();
+        // For a look inside while it runs (with WPFPROBE_HOLD=<seconds> the window stays after the checks):
+        // GET /api/v1/ui/tree, and the actions probe.state, probe.navigate and probe.script (ProbeActions below).
+        if (int.TryParse(Environment.GetEnvironmentVariable("WPFPROBE_DEVFLOW"), out int port))
+        {
+            application.AddWpfDevFlowAgent(new AgentOptions { Port = port, RequireMutationLease = false });
+        }
+
         application.Startup += (_, _) => Run(application);
         application.Run();
         Console.WriteLine(s_failures == 0 ? "ALL PASSED" : s_failures + " FAILED");
@@ -66,6 +155,7 @@ internal static class Program
         grid.Children.Add(browser);
         var window = new Window { Title = "WebView2 probe", Width = 900, Height = 500, Content = grid };
         window.Show();
+        (ProbeActions.WebView, ProbeActions.Browser) = (webView, browser);
 
         try
         {
