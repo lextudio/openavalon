@@ -46,6 +46,14 @@ To look inside the probe while it runs, start it with `WPFPROBE_DEVFLOW=<port>` 
 `/api/v1/ui/tree`, and the actions `probe.state`, `probe.navigate` and `probe.script`) and `WPFPROBE_HOLD=<seconds>`,
 which keeps the window open after the checks.
 
+## The Windows Forms control
+
+`src/LeXtudio.Web.WebView2.WinForms` is the counterpart of `Microsoft.Web.WebView2.WinForms.dll` for LibreWinForms:
+the `WebView2` control with the same members as the WPF one. It needs a LibreWinForms whose windows take native views
+(`LibreWinForms.Platform.LibreNativeViews`, later than 0.1.0-preview.69.173.1) and does not build against earlier
+packages. `samples/WinFormsProbe` checks it in a real form (`WINFORMSPROBE_DEVFLOW`, `WINFORMSPROBE_HOLD` as above).
+Not packed yet. Windows Forms' own `WebBrowser` control is not on this engine yet.
+
 ## Differences from Microsoft's assembly
 
 - Members an engine cannot offer throw `NotSupportedException` and are listed in `docs/coverage.md` as they are added.

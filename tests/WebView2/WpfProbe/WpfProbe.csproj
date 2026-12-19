@@ -14,7 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeXtudio.Web.WebView2.Wpf\LeXtudio.Web.WebView2.Wpf.csproj" />
     <!-- WPFPROBE_DEVFLOW=<port> starts the DevFlow agent: the window can be inspected and driven while it runs. -->
-    <PackageReference Include="LeXtudio.DevFlow.Agent.Core" Version="0.3.1" />
-    <PackageReference Include="LeXtudio.DevFlow.Agent.LibreWpf" Version="0.3.1" />
+    <PackageReference Include="LeXtudio.DevFlow.Agent.Core" Version="0.3.2-preview.15" />
+    <PackageReference Include="LeXtudio.DevFlow.Agent.LibreWpf" Version="0.3.2-preview.15" />
   </ItemGroup>
 </Project>

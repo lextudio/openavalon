@@ -16,9 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The SDK of global.json builds everything; the Core library and its tests run on .NET 10.
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          dotnet-version: 10.0.x
 
       - name: Test
         run: dotnet test tests/LeXtudio.Web.WebView2.Core.Tests -c Release

@@ -1,0 +1,18 @@
+<Project Sdk="LibreWinForms.Sdk">
+  <!-- The acceptance probe of the Windows Forms assembly: a LibreWinForms form with a WebView2 control, driven against
+       a web server on this machine. One line a check; the exit code is the failures. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LibreWinFormsUseSystemWindowsForms>true</LibreWinFormsUseSystemWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LeXtudio.Web.WebView2.WinForms\LeXtudio.Web.WebView2.WinForms.csproj" />
+    <!-- WINFORMSPROBE_DEVFLOW=<port> starts the DevFlow agent: the form can be inspected and driven while it runs. -->
+    <PackageReference Include="LeXtudio.DevFlow.Agent.LibreWinForms" Version="0.3.2-preview.15" />
+  </ItemGroup>
+</Project>

@@ -199,7 +199,8 @@ internal static class Program
 
             webView.Visibility = Visibility.Collapsed;
             await Task.Delay(200);
-            Check("hidden with the control", await webView.ExecuteScriptAsync("document.visibilityState") is "\"hidden\"" or "\"visible\"");
+            string hidden = await webView.ExecuteScriptAsync("document.visibilityState");
+            Check("hidden with the control", hidden == "\"hidden\"", hidden);
             webView.Visibility = Visibility.Visible;
 
             // ---- WPF's WebBrowser control on the same engine.
