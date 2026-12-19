@@ -57,6 +57,28 @@ fingerprinted `_framework` files but empty copies of `main.js` and `progpu-brows
 `bin/Debug/net11.0-browser/wwwroot` has those two but not the fingerprinted names. Serve the static folder first and
 fall back to the dev host, without caching.
 
+## Input
+
+`wwwroot/xsg-input.js` forwards the page's input to `Program` (`Platforms/Browser/Program.cs`), which hands it to
+`LibreWpfSurfaceHost`: the mouse with its buttons and modifiers, the wheel, keys by their WPF name, and touch. A hidden
+`textarea` holds the keyboard focus, so the browser sends it key, composition, input and paste events; the app moves it
+to the caret each frame, which is where an input method opens its candidate window. Text being composed is in the box
+and underlined until the input method commits it. Copy and cut write the page's clipboard; paste arrives as the
+browser's paste event, the only way to read the clipboard without a permission prompt. Command is Control on a Mac.
+
+`?probe=input` shows text boxes, a rich text box, a drop-down, a list and a context menu instead of the sample's view,
+and logs each change to the console as `[Xsg] ...` (`Platforms/Browser/InputProbe.cs`).
+
+Fonts: Inter has no Chinese, Japanese or Korean glyphs, and a browser has no system fonts to fall back to, so such text
+shows as boxes. `?fonts=a.ttf,b.ttc` loads more files from `wwwroot/fonts`; WPF's font fallback finds them by family
+name (a Noto Sans CJK file, or Hiragino Sans GB). An application for those languages has to serve such a font.
+
+Tried in Chromium on macOS (2026-12-18): typing, selection and editing keys, select all, copy, cut, paste, undo and
+redo, a password box, a rich text box, composition (driven by scripted composition events, not by a real input
+method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the page. Not tried: a real input method,
+touch, Safari and Firefox. Known problems: with a dark system appearance the controls keep light colors on a dark
+page; a ToolTip opens empty; the sample's "Clicks" label does not follow its counter. Mouse cursors are not forwarded.
+
 Still open: Mono AOT. `RunAOTCompilation` (with `PublishTrimmed`, `TrimMode=partial`) fails deterministically in the
 .NET 11 Mono AOT compiler on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and `ProGPU.Backend.Dawn.dll`
 (`sgen-alloc.c:409, condition '*p == NULL'`). CoreCLR's WebAssembly target, expected in the .NET 12 cycle, would
