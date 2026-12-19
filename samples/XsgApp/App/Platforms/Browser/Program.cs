@@ -52,14 +52,22 @@ public static partial class Program
                 File.WriteAllBytes("/fonts/" + font, await http.GetByteArrayAsync("fonts/" + Uri.EscapeDataString(font)));
                 System.Windows.Media.ApplicationFonts.AddFile("/fonts/" + font);
             }
-            _ = new System.Windows.Application();
+            var (w, h, scale) = Metrics();
+            // The host takes the application's windows, as on a phone: a window is what tells it which element changed
+            // (a host given a bare element redraws that element only when it is resized) and what follows the system theme.
+            // It comes before the application, which reads what the host sets up (the page owns the event loop).
+            s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+            s_host.Resize(w, h, scale);
+            var application = new System.Windows.Application();
             MainView.EnsureTheme();
             // ?probe=input shows text boxes, a list and a drop-down instead of the sample's view (InputProbe.cs).
             s_content = Query().Contains("probe=input", StringComparison.Ordinal) ? InputProbe.Build() : new MainView();
             System.Windows.Documents.TextElement.SetFontFamily(s_content, new System.Windows.Media.FontFamily("Inter"));
-            var (w, h, scale) = Metrics();
-            s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat, s_content);
-            s_host.Resize(w, h, scale);
+            // The page owns the event loop: Run shows the window and returns.
+            application.Run(new System.Windows.Window { Title = "XSG", Content = s_content });
+            // One surface: it has the keyboard, and the page is in front until the browser says otherwise (Active).
+            LibreWpfWindowRouter.SetKeyHost(s_host);
+            s_host.SetActive(true);
             // The page's clipboard: WPF's copy writes it; a paste event hands its text over before WPF pastes (Paste).
             LibreWpfSurfaceHost.UsePlatformClipboard(() => s_clipboard, text =>
             {
@@ -71,7 +79,9 @@ public static partial class Program
 
             while (true)
             {
-                await NextAnimationFrameAsync(true);
+                // Not back through the dispatcher's synchronization context, which the host installs: its queue runs
+                // only when a frame pumps it, so the loop would wait for itself.
+                await NextAnimationFrameAsync(true).ConfigureAwait(false);
                 RenderFrame(context);
             }
         }

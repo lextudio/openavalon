@@ -64,6 +64,8 @@ internal static class InputProbe
         Add("List", list);
         panel.Children.Add(target);
         panel.Children.Add(check);
+        // A family no browser has: it shows in a registered font (a ToolTip's default font is such a family too).
+        panel.Children.Add(new TextBlock { Text = "Text in a missing family", FontFamily = new System.Windows.Media.FontFamily("Segoe UI") });
         panel.AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
             Console.WriteLine("[Xsg] focus=" + e.NewFocus?.GetType().Name)), handledEventsToo: true);
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel };

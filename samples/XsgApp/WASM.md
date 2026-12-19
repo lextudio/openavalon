@@ -76,8 +76,16 @@ name (a Noto Sans CJK file, or Hiragino Sans GB). An application for those langu
 Tried in Chromium on macOS (2026-12-18): typing, selection and editing keys, select all, copy, cut, paste, undo and
 redo, a password box, a rich text box, composition (driven by scripted composition events, not by a real input
 method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the page. Not tried: a real input method,
-touch, Safari and Firefox. Known problems: with a dark system appearance the controls keep light colors on a dark
-page; a ToolTip opens empty; the sample's "Clicks" label does not follow its counter. Mouse cursors are not forwarded.
+touch, Safari and Firefox. Mouse cursors are not forwarded.
+
+The view is the content of a WPF `Window` that the host shows, as on a phone, not an element handed to the host. A
+window is what tells the host which element changed and what follows the system's light or dark appearance: given a
+bare element, the host redrew some changes only when the page was resized, and the controls kept light colors on a
+dark page. The host installs the dispatcher's synchronization context, so the frame loop awaits the next animation
+frame with `ConfigureAwait(false)`; otherwise its continuation waits in a queue that only a frame runs.
+
+Text in a family that is not there (a ToolTip's default font is one) shows in a registered font from the LibreWPF
+commit "Show text in a registered font when its family is missing" on; before it, such text threw or showed nothing.
 
 Still open: Mono AOT. `RunAOTCompilation` (with `PublishTrimmed`, `TrimMode=partial`) fails deterministically in the
 .NET 11 Mono AOT compiler on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and `ProGPU.Backend.Dawn.dll`
