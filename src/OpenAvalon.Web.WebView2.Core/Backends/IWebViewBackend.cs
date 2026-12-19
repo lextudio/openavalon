@@ -86,6 +86,15 @@ public interface IWebViewBackend : IDisposable
 
     /// <summary>Gives the web view the keyboard focus.</summary>
     void MoveFocus(CoreWebView2MoveFocusReason reason);
+
+    /// <summary>
+    /// Limits the web view to a part of its parent, in the coordinates of the bounds: outside it the view is not drawn and
+    /// takes no input. Null for none.
+    /// </summary>
+    void SetClip(Rectangle? clip);
+
+    /// <summary>Gives the keyboard focus back to the parent view when the web view has it.</summary>
+    void ReleaseFocus();
 }
 
 /// <summary>What a backend reports back; <see cref="CoreWebView2"/> turns it into the WebView2 events.</summary>
@@ -115,6 +124,10 @@ public interface IWebViewBackendClient
 
     /// <summary>The web view got or lost the keyboard focus.</summary>
     void FocusChanged(bool focused);
+
+    /// <summary>The user moved the keyboard focus out of the page.</summary>
+    /// <returns>True when the host has moved it; otherwise the backend keeps it in the web view.</returns>
+    bool MoveFocusRequested(CoreWebView2MoveFocusReason reason);
 
     /// <summary>
     /// A script asks for a dialog while the engine's own dialogs are off

@@ -21,6 +21,9 @@ public class WebView2 : Control
     private Uri? _source;
     private double _zoomFactor = 1;
     private bool _requested, _creating, _closed;
+    private bool _hasFocus; // the native view has the keyboard
+    private CoreWebView2MoveFocusReason _focusReason; // while the control is selected
+    private CoreWebView2MoveFocusReason? _pendingFocus; // the control got the focus while its view was not shown
 
     /// <summary>Creates the control. The web view itself is made when the control is shown and has an address, or on request.</summary>
     public WebView2()
@@ -160,6 +163,51 @@ public class WebView2 : Control
         base.Dispose(disposing);
     }
 
+    // As a child window of Windows: the Tab order of the form runs through the page, and a click into the page moves
+    // the focus of the form to the control.
+
+    /// <inheritdoc/>
+    protected override void Select(bool directed, bool forward)
+    {
+        _focusReason = !directed ? CoreWebView2MoveFocusReason.Programmatic
+            : forward ? CoreWebView2MoveFocusReason.Next : CoreWebView2MoveFocusReason.Previous;
+        try
+        {
+            base.Select(directed, forward);
+        }
+        finally
+        {
+            _focusReason = CoreWebView2MoveFocusReason.Programmatic;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (_hasFocus)
+        {
+            return;
+        }
+
+        if (_controller is { IsVisible: true } controller)
+        {
+            controller.MoveFocus(_focusReason);
+        }
+        else
+        {
+            _pendingFocus = _focusReason; // for when it shows: created, or scrolled into view by its container
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnLostFocus(EventArgs e)
+    {
+        base.OnLostFocus(e);
+        _pendingFocus = null;
+        _controller?.ReleaseFocus();
+    }
+
     /// <inheritdoc/>
     protected override void OnParentChanged(EventArgs e)
     {
@@ -233,10 +281,10 @@ public class WebView2 : Control
 
     // False while the control is not shown in a form whose window takes native views. The bounds lie in the client
     // area of the form, whose size is given.
-    private bool TryGetPlace(out nint host, out Rectangle bounds, out Size client)
+    private bool TryGetPlace(out nint host, out Rectangle bounds, out Rectangle clip, out Size client)
     {
         host = 0;
-        bounds = default;
+        bounds = clip = default;
         client = default;
         if (!Visible || !IsHandleCreated || Width <= 0 || Height <= 0 ||
             TopLevelControl is not Form { Visible: true, IsHandleCreated: true } form)
@@ -258,9 +306,17 @@ public class WebView2 : Control
             }
         }
 
+        // The containers clip the view, as the windows they would be on Windows clip a child window.
         bounds = form.RectangleToClient(RectangleToScreen(ClientRectangle));
+        clip = new Rectangle(Point.Empty, size);
+        for (Control? ancestor = Parent; ancestor != null && ancestor != form; ancestor = ancestor.Parent)
+        {
+            clip.Intersect(form.RectangleToClient(ancestor.RectangleToScreen(ancestor.ClientRectangle)));
+        }
+
+        clip.Intersect(bounds);
         client = size;
-        return true;
+        return true; // placed, though its containers may hide all of it (an empty clip)
     }
 
     private void Place()
@@ -270,7 +326,9 @@ public class WebView2 : Control
             return;
         }
 
-        bool isPlaced = TryGetPlace(out nint host, out Rectangle bounds, out Size client);
+        // As a child window of Windows, the view exists and follows the control while its containers hide it.
+        bool isPlaced = TryGetPlace(out nint host, out Rectangle bounds, out Rectangle clip, out Size client);
+        bool isSeen = isPlaced && clip.Width > 0 && clip.Height > 0;
         if (_controller == null)
         {
             if (isPlaced && _requested && !_creating)
@@ -288,13 +346,25 @@ public class WebView2 : Control
             // The view counts in the units of its parent, which are not those of the form on every system.
             Size parent = _controller.GetParentSize();
             double scaleX = (double)parent.Width / client.Width, scaleY = (double)parent.Height / client.Height;
-            int left = (int)Math.Round(bounds.Left * scaleX), top = (int)Math.Round(bounds.Top * scaleY);
-            _controller.Bounds = new Rectangle(left, top, (int)Math.Round(bounds.Right * scaleX) - left, (int)Math.Round(bounds.Bottom * scaleY) - top);
+            Rectangle Scale(Rectangle area)
+            {
+                int left = (int)Math.Round(area.Left * scaleX), top = (int)Math.Round(area.Top * scaleY);
+                return new Rectangle(left, top, (int)Math.Round(area.Right * scaleX) - left, (int)Math.Round(area.Bottom * scaleY) - top);
+            }
+
+            _controller.Bounds = Scale(bounds);
+            _controller.SetClip(Scale(clip));
         }
 
-        if (_controller.IsVisible != isPlaced)
+        if (_controller.IsVisible != isSeen)
         {
-            _controller.IsVisible = isPlaced;
+            _controller.IsVisible = isSeen;
+        }
+
+        if (isSeen && _pendingFocus is { } reason && Focused && !_hasFocus)
+        {
+            _pendingFocus = null;
+            _controller.MoveFocus(reason);
         }
     }
 
@@ -329,6 +399,24 @@ public class WebView2 : Control
             {
                 _zoomFactor = controller.ZoomFactor;
                 ZoomFactorChanged?.Invoke(this, EventArgs.Empty);
+            };
+            controller.GotFocus += (_, _) =>
+            {
+                _hasFocus = true;
+                if (!Focused && CanFocus)
+                {
+                    Focus();
+                }
+            };
+            controller.LostFocus += (_, _) => _hasFocus = false;
+            controller.MoveFocusRequested += (_, e) =>
+            {
+                // On to the control after or before this one, as Tab does in the form.
+                if (TopLevelControl is { } top && Focused)
+                {
+                    top.SelectNextControl(this, e.Reason == CoreWebView2MoveFocusReason.Next, tabStopOnly: true, nested: true, wrap: true);
+                    e.Handled = !Focused;
+                }
             };
 
             _controller = controller;

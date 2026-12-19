@@ -32,6 +32,12 @@ public class CoreWebView2Controller
         _backend = backend;
         _parentWindow = parentWindow;
         webView.FocusChanged = focused => (focused ? GotFocus : LostFocus)?.Invoke(this, EventArgs.Empty);
+        webView.MoveFocusRequested = reason =>
+        {
+            CoreWebView2MoveFocusRequestedEventArgs e = new(reason);
+            MoveFocusRequested?.Invoke(this, e);
+            return e.Handled;
+        };
     }
 
     internal IWebViewBackend Backend
@@ -118,6 +124,12 @@ public class CoreWebView2Controller
 
     /// <summary>The web view lost the keyboard focus.</summary>
     public event EventHandler<object>? LostFocus;
+
+    /// <summary>
+    /// The user moved the keyboard focus out of the page (Tab past its last element, Shift+Tab before its first). A host
+    /// that moves the focus to its next control sets <see cref="CoreWebView2MoveFocusRequestedEventArgs.Handled"/>.
+    /// </summary>
+    public event EventHandler<CoreWebView2MoveFocusRequestedEventArgs>? MoveFocusRequested;
 
     /// <summary><see cref="ZoomFactor"/> changed.</summary>
     public event EventHandler<object>? ZoomFactorChanged;

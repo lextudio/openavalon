@@ -185,8 +185,36 @@ internal static class Program
                 await IsPlaced("shown again with its container");
                 Check("hidden with its container", hidden == "\"hidden\"", hidden);
 
+                if (OperatingSystem.IsMacOS())
+                {
+                    await RunFocusAndClip("WebView2", panel, webView,
+                        async html =>
+                        {
+                            bool done = false;
+                            void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs e) => done = true;
+                            webView.NavigationCompleted += Completed;
+                            webView.NavigateToString(html);
+                            await Until(() => done);
+                            webView.NavigationCompleted -= Completed;
+                        },
+                        async script => JsonSerializer.Deserialize<string>(await webView.ExecuteScriptAsync(script)) ?? "?");
+                }
+
                 webView.Dispose();
                 Check("disposed", webView.CoreWebView2 == null);
+
+                // Created while its container hides all of it, as a child window of Windows would be.
+                var hiddenView = new WebView2 { Bounds = new Rectangle(5000, 5000, 200, 100) };
+                panel.Controls.Add(hiddenView);
+                Task ensure = hiddenView.EnsureCoreWebView2Async();
+                await Task.WhenAny(ensure, Task.Delay(10000));
+                bool created = ensure.IsCompletedSuccessfully && hiddenView.CoreWebView2 != null;
+                hiddenView.Bounds = new Rectangle(20, 20, 200, 100);
+                await Task.Delay(300);
+                string seen = created ? JsonSerializer.Deserialize<string>(await hiddenView.ExecuteScriptAsync("document.visibilityState")) ?? "?" : "-";
+                Check("created outside its container, shown once inside", created && seen == "visible", $"{ensure.Status} {seen}");
+                panel.Controls.Remove(hiddenView);
+                hiddenView.Dispose();
                 panel.Controls.Remove(webView);
 
                 // Windows Forms' own control, on the same engine.
@@ -202,6 +230,22 @@ internal static class Program
 
                 browser.Dispose();
                 Check("WebBrowser: disposed", browser.IsDisposed && browser.Document == null);
+
+                // A form closed while its web view is alive: the window goes before the control is disposed.
+                var other = new Form { Text = "Closed with its web view", ClientSize = new Size(300, 200) };
+                var inside = new WebBrowser { Dock = DockStyle.Fill };
+                other.Controls.Add(inside);
+                bool loaded = false;
+                inside.DocumentCompleted += (_, _) => loaded = true;
+                other.Show();
+                inside.DocumentText = "<title>C</title><input id='c'>";
+                await Until(() => loaded && inside.DocumentTitle == "C");
+                inside.Focus();
+                await Task.Delay(300);
+                other.Close();
+                await Task.Delay(500);
+                Check("WebBrowser: its form closed while it lives", loaded && other.IsDisposed && inside.IsDisposed, $"{loaded} {other.IsDisposed} {inside.IsDisposed}");
+                form.Activate();
             }
             catch (Exception e)
             {
@@ -334,6 +378,118 @@ internal static class Program
             await Task.Delay(300);
             Check("WebBrowser: hidden and shown with its container", Equals(hidden, "hidden")
                 && Equals(browser.Document.InvokeScript("eval", ["document.visibilityState"]), "visible"), hidden?.ToString());
+
+            if (OperatingSystem.IsMacOS())
+            {
+                await RunFocusAndClip("WebBrowser", panel, browser,
+                    async html =>
+                    {
+                        events.Clear();
+                        browser.DocumentText = html;
+                        await Until(() => events.Any(e => e.StartsWith("completed")) && browser.DocumentTitle == "F");
+                    },
+                    script => Task.FromResult(browser.Document?.InvokeScript("eval", [script]) as string ?? "?"));
+            }
+        }
+
+        // What a child window of Windows gives a control for nothing: the Tab order of the form runs through the page, a
+        // click into it moves the focus there, and the containers clip it. Driven with the system's own events.
+        [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+        private static async Task RunFocusAndClip(string name, Panel panel, Control view, Func<string, Task> load, Func<string, Task<string>> eval)
+        {
+            Form form = view.FindForm()!;
+            if (!LibreWinForms.Platform.LibreNativeViews.TryGetHost(form.Handle, out nint window))
+            {
+                Check(name + ": the window of the form", false);
+                return;
+            }
+
+            var before = new TextBox { Dock = DockStyle.Top, TabIndex = 0 };
+            var after = new Button { Text = "After", Dock = DockStyle.Bottom, TabIndex = 2 };
+            var keys = new List<string>();
+            after.PreviewKeyDown += (_, e) => keys.Add("after " + e.KeyData);
+            before.PreviewKeyDown += (_, e) => keys.Add("before " + e.KeyData);
+            view.TabIndex = 1;
+            panel.Controls.Add(before);
+            panel.Controls.Add(after);
+            view.BringToFront(); // the docked view fills what the two others leave
+            await load("<title>F</title><input id='i1'><input id='i2'>");
+            string active = "?";
+            async Task<bool> Active(string id)
+            {
+                active = await eval("document.activeElement ? document.activeElement.id : ''");
+                return active == id;
+            }
+
+            async Task Wait(Func<Task<bool>> condition)
+            {
+                DateTime end = DateTime.UtcNow.AddSeconds(5);
+                while (!await condition() && DateTime.UtcNow < end)
+                {
+                    await Task.Delay(50);
+                }
+            }
+
+            AppKit.Activate(window);
+            await Task.Delay(500);
+            before.Focus();
+            await Until(() => before.Focused, 5);
+            string start = $"{before.Focused} {AppKit.FirstResponder(window)}";
+
+            AppKit.Tab(window, shift: false);
+            await Wait(async () => view.Focused && await Active("i1"));
+            Check(name + ": Tab into the page", view.Focused && active == "i1" && AppKit.FirstResponder(window) == "WKWebView",
+                $"start {start}; {view.Focused} '{active}' {AppKit.FirstResponder(window)}");
+            AppKit.Tab(window, shift: false);
+            await Wait(() => Active("i2"));
+            AppKit.Tab(window, shift: false);
+            await Until(() => after.Focused, 5);
+            string forward = AppKit.FirstResponder(window);
+            Check(name + ": Tab through the page and out", after.Focused && forward != "WKWebView" && !forward.Contains("FocusEdge"),
+                $"{after.Focused} {forward} '{active}'");
+
+            AppKit.Tab(window, shift: true);
+            await Wait(async () => view.Focused && await Active("i2"));
+            Check(name + ": Shift+Tab into the page", view.Focused && active == "i2",
+                $"{view.Focused} '{active}' {AppKit.FirstResponder(window)} before={before.Focused} after={after.Focused} keys={string.Join(",", keys)}");
+            AppKit.Tab(window, shift: true);
+            await Wait(() => Active("i1"));
+            AppKit.Tab(window, shift: true);
+            await Until(() => before.Focused, 5);
+            Check(name + ": Shift+Tab out of the page", before.Focused && AppKit.FirstResponder(window) != "WKWebView",
+                $"{before.Focused} {AppKit.FirstResponder(window)} '{active}'");
+
+            double scale = view.DeviceDpi / 96.0;
+            Point middle = form.PointToClient(view.PointToScreen(new Point(view.Width / 2, view.Height / 2)));
+            AppKit.Click(window, middle, scale);
+            await Until(() => view.Focused, 5);
+            Check(name + ": a click into the page takes the focus", view.Focused && AppKit.FirstResponder(window) == "WKWebView",
+                $"{view.Focused} {AppKit.FirstResponder(window)}");
+
+            // A container smaller than the control: the page keeps its size, and only what the container shows is there.
+            panel.Controls.Remove(before);
+            panel.Controls.Remove(after);
+            before.Dispose();
+            after.Dispose();
+            panel.Dock = DockStyle.None;
+            panel.Bounds = new Rectangle(50, 60, 300, 200);
+            view.Dock = DockStyle.None;
+            view.Bounds = new Rectangle(150, 100, 300, 200);
+            await Task.Delay(500);
+            Rectangle shown = form.RectangleToClient(panel.RectangleToScreen(Rectangle.Intersect(panel.ClientRectangle, view.Bounds)));
+            Rectangle whole = form.RectangleToClient(view.RectangleToScreen(view.ClientRectangle));
+            Point inside = new(shown.Left + shown.Width / 2, shown.Top + shown.Height / 2);
+            Point outside = new(whole.Right - 20, whole.Bottom - 20);
+            string width = await eval("String(window.innerWidth)");
+            Check(name + ": clipped by its container", AppKit.HitsWebView(window, inside, scale) && !AppKit.HitsWebView(window, outside, scale)
+                && double.TryParse(width, out double pageWidth) && Math.Abs(pageWidth * scale - view.Width) <= scale,
+                $"shown {shown}, whole {whole}: {AppKit.HitsWebView(window, inside, scale)} {AppKit.HitsWebView(window, outside, scale)} page width {width}");
+            view.Bounds = new Rectangle(400, 10, 300, 200);
+            await Task.Delay(300);
+            string visibility = await eval("document.visibilityState");
+            Check(name + ": hidden outside its container", !AppKit.HitsWebView(window, new Point(470, 90), scale) && visibility == "hidden", visibility);
+            panel.Dock = DockStyle.Fill;
+            view.Dock = DockStyle.Fill;
         }
 
         private static async Task Until(Func<bool> condition, int seconds = 15)

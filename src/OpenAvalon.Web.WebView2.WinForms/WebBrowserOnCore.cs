@@ -29,7 +29,8 @@ public static class WebBrowserOnCore
         private CoreWebView2Controller? _controller;
         private bool _creating, _disposed, _hasNavigated;
         private string? _requested; // the address of a navigation that waits
-        private (nint Window, Rectangle Bounds, Size Client)? _place;
+        private (nint Window, Rectangle Bounds, Rectangle Clip, Size Client)? _place;
+        private bool _hasFocus;
         private ulong _starting, _shown;
         private string _startingUri = string.Empty;
 
@@ -96,9 +97,11 @@ public static class WebBrowserOnCore
             }
         }
 
-        public void Show(nint windowHandle, Rectangle bounds, Size client)
+        public bool HasFocus => _hasFocus;
+
+        public void Show(nint windowHandle, Rectangle bounds, Rectangle clip, Size client)
         {
-            _place = (windowHandle, bounds, client);
+            _place = (windowHandle, bounds, clip, client);
             if (_controller != null)
             {
                 Place();
@@ -118,6 +121,15 @@ public static class WebBrowserOnCore
                 _controller.IsVisible = false;
             }
         }
+
+        public void Focus(LibreWebBrowserFocus reason) => _controller?.MoveFocus(reason switch
+        {
+            LibreWebBrowserFocus.Next => CoreWebView2MoveFocusReason.Next,
+            LibreWebBrowserFocus.Previous => CoreWebView2MoveFocusReason.Previous,
+            _ => CoreWebView2MoveFocusReason.Programmatic,
+        });
+
+        public void ReleaseFocus() => _controller?.ReleaseFocus();
 
         public void Dispose()
         {
@@ -141,7 +153,7 @@ public static class WebBrowserOnCore
 
         private void Place()
         {
-            if (_place is not var (window, bounds, client) || !LibreNativeViews.TryGetHost(window, out nint host))
+            if (_place is not var (window, bounds, clip, client) || !LibreNativeViews.TryGetHost(window, out nint host))
             {
                 _controller!.IsVisible = false;
                 return;
@@ -151,8 +163,14 @@ public static class WebBrowserOnCore
             // The view counts in the units of its parent, which are not those of the form on every system.
             Size parent = _controller.GetParentSize();
             double scaleX = (double)parent.Width / client.Width, scaleY = (double)parent.Height / client.Height;
-            int left = (int)Math.Round(bounds.Left * scaleX), top = (int)Math.Round(bounds.Top * scaleY);
-            _controller.Bounds = new Rectangle(left, top, (int)Math.Round(bounds.Right * scaleX) - left, (int)Math.Round(bounds.Bottom * scaleY) - top);
+            Rectangle Scale(Rectangle area)
+            {
+                int left = (int)Math.Round(area.Left * scaleX), top = (int)Math.Round(area.Top * scaleY);
+                return new Rectangle(left, top, (int)Math.Round(area.Right * scaleX) - left, (int)Math.Round(area.Bottom * scaleY) - top);
+            }
+
+            _controller.Bounds = Scale(bounds);
+            _controller.SetClip(Scale(clip)); // the containers of the control, as windows would clip it on Windows
             _controller.IsVisible = true;
         }
 
@@ -235,6 +253,14 @@ public static class WebBrowserOnCore
                     }
                 };
 
+                // The control takes the focus of the form with the web view, and the next control takes it after the page.
+                controller.GotFocus += (_, _) =>
+                {
+                    _hasFocus = true;
+                    client.GotFocus();
+                };
+                controller.LostFocus += (_, _) => _hasFocus = false;
+                controller.MoveFocusRequested += (_, e) => e.Handled = client.MoveFocus(e.Reason == CoreWebView2MoveFocusReason.Next);
                 _controller = controller;
                 Place();
                 Action<CoreWebView2>[] waiting = [.. _waiting];

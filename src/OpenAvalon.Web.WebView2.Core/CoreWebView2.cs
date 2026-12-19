@@ -16,6 +16,8 @@ public class CoreWebView2 : IWebViewBackendClient
 
     internal Action<bool>? FocusChanged { get; set; }
 
+    internal Func<CoreWebView2MoveFocusReason, bool>? MoveFocusRequested { get; set; }
+
     /// <summary>The environment that created this web view.</summary>
     public CoreWebView2Environment Environment { get; }
 
@@ -236,6 +238,8 @@ public class CoreWebView2 : IWebViewBackendClient
     }
 
     void IWebViewBackendClient.FocusChanged(bool focused) => FocusChanged?.Invoke(focused);
+
+    bool IWebViewBackendClient.MoveFocusRequested(CoreWebView2MoveFocusReason reason) => MoveFocusRequested?.Invoke(reason) ?? false;
 
     string? IWebViewBackendClient.ScriptDialogOpening(string uri, CoreWebView2ScriptDialogKind kind, string message, string defaultText)
     {

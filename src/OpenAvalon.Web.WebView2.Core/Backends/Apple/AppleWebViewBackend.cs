@@ -56,6 +56,8 @@ internal sealed class AppleWebViewBackendFactory : IWebViewBackendFactory
 internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
 {
     private const string DelegateClassName = "LeXtudioWebView2Delegate";
+    private const string ContainerClassName = "LeXtudioWebView2Container";
+    private const string EdgeClassName = "LeXtudioWebView2FocusEdge";
     private const string MessageHandlerName = "lextudioWebView2";
     private const nint AtDocumentStart = 0;
 
@@ -81,11 +83,22 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         """;
 
     private static readonly ConcurrentDictionary<nint, WeakReference<AppleWebViewBackend>> s_views = new(); // by their delegate object
-    private static nint s_delegateClass;
+    private static nint s_delegateClass, s_containerClass, s_edgeClass;
+
+    // The views at the two ends of the page in the key view loop of macOS, with the way they lead out.
+    private static readonly ConcurrentDictionary<nint, (WeakReference<AppleWebViewBackend> Owner, bool Forward)> s_edges = new();
 
     private readonly IWebViewBackendClient _client;
     private readonly Dictionary<string, string> _documentScripts = [];
     private nint _view, _delegate, _parent;
+
+    // The web view lies in a container, which is clipped (SetClip). On macOS the container also holds two views beside
+    // the web view in the key view loop: the system gives them the focus when the user tabs out of the page.
+    private nint _container, _forward, _backward;
+    private nint _window; // whose first responder is observed; retained while it is, as the host may close it first
+    private Rectangle _bounds;
+    private Rectangle? _clip;
+    private bool _hasFocus;
     private string _source = "about:blank";
     private CoreWebView2Settings? _settings;
     private int _scriptId;
@@ -97,7 +110,6 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     private bool _hostRequested; // the next navigation the system asks about comes from a call of the host
     private int _httpStatus;
     private int _dialogs; // scripts of the page that wait for the host
-    private Rectangle _bounds;
 
     internal AppleWebViewBackend(WebViewBackendRequest request, IWebViewBackendClient client)
     {
@@ -117,7 +129,37 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("title"), 0, 0);
         SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("URL"), 0, 0);
         SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("loading"), 0, 0);
+
+        _container = SendInitWithFrame(Send(GetContainerClass(), Sel("alloc")), Sel("initWithFrame:"), default);
+        if (Responds(_container, "setClipsToBounds:"))
+        {
+            SendVoidBool(_container, Sel("setClipsToBounds:"), 1);
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            WatchKeys(this);
+            _backward = AddEdge(forward: false);
+            _forward = AddEdge(forward: true);
+            Send(_container, Sel("addSubview:"), _view);
+            Send(_view, Sel("setNextKeyView:"), _forward);
+            Send(_backward, Sel("setNextKeyView:"), _view);
+        }
+        else
+        {
+            Send(_container, Sel("addSubview:"), _view);
+        }
+
         Attach();
+    }
+
+    private nint AddEdge(bool forward)
+    {
+        nint edge = SendInitWithFrame(Send(GetEdgeClass(), Sel("alloc")), Sel("initWithFrame:"), new Rect(0, 0, 1, 1));
+        s_edges[edge] = (new WeakReference<AppleWebViewBackend>(this), forward);
+        Send(_container, Sel("addSubview:"), edge);
+        SendVoid(edge, Sel("release")); // the container holds it
+        return edge;
     }
 
     // A window stands for its content view.
@@ -131,10 +173,34 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             // Bounds count from the top: in a parent that counts from the bottom, the view keeps its distance from
             // the top when the parent changes its height.
             const nint MinYMargin = 8;
-            Send(_view, Sel("setAutoresizingMask:"), SendBool(_parent, Sel("isFlipped")) == 0 ? MinYMargin : 0);
+            Send(_container, Sel("setAutoresizingMask:"), SendBool(_parent, Sel("isFlipped")) == 0 ? MinYMargin : 0);
         }
 
-        Send(_parent, Sel("addSubview:"), _view);
+        Send(_parent, Sel("addSubview:"), _container);
+        if (OperatingSystem.IsMacOS())
+        {
+            // Which view has the keyboard is the window's first responder, which can be observed.
+            _window = Send(_parent, Sel("window"));
+            if (_window != 0)
+            {
+                Send(_window, Sel("retain"));
+                SendVoid(_window, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("firstResponder"), 0, 0);
+            }
+
+            UpdateFocus();
+        }
+    }
+
+    private void Detach(nint observer)
+    {
+        if (_window != 0)
+        {
+            SendVoid(_window, Sel("removeObserver:forKeyPath:"), observer, NSString("firstResponder"));
+            SendVoid(_window, Sel("release"));
+            _window = 0;
+        }
+
+        SendVoid(_container, Sel("removeFromSuperview"));
     }
 
     public Size GetParentSize()
@@ -148,10 +214,11 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         nint parent = GetParentView(parentView);
         if (parent != _parent)
         {
-            SendVoid(View, Sel("removeFromSuperview"));
+            _ = View;
+            Detach(_delegate);
             _parent = parent;
             Attach();
-            SetBounds(_bounds);
+            Layout();
         }
     }
 
@@ -181,9 +248,11 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             s_views.TryRemove(handler, out _);
         }
 
+        s_edges.TryRemove(_forward, out _);
+        s_edges.TryRemove(_backward, out _);
         if (view != 0)
         {
-            SendPerform(view, Sel("performSelectorOnMainThread:withObject:waitUntilDone:"), Sel("removeFromSuperview"), 0, 0);
+            SendPerform(_container, Sel("performSelectorOnMainThread:withObject:waitUntilDone:"), Sel("removeFromSuperview"), 0, 0);
         }
     }
 
@@ -354,17 +423,41 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     public void SetBounds(Rectangle bounds)
     {
         _bounds = bounds;
-        var frame = new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        Layout();
+    }
+
+    public void SetClip(Rectangle? clip)
+    {
+        _clip = clip;
+        Layout();
+    }
+
+    // The container covers what is seen of the web view; the web view keeps its whole size inside it.
+    private void Layout()
+    {
+        Rectangle seen = _clip is { } clip ? Rectangle.Intersect(clip, _bounds) : _bounds;
+        if (seen.Width <= 0 || seen.Height <= 0)
+        {
+            seen = new Rectangle(_bounds.Location, Size.Empty);
+        }
+
+        var frame = new Rect(seen.X, seen.Y, seen.Width, seen.Height);
         if (OperatingSystem.IsMacOS() && SendBool(_parent, Sel("isFlipped")) == 0)
         {
             // WebView2 counts from the top; a view of macOS that is not flipped counts from the bottom.
-            frame = frame with { Y = Bounds(_parent).Height - bounds.Y - bounds.Height };
+            frame = frame with { Y = Bounds(_parent).Height - seen.Y - seen.Height };
         }
 
-        SendVoidRect(View, Sel("setFrame:"), frame);
+        SendVoidRect(_container, Sel("setFrame:"), frame);
+        // The container counts from the top on every system.
+        SendVoidRect(View, Sel("setFrame:"), new Rect(_bounds.X - seen.X, _bounds.Y - seen.Y, _bounds.Width, _bounds.Height));
     }
 
-    public void SetVisible(bool visible) => SendVoidBool(View, Sel("setHidden:"), visible ? (byte)0 : (byte)1);
+    public void SetVisible(bool visible)
+    {
+        _ = View;
+        SendVoidBool(_container, Sel("setHidden:"), visible ? (byte)0 : (byte)1);
+    }
 
     public void SetZoomFactor(double zoomFactor)
     {
@@ -378,17 +471,94 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     public void MoveFocus(CoreWebView2MoveFocusReason reason)
     {
         nint view = View;
-        if (OperatingSystem.IsMacOS())
-        {
-            nint window = Send(view, Sel("window"));
-            if (window != 0)
-            {
-                SendBool(window, Sel("makeFirstResponder:"), view);
-            }
-        }
-        else
+        if (!OperatingSystem.IsMacOS())
         {
             SendBool(view, Sel("becomeFirstResponder"));
+            return;
+        }
+
+        nint window = Send(view, Sel("window"));
+        if (window == 0 || SendBool(_container, Sel("isHiddenOrHasHiddenAncestor")) != 0)
+        {
+            return;
+        }
+
+        // Selected as the key view after or before its neighbours, the web view gives the focus to the first or the
+        // last element of the page, as the system does for Tab and Shift+Tab.
+        if (reason == CoreWebView2MoveFocusReason.Next)
+        {
+            SendVoid(window, Sel("selectKeyViewFollowingView:"), _backward);
+        }
+        else if (reason == CoreWebView2MoveFocusReason.Previous)
+        {
+            SendVoid(window, Sel("selectKeyViewPrecedingView:"), _forward);
+        }
+
+        if (!HasFocus(window))
+        {
+            SendBool(window, Sel("makeFirstResponder:"), view);
+        }
+    }
+
+    public void ReleaseFocus()
+    {
+        nint view = View;
+        if (!OperatingSystem.IsMacOS())
+        {
+            SendBool(view, Sel("endEditing:"), 1);
+            return;
+        }
+
+        nint window = Send(view, Sel("window"));
+        if (window != 0 && (HasFocus(window) || IsEdge(Send(window, Sel("firstResponder")))))
+        {
+            SendBool(window, Sel("makeFirstResponder:"), _parent);
+        }
+    }
+
+    private bool IsEdge(nint responder) => responder != 0 && (responder == _forward || responder == _backward);
+
+    // The web view, or a view inside it, is the first responder.
+    private bool HasFocus(nint window)
+    {
+        nint responder = Send(window, Sel("firstResponder"));
+        return responder != 0 && _view != 0 &&
+            (responder == _view || (IsKind(responder, "NSView") && SendBool(responder, Sel("isDescendantOf:"), _view) != 0));
+    }
+
+    private void UpdateFocus()
+    {
+        bool focused = _window != 0 && HasFocus(_window);
+        if (focused != _hasFocus)
+        {
+            _hasFocus = focused;
+            _client.FocusChanged(focused);
+        }
+    }
+
+    // The user tabbed out of the page: the host may move the focus on; otherwise it goes round the page.
+    private void OnFocusLeaving(bool forward)
+    {
+        if (_view == 0)
+        {
+            return;
+        }
+
+        nint window = Send(_view, Sel("window"));
+        if (window == 0 || !IsEdge(Send(window, Sel("firstResponder"))))
+        {
+            return; // the focus has gone elsewhere since
+        }
+
+        CoreWebView2MoveFocusReason reason = forward ? CoreWebView2MoveFocusReason.Next : CoreWebView2MoveFocusReason.Previous;
+        if (!_client.MoveFocusRequested(reason) && _view != 0)
+        {
+            MoveFocus(reason);
+        }
+
+        if (_view != 0 && IsEdge(Send(window, Sel("firstResponder"))))
+        {
+            SendBool(window, Sel("makeFirstResponder:"), _parent); // handled, and the host's own view did not take it
         }
     }
 
@@ -410,8 +580,19 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
                     Sel("removeScriptMessageHandlerForName:"), NSString(MessageHandlerName));
             }
 
+            if (handler != 0)
+            {
+                Detach(handler); // stops observing the window before the delegate goes
+            }
+
+            s_edges.TryRemove(_forward, out _);
+            s_edges.TryRemove(_backward, out _);
+            s_keyWatchers.RemoveAll(watcher => !watcher.TryGetTarget(out AppleWebViewBackend? backend) || backend == this);
             SendVoid(view, Sel("removeFromSuperview"));
             SendVoid(view, Sel("release"));
+            SendVoid(_container, Sel("removeFromSuperview"));
+            SendVoid(_container, Sel("release"));
+            _container = _forward = _backward = 0;
         }
 
         if (handler != 0)
@@ -612,6 +793,141 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         return s_delegateClass = type;
     }
 
+    // ---- Keys the host would miss. The system gives a key event to the first responder only: a key that went down in
+    // the host's view and comes up once the web view has the focus (Tab into the page) would stay down for the host,
+    // as would a modifier pressed or released in the page. While the web view has the focus, the host's view hears
+    // every key release and change of the modifiers too; a view that saw no press of a key ignores its release.
+    private static readonly List<WeakReference<AppleWebViewBackend>> s_keyWatchers = []; // the main thread's
+    private static bool s_isWatchingKeys;
+
+    private static void WatchKeys(AppleWebViewBackend backend)
+    {
+        s_keyWatchers.Add(new WeakReference<AppleWebViewBackend>(backend));
+        if (s_isWatchingKeys)
+        {
+            return;
+        }
+
+        s_isWatchingKeys = true;
+        const nint KeyUpMask = 1 << 11, FlagsChangedMask = 1 << 12;
+        const int IsGlobal = 1 << 28; // the system neither copies nor frees the block
+        nuint* descriptor = (nuint*)NativeMemory.Alloc(2, (nuint)sizeof(nuint));
+        (descriptor[0], descriptor[1]) = (0, (nuint)sizeof(Block));
+        Block* block = (Block*)NativeMemory.Alloc((nuint)sizeof(Block)); // for the life of the process
+        *block = new Block
+        {
+            Type = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteGlobalBlock"),
+            Flags = IsGlobal,
+            Invoke = (nint)(delegate* unmanaged<nint, nint, nint>)&OnKeyEvent,
+            Descriptor = (nint)descriptor,
+        };
+        Send(Class("NSEvent"), Sel("addLocalMonitorForEventsMatchingMask:handler:"), KeyUpMask | FlagsChangedMask, (nint)block);
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint OnKeyEvent(nint block, nint e)
+    {
+        const nint KeyUp = 11;
+        try
+        {
+            nint window = Send(e, Sel("window"));
+            nint responder = window == 0 ? 0 : Send(window, Sel("firstResponder"));
+            foreach (WeakReference<AppleWebViewBackend> watcher in s_keyWatchers)
+            {
+                if (window != 0 && watcher.TryGetTarget(out AppleWebViewBackend? backend) && backend._view != 0 &&
+                    backend._window == window && (backend.HasFocus(window) || backend.IsEdge(responder)))
+                {
+                    SendVoid(backend._parent, Sel(SendNInt(e, Sel("type")) == KeyUp ? "keyUp:" : "flagsChanged:"), e);
+                    break;
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            Report(exception);
+        }
+
+        return e; // on to the web view, as before
+    }
+
+    // The container counts from the top, as WebView2 does, on macOS too.
+    private static nint GetContainerClass()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return Class("UIView");
+        }
+
+        if (s_containerClass != 0)
+        {
+            return s_containerClass;
+        }
+
+        nint type = AllocateClassPair(Class("NSView"), ContainerClassName, 0);
+        if (type == 0)
+        {
+            return s_containerClass = Class(ContainerClassName);
+        }
+
+        AddMethod(type, Sel("isFlipped"), (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, "c@:");
+        RegisterClassPair(type);
+        return s_containerClass = type;
+    }
+
+    // A view that takes the focus when the user tabs past an end of the page, and hands it on.
+    private static nint GetEdgeClass()
+    {
+        if (s_edgeClass != 0)
+        {
+            return s_edgeClass;
+        }
+
+        nint type = AllocateClassPair(Class("NSView"), EdgeClassName, 0);
+        if (type == 0)
+        {
+            return s_edgeClass = Class(EdgeClassName);
+        }
+
+        AddMethod(type, Sel("acceptsFirstResponder"), (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, "c@:");
+        AddMethod(type, Sel("canBecomeKeyView"), (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, "c@:");
+        AddMethod(type, Sel("becomeFirstResponder"), (nint)(delegate* unmanaged<nint, nint, byte>)&EdgeFocused, "c@:");
+        AddMethod(type, Sel("lextudioLeave"), (nint)(delegate* unmanaged<nint, nint, void>)&EdgeLeave, "v@:");
+        RegisterClassPair(type);
+        return s_edgeClass = type;
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte Yes(nint self, nint command) => 1;
+
+    [UnmanagedCallersOnly]
+    private static byte EdgeFocused(nint self, nint command)
+    {
+        // The window is in the middle of changing its first responder: the host hears of it once that is over.
+        SendPerformAfter(self, Sel("performSelector:withObject:afterDelay:"), Sel("lextudioLeave"), 0, 0);
+        return 1;
+    }
+
+    [UnmanagedCallersOnly]
+    private static void EdgeLeave(nint self, nint command)
+    {
+        nint pool = PushPool();
+        try
+        {
+            if (s_edges.TryGetValue(self, out var edge) && edge.Owner.TryGetTarget(out AppleWebViewBackend? backend))
+            {
+                backend.OnFocusLeaving(edge.Forward);
+            }
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+        finally
+        {
+            PopPool(pool);
+        }
+    }
+
     private static AppleWebViewBackend? Find(nint handler) =>
         s_views.TryGetValue(handler, out WeakReference<AppleWebViewBackend>? reference) && reference.TryGetTarget(out AppleWebViewBackend? view)
             ? view
@@ -732,7 +1048,12 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     [UnmanagedCallersOnly]
     private static void OnValueChanged(nint self, nint command, nint keyPath, nint target, nint change, nint context) => Run(self, backend =>
     {
-        if (ObjC.ToString(keyPath) == "title")
+        string? path = ObjC.ToString(keyPath);
+        if (path == "firstResponder")
+        {
+            backend.UpdateFocus();
+        }
+        else if (path == "title")
         {
             backend._client.DocumentTitleChanged();
         }

@@ -17,9 +17,17 @@ Works, and checked by `samples/MacProbe`:
   return), `NewWindowRequested` for a link with a target (`Handled`; there is no `NewWindow` to set).
 - Settings: `IsScriptEnabled` (the page's scripts; the host's still run), `IsWebMessageEnabled`, `UserAgent`,
   `AreDevToolsEnabled` (macOS 13.3 or later), `IsZoomControlEnabled`, `AreDefaultScriptDialogsEnabled`.
-- Controller: `Bounds`, `IsVisible`, `ZoomFactor`, `MoveFocus`, `ParentWindow` (settable), `Close`.
+- Controller: `Bounds`, `IsVisible`, `ZoomFactor`, `ParentWindow` (settable), `Close`.
+- Focus on macOS: `MoveFocus` (`Next` and `Previous` give the focus to the first and the last element of the page, as
+  Tab and Shift+Tab do), `GotFocus` and `LostFocus` (the window's first responder is observed), and
+  `MoveFocusRequested` when the user tabs out of the page (two views beside the web view in the key view loop take the
+  focus there; without a handler that sets `Handled` the focus goes round the page). While the web view has the focus,
+  the parent view also hears every key release and change of the modifiers, so that a host that tracks the keys does
+  not keep one down that went down in its view and came up in the page. Checked by `samples/WinFormsProbe`.
 - Beyond Microsoft's API (`LeXtudio.Web.WebView2.Core.CoreWebView2Extensions`): `ExecuteScript`, which returns when
-  the script has run, and `GetParentSize`.
+  the script has run, `GetParentSize`, and for hosts whose controls have no native views `SetClip` (the web view is
+  drawn and takes input only inside a part of its parent, as a child window is clipped by its containers on Windows)
+  and `ReleaseFocus` (the keyboard goes back to the parent view).
 
 Differences from WebView2:
 
@@ -34,4 +42,4 @@ Differences from WebView2:
 - A new window that no handler takes opens in the system's browser when the user clicked an http or https link;
   WebView2 opens a window of its own.
 
-Not there yet: `GotFocus` / `LostFocus`, `AreDefaultContextMenusEnabled`, `window.open`, downloads, request interception, cookies, host objects, permissions.
+Not there yet: focus events on iOS, `AreDefaultContextMenusEnabled`, `window.open`, downloads, request interception, cookies, host objects, permissions.

@@ -16,6 +16,19 @@ public class CoreWebView2InitializationCompletedEventArgs : EventArgs
     public Exception? InitializationException { get; }
 }
 
+/// <summary>Data of <see cref="CoreWebView2Controller.MoveFocusRequested"/>.</summary>
+public class CoreWebView2MoveFocusRequestedEventArgs : EventArgs
+{
+    internal CoreWebView2MoveFocusRequestedEventArgs(CoreWebView2MoveFocusReason reason) => Reason = reason;
+
+    /// <summary>Which way the focus leaves: <see cref="CoreWebView2MoveFocusReason.Next"/> past the last element of the
+    /// page, <see cref="CoreWebView2MoveFocusReason.Previous"/> before the first.</summary>
+    public CoreWebView2MoveFocusReason Reason { get; }
+
+    /// <summary>Set when the host has moved the focus; otherwise it stays in the web view and goes round the page.</summary>
+    public bool Handled { get; set; }
+}
+
 /// <summary>Why a navigation failed.</summary>
 public enum CoreWebView2WebErrorStatus
 {

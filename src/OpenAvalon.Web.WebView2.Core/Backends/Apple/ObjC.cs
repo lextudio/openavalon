@@ -157,6 +157,9 @@ internal static unsafe partial class ObjC
     internal static partial void SendPerform(nint receiver, nint selector, nint method, nint argument, byte wait);
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")]
+    internal static partial void SendPerformAfter(nint receiver, nint selector, nint method, nint argument, double delay);
+
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")]
     private static partial Rect SendRect(nint receiver, nint selector);
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend_stret")]

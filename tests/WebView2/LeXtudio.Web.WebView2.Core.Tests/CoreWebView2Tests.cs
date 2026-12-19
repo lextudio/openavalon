@@ -197,6 +197,27 @@ public sealed class CoreWebView2Tests : IDisposable
         Assert.Equal(CoreWebView2MoveFocusReason.Next, backend.Focus);
         Assert.Equal((1, 1), (gotFocus, lostFocus));
         Assert.Throws<ArgumentOutOfRangeException>(() => controller.ZoomFactor = 0);
+
+        // A host without native views of its own clips the view and takes the keyboard back.
+        controller.SetClip(new Rectangle(1, 2, 100, 50));
+        Assert.Equal(new Rectangle(1, 2, 100, 50), backend.Clip);
+        controller.SetClip(null);
+        Assert.Null(backend.Clip);
+        controller.ReleaseFocus();
+        Assert.Equal(1, backend.Releases);
+
+        // The user tabs out of the page: a handler that moves the focus says so.
+        Assert.False(backend.Client.MoveFocusRequested(CoreWebView2MoveFocusReason.Next));
+        CoreWebView2MoveFocusReason? asked = null;
+        controller.MoveFocusRequested += (_, e) =>
+        {
+            asked = e.Reason;
+            e.Handled = e.Reason == CoreWebView2MoveFocusReason.Previous;
+        };
+        Assert.False(backend.Client.MoveFocusRequested(CoreWebView2MoveFocusReason.Next));
+        Assert.Equal(CoreWebView2MoveFocusReason.Next, asked);
+        Assert.True(backend.Client.MoveFocusRequested(CoreWebView2MoveFocusReason.Previous));
+        Assert.Equal(CoreWebView2MoveFocusReason.Previous, asked);
     }
 
     [Fact]
@@ -341,6 +362,14 @@ public sealed class CoreWebView2Tests : IDisposable
         public Size GetParentSize() => new(640, 480);
         public void RunEventsUntil(Task task) => task.Wait();
         public void MoveFocus(CoreWebView2MoveFocusReason reason) => Focus = reason;
+
+        public Rectangle? Clip { get; private set; }
+
+        public int Releases { get; private set; }
+
+        public void SetClip(Rectangle? clip) => Clip = clip;
+
+        public void ReleaseFocus() => Releases++;
         public void Dispose() => Disposed = true;
     }
 }

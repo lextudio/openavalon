@@ -51,13 +51,16 @@ which keeps the window open after the checks.
 `src/LeXtudio.Web.WebView2.WinForms` is the counterpart of `Microsoft.Web.WebView2.WinForms.dll` for LibreWinForms:
 the `WebView2` control with the same members as the WPF one. `WebBrowserOnCore.Register()` puts Windows Forms' own
 `WebBrowser` control on the same engine, with `HtmlDocument`, `HtmlElement` and `window.external`; what that control
-can and cannot do outside Windows is listed in LibreWinForms' `docs/portable-web-browser.md`.
+can and cannot do is listed in LibreWinForms' `docs/web-browser.md` (LibreWinForms hosts no ActiveX control, on any
+system). Both controls behave as the child window they would be on Windows: their containers clip the web view, the
+Tab order of the form runs through the page, and a click into the page gives the control the focus.
 
 The assembly needs a LibreWinForms whose windows take native views and whose `WebBrowser` takes a browser
 (`LibreWinForms.Platform.LibreNativeViews` and `LibreWebBrowsers`, later than 0.1.0-preview.69.173.1) and does not
 build against earlier packages. `samples/WinFormsProbe` checks both controls in a real form (`WINFORMSPROBE_DEVFLOW`,
-`WINFORMSPROBE_HOLD` as above; the action `probe.browser` reads the WebBrowser control through its document). Not
-packed yet.
+`WINFORMSPROBE_HOLD` as above; the action `probe.browser` reads the WebBrowser control through its document),
+including Tab, Shift+Tab and clicks sent through the event queue of the system and what a click inside and outside a
+clipping container reaches. These checks make the probe the active application for a moment. Not packed yet.
 
 ## Differences from Microsoft's assembly
 
