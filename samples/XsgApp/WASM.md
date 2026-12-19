@@ -1,9 +1,10 @@
-# XSG in the browser (WebAssembly): status (2026-12-18)
+# XSG in the browser (WebAssembly): status (2026-12-19)
 
-The browser target of `App/Xsg.csproj` runs on .NET 11 with the Mono interpreter: the Fluent view renders on a WebGPU
+The browser target of `App/Xsg.csproj` runs on .NET 11 with the Mono interpreter, and a Release publish with Mono AOT
+(11.0.1 packs or later): the Fluent view renders on a WebGPU
 canvas and takes clicks. It needs LibreWPF `56098c428` and ProGPU `b83e82ddf` or later, and a `progpu_native.a` built
-from that ProGPU source (below). Startup of a Debug build takes about two minutes; frame rate is not measured, and Mono
-AOT still fails (see the end).
+from that ProGPU source (below). Startup of a Debug build takes about two minutes; frame rate is not measured. Mono AOT
+is described at the end.
 
 ## What the target is
 
@@ -112,7 +113,17 @@ frame with `ConfigureAwait(false)`; otherwise its continuation waits in a queue 
 Text in a family that is not there (a ToolTip's default font is one) shows in a registered font from the LibreWPF
 commit "Show text in a registered font when its family is missing" on; before it, such text threw or showed nothing.
 
-Still open: Mono AOT. `RunAOTCompilation` (with `PublishTrimmed`, `TrimMode=partial`) fails deterministically in the
-.NET 11 Mono AOT compiler on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and `ProGPU.Backend.Dawn.dll`
-(`sgen-alloc.c:409, condition '*p == NULL'`). CoreCLR's WebAssembly target, expected in the .NET 12 cycle, would
-replace both the interpreter and that compiler.
+Mono AOT works with the 11.0.1 WebAssembly packs (SDK 11.0.101, `dotnet workload update`). With 11.0.0 the AOT
+compiler aborted on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and `ProGPU.Backend.Dawn.dll`
+(`sgen-alloc.c:409, condition '*p == NULL'`): dotnet/runtime#136351, a P/Invoke with
+`[UnmanagedCallConv(CallConvs = ...)]`, fixed in 11.0.1 (not in .NET 10, dotnet/runtime#138667).
+
+`dotnet publish App -f net11.0-browser -c Release -p:XsgBrowser=true -p:RunAOTCompilation=true -p:PublishTrimmed=true
+-p:TrimMode=partial` takes about 15 minutes and gives a 144 MB `dotnet.native.wasm` (23 MB with Brotli); the publish
+folder's `wwwroot` is served as it is. AOT needs `Configuration=Release`, while the view's output with unpublished
+LibreWPF assemblies is the Debug one: pass `-p:XsgUiOutput=../Ui/bin/Debug/net10.0/` (relative to `App/`, with the trailing slash). Until a published LibreWPF has the
+browser fixes (pack parts, see above), PresentationCore, PresentationFramework, WindowsBase, ProGPU.Wpf.Interop and
+ProGPU.Wpf of the same LibreWPF commit have to be overlaid there (`../../dev-overlay.sh`); with the 153.1 ones the
+theme's resource dictionary fails with `PlatformNotSupportedException: SystemNetRequests_PlatformNotSupported`.
+Checked in Chromium (2026-12-19): the input probe starts, a click checks a check box, typing fills a text box, and the
+cursor follows.

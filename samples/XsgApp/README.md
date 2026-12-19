@@ -212,6 +212,6 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 
 ## WebAssembly
 
-The browser target runs on .NET 11 in Mono's interpreter, with the keyboard, an input method (through TextCore), the
-clipboard, the mouse and its cursor, and touch (tried with scripted touch events only). How to build and serve it, what was tried in which browser, and what is
-still open (Mono AOT) is in [WASM.md](WASM.md).
+The browser target runs on .NET 11 in Mono's interpreter or, published, with Mono AOT, with the keyboard, an input
+method (through TextCore), the clipboard, the mouse and its cursor, and touch (tried with scripted touch events only).
+How to build, publish and serve it, and what was tried in which browser, is in [WASM.md](WASM.md).
