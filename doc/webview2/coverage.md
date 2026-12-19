@@ -17,7 +17,9 @@ Works, and checked by `samples/MacProbe`:
   return), `NewWindowRequested` for a link with a target (`Handled`; there is no `NewWindow` to set).
 - Settings: `IsScriptEnabled` (the page's scripts; the host's still run), `IsWebMessageEnabled`, `UserAgent`,
   `AreDevToolsEnabled` (macOS 13.3 or later), `IsZoomControlEnabled`, `AreDefaultScriptDialogsEnabled`.
-- Controller: `Bounds`, `IsVisible`, `ZoomFactor`, `MoveFocus`, `Close`.
+- Controller: `Bounds`, `IsVisible`, `ZoomFactor`, `MoveFocus`, `ParentWindow` (settable), `Close`.
+- Beyond Microsoft's API (`LeXtudio.Web.WebView2.Core.CoreWebView2Extensions`): `ExecuteScript`, which returns when
+  the script has run, and `GetParentSize`.
 
 Differences from WebView2:
 

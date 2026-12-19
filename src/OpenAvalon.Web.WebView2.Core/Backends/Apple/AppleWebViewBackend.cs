@@ -96,14 +96,13 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     private bool _provisional; // started, and its document not shown yet
     private bool _hostRequested; // the next navigation the system asks about comes from a call of the host
     private int _httpStatus;
+    private int _dialogs; // scripts of the page that wait for the host
+    private Rectangle _bounds;
 
     internal AppleWebViewBackend(WebViewBackendRequest request, IWebViewBackendClient client)
     {
         _client = client;
-        // A window stands for its content view.
-        _parent = OperatingSystem.IsMacOS() && Responds(request.ParentView, "contentView")
-            ? Send(request.ParentView, Sel("contentView"))
-            : request.ParentView;
+        _parent = GetParentView(request.ParentView);
 
         nint configuration = Send(Send(Class("WKWebViewConfiguration"), Sel("alloc")), Sel("init"));
         _delegate = Send(Send(GetDelegateClass(), Sel("alloc")), Sel("init"));
@@ -118,7 +117,58 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("title"), 0, 0);
         SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("URL"), 0, 0);
         SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("loading"), 0, 0);
+        Attach();
+    }
+
+    // A window stands for its content view.
+    private static nint GetParentView(nint parent) =>
+        OperatingSystem.IsMacOS() && Responds(parent, "contentView") ? Send(parent, Sel("contentView")) : parent;
+
+    private void Attach()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            // Bounds count from the top: in a parent that counts from the bottom, the view keeps its distance from
+            // the top when the parent changes its height.
+            const nint MinYMargin = 8;
+            Send(_view, Sel("setAutoresizingMask:"), SendBool(_parent, Sel("isFlipped")) == 0 ? MinYMargin : 0);
+        }
+
         Send(_parent, Sel("addSubview:"), _view);
+    }
+
+    public Size GetParentSize()
+    {
+        Rect bounds = Bounds(_parent);
+        return new Size((int)Math.Round(bounds.Width), (int)Math.Round(bounds.Height));
+    }
+
+    public void SetParent(nint parentView)
+    {
+        nint parent = GetParentView(parentView);
+        if (parent != _parent)
+        {
+            SendVoid(View, Sel("removeFromSuperview"));
+            _parent = parent;
+            Attach();
+            SetBounds(_bounds);
+        }
+    }
+
+    public void RunEventsUntil(Task task)
+    {
+        // The process of the page does nothing else while a script there waits for an answer: the task would never end.
+        if (_dialogs != 0)
+        {
+            throw new InvalidOperationException(
+                "A script of the page is calling the host and waits for it to return. Call the page later.");
+        }
+
+        while (!task.IsCompleted)
+        {
+            // The answers come through the run loop of this thread.
+            RunLoopOnce(0.05);
+        }
     }
 
     ~AppleWebViewBackend()
@@ -303,6 +353,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
 
     public void SetBounds(Rectangle bounds)
     {
+        _bounds = bounds;
         var frame = new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         if (OperatingSystem.IsMacOS() && SendBool(_parent, Sel("isFlipped")) == 0)
         {
@@ -742,6 +793,19 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     /// </summary>
     /// <returns>Null when the dialog was cancelled or not accepted; else the text typed, or an empty text.</returns>
     private string? ShowDialog(CoreWebView2ScriptDialogKind kind, string message, string? input)
+    {
+        _dialogs++;
+        try
+        {
+            return AnswerDialog(kind, message, input);
+        }
+        finally
+        {
+            _dialogs--;
+        }
+    }
+
+    private string? AnswerDialog(CoreWebView2ScriptDialogKind kind, string message, string? input)
     {
         bool cancel = kind != CoreWebView2ScriptDialogKind.Alert;
         if (_settings?.AreDefaultScriptDialogsEnabled == false)

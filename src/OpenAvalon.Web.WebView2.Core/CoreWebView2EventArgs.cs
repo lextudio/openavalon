@@ -2,6 +2,20 @@ using System.Text.Json;
 
 namespace Microsoft.Web.WebView2.Core;
 
+/// <summary>Data of the event a control raises when its <see cref="CoreWebView2"/> is there, or could not be made.</summary>
+public class CoreWebView2InitializationCompletedEventArgs : EventArgs
+{
+    /// <summary>Makes the data; a control of a UI framework does.</summary>
+    public CoreWebView2InitializationCompletedEventArgs(Exception? initializationException = null) =>
+        InitializationException = initializationException;
+
+    /// <summary>Whether the web view is there.</summary>
+    public bool IsSuccess => InitializationException == null;
+
+    /// <summary>Why it is not.</summary>
+    public Exception? InitializationException { get; }
+}
+
 /// <summary>Why a navigation failed.</summary>
 public enum CoreWebView2WebErrorStatus
 {

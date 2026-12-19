@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using LeXtudio.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Core;
 
 // The acceptance run of the WKWebView backend: a window that is never shown, a web server on this machine, and
@@ -149,8 +150,11 @@ internal static partial class Program
 
         // Script dialogs go to the host while the engine's own are off.
         var dialogs = new List<string>();
+        bool refusedInDialog = false;
         webView.ScriptDialogOpening += (_, e) =>
         {
+            // The page runs nothing while its script waits here.
+            try { webView.ExecuteScript("1"); } catch (InvalidOperationException) { refusedInDialog = true; }
             dialogs.Add($"{e.Kind} {e.Message} {e.DefaultText}");
             if (e.Message != "no") e.Accept();
             if (e.Kind == CoreWebView2ScriptDialogKind.Prompt) e.ResultText = "typed";
@@ -158,6 +162,8 @@ internal static partial class Program
         string answers = Wait(webView.ExecuteScriptAsync("[alert('hello'), confirm('sure'), confirm('no'), prompt('name', 'd'), prompt('no', 'd')]"));
         Check("dialogs", answers == "[null,true,false,\"typed\",null]" &&
             dialogs.SequenceEqual(["Alert hello ", "Confirm sure ", "Confirm no ", "Prompt name d", "Prompt no d"]), answers + " | " + Join(dialogs));
+
+        Check("script at once", webView.ExecuteScript("6*7") == "42" && refusedInDialog);
 
         // A link into a new window: the host takes it, and the page stays.
         var windows = new List<string>();
@@ -170,6 +176,15 @@ internal static partial class Program
         Wait(webView.ExecuteScriptAsync("document.body.insertAdjacentHTML('beforeend', '<a id=l target=_blank href=/missing>x</a>'); document.getElementById('l').click()"));
         Pump(() => windows.Count > 0, 5);
         Check("new window", windows.SequenceEqual(["/missing"]) && webView.Source == server.Url + "a", Join(windows) + " | " + webView.Source);
+
+        // Into another window, where it goes on.
+        nint second = CreateWindow();
+        controller.ParentWindow = second;
+        controller.Bounds = new Rectangle(10, 20, 300, 200);
+        Check("parent size", controller.GetParentSize() is { Width: > 100, Height: > 100 }, controller.GetParentSize().ToString());
+        nint views = Send(Send(second, Sel("contentView")), Sel("subviews"));
+        Check("another parent", Send(views, Sel("count")) == 1 && Send(Send(Send(window, Sel("contentView")), Sel("subviews")), Sel("count")) == 0 &&
+            webView.ExecuteScript("document.title") == "\"A\"", webView.ExecuteScript("document.title"));
 
         // The view.
         controller.ZoomFactor = 1.25;

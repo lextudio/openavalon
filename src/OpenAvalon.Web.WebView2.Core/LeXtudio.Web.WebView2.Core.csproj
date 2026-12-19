@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>LeXtudio.Web.WebView2.Core</PackageId>
-    <Version>0.1.0-preview.2</Version>
+    <Version>0.1.0-preview.3</Version>
     <Authors>LeXtudio</Authors>
     <Company>LeXtudio</Company>
     <Description>An open-source counterpart of Microsoft.Web.WebView2.Core for every platform: the WebView2 API over the platform's own web view (WebView2 runtime, WKWebView, Android WebView, WebKit on Linux). No dependency on a UI framework.</Description>

@@ -159,6 +159,21 @@ public sealed class CoreWebView2Tests : IDisposable
     }
 
     [Fact]
+    public async Task TheViewMovesToAnotherParentAndAnswersAScriptAtOnce()
+    {
+        var (controller, backend) = await CreateAsync();
+        IntPtr first = controller.ParentWindow;
+        controller.ParentWindow = first;
+        Assert.Equal(0, backend.Parent);
+        controller.ParentWindow = first + 1;
+        Assert.Equal(first + 1, backend.Parent);
+        Assert.Equal(first + 1, controller.ParentWindow);
+        Assert.Throws<ArgumentException>(() => controller.ParentWindow = IntPtr.Zero);
+        Assert.Equal("\"ran:1+1\"", LeXtudio.Web.WebView2.Core.CoreWebView2Extensions.ExecuteScript(controller.CoreWebView2, "1+1"));
+        Assert.Equal(new Size(640, 480), LeXtudio.Web.WebView2.Core.CoreWebView2Extensions.GetParentSize(controller));
+    }
+
+    [Fact]
     public async Task TheControllerPlacesShowsZoomsAndFocusesTheView()
     {
         var (controller, backend) = await CreateAsync();
@@ -321,6 +336,10 @@ public sealed class CoreWebView2Tests : IDisposable
         public void SetBounds(Rectangle bounds) => Bounds = bounds;
         public void SetVisible(bool visible) => Visible = visible;
         public void SetZoomFactor(double zoomFactor) => Zoom = zoomFactor;
+        public nint Parent { get; private set; }
+        public void SetParent(nint parentView) => Parent = parentView;
+        public Size GetParentSize() => new(640, 480);
+        public void RunEventsUntil(Task task) => task.Wait();
         public void MoveFocus(CoreWebView2MoveFocusReason reason) => Focus = reason;
         public void Dispose() => Disposed = true;
     }

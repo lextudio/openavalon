@@ -59,6 +59,13 @@ internal static unsafe partial class ObjC
         ? SendRectIntel(view, Sel("bounds"))
         : SendRect(view, Sel("bounds"));
 
+    /// <summary>Runs the run loop of this thread in its default mode, for at most the given time or one event.</summary>
+    internal static void RunLoopOnce(double seconds) => CFRunLoopRunInMode(
+        *(nint*)NativeLibrary.GetExport(NativeLibrary.Load(CoreFoundation), "kCFRunLoopDefaultMode"), seconds, 1);
+
+    [LibraryImport(CoreFoundation)]
+    private static partial int CFRunLoopRunInMode(nint mode, double seconds, byte returnAfterSourceHandled);
+
     [LibraryImport(Library, EntryPoint = "objc_autoreleasePoolPush")]
     internal static partial nint PushPool();
 

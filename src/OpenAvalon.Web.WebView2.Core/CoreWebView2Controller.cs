@@ -24,20 +24,47 @@ public class CoreWebView2Controller
     private bool _isVisible = true;
     private double _zoomFactor = 1;
     private bool _closed;
+    private IntPtr _parentWindow;
 
     internal CoreWebView2Controller(CoreWebView2 webView, IWebViewBackend backend, IntPtr parentWindow)
     {
         CoreWebView2 = webView;
         _backend = backend;
-        ParentWindow = parentWindow;
+        _parentWindow = parentWindow;
         webView.FocusChanged = focused => (focused ? GotFocus : LostFocus)?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal IWebViewBackend Backend
+    {
+        get
+        {
+            ThrowIfClosed();
+            return _backend;
+        }
     }
 
     /// <summary>The page inside this view.</summary>
     public CoreWebView2 CoreWebView2 { get; }
 
-    /// <summary>The native view the web view is in.</summary>
-    public IntPtr ParentWindow { get; }
+    /// <summary>The native view the web view is in. Set to move the web view into another one.</summary>
+    public IntPtr ParentWindow
+    {
+        get => _parentWindow;
+        set
+        {
+            ThrowIfClosed();
+            if (value == IntPtr.Zero)
+            {
+                throw new ArgumentException("A web view needs a parent view.", nameof(value));
+            }
+
+            if (_parentWindow != value)
+            {
+                _parentWindow = value;
+                _backend.SetParent(value);
+            }
+        }
+    }
 
     /// <summary>Where the web view is inside its parent, in the parent's coordinates.</summary>
     public Rectangle Bounds

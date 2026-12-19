@@ -69,6 +69,21 @@ public interface IWebViewBackend : IDisposable
     /// <summary>Sets the zoom of the page, 1 for 100%.</summary>
     void SetZoomFactor(double zoomFactor);
 
+    /// <summary>The size of the parent view in the units of the bounds.</summary>
+    Size GetParentSize();
+
+    /// <summary>Moves the web view into another native parent view; its bounds count in the new parent.</summary>
+    void SetParent(nint parentView);
+
+    /// <summary>
+    /// Runs the events of the platform on this thread until the task has ended, for a host that cannot return before
+    /// the web view has answered.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A script of the page waits for the host (a script dialog): the page answers nothing until the host returns.
+    /// </exception>
+    void RunEventsUntil(Task task);
+
     /// <summary>Gives the web view the keyboard focus.</summary>
     void MoveFocus(CoreWebView2MoveFocusReason reason);
 }

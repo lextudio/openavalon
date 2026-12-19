@@ -228,6 +228,13 @@ public class CoreWebView2 : IWebViewBackendClient
         }
     }
 
+    internal string ExecuteScriptAndWait(string javaScript)
+    {
+        Task<string> result = ExecuteScriptAsync(javaScript);
+        Backend.RunEventsUntil(result);
+        return result.GetAwaiter().GetResult();
+    }
+
     void IWebViewBackendClient.FocusChanged(bool focused) => FocusChanged?.Invoke(focused);
 
     string? IWebViewBackendClient.ScriptDialogOpening(string uri, CoreWebView2ScriptDialogKind kind, string message, string defaultText)
