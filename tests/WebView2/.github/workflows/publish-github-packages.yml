@@ -1,0 +1,42 @@
+name: Publish to GitHub Packages
+
+# A tag such as v0.1.0-preview.1 publishes that version. Run by hand, it publishes the version in the project file.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test tests/LeXtudio.Web.WebView2.Core.Tests -c Release
+
+      - name: Pack
+        run: |
+          version=()
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=("-p:Version=${GITHUB_REF_NAME#v}"); fi
+          dotnet pack src/LeXtudio.Web.WebView2.Core/LeXtudio.Web.WebView2.Core.csproj -c Release -o artifacts "${version[@]}"
+
+      - name: Push
+        run: >
+          dotnet nuget push "artifacts/*.nupkg"
+          --source https://nuget.pkg.github.com/lextudio/index.json
+          --api-key "${{ secrets.GITHUB_TOKEN }}"
+          --skip-duplicate
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/*

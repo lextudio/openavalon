@@ -15,6 +15,9 @@
     <Company>LeXtudio</Company>
     <Description>An open-source counterpart of Microsoft.Web.WebView2.Core for every platform: the WebView2 API over the platform's own web view (WebView2 runtime, WKWebView, Android WebView, WebKit on Linux). No dependency on a UI framework.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- GitHub Packages files the package under the repository it names. -->
+    <RepositoryUrl>https://github.com/lextudio/WebView2Core</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
