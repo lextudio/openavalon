@@ -7,6 +7,7 @@ using LeXtudio.DevFlow.Agent.WinForms;
 using LeXtudio.Web.WebView2.Core;
 using Microsoft.Maui.DevFlow.Agent.Core;
 using Microsoft.Web.WebView2.Core;
+using LeXtudio.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace WinFormsProbe;
@@ -16,6 +17,29 @@ namespace WinFormsProbe;
 public static class ProbeActions
 {
     internal static WebView2? WebView { get; set; }
+
+    internal static WebBrowser? Browser { get; set; }
+
+    [DevFlowAction("probe.browser", Description = "What the WebBrowser control shows, read through its document")]
+    public static string BrowserState()
+    {
+        if (Browser is not { IsDisposed: false } browser)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = "The WebBrowser control is not there." });
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            url = browser.Url?.ToString(),
+            title = browser.DocumentTitle,
+            readyState = browser.ReadyState.ToString(),
+            elements = browser.Document?.All.Count,
+            body = browser.Document?.Body?.InnerText,
+            pageSize = browser.Document?.Window?.Size.ToString(),
+            bounds = browser.FindForm() is { } form ? form.RectangleToClient(browser.RectangleToScreen(browser.ClientRectangle)).ToString() : null,
+        });
+    }
 
     [DevFlowAction("probe.state", Description = "Where the WebView2 control is, what it shows, and how wide its page is")]
     public static string State()
@@ -161,13 +185,23 @@ internal static class Program
                 await IsPlaced("shown again with its container");
                 Check("hidden with its container", hidden == "\"hidden\"", hidden);
 
+                webView.Dispose();
+                Check("disposed", webView.CoreWebView2 == null);
+                panel.Controls.Remove(webView);
+
+                // Windows Forms' own control, on the same engine.
+                using IDisposable registration = WebBrowserOnCore.Register();
+                var browser = new WebBrowser { Dock = DockStyle.Fill };
+                ProbeActions.Browser = browser;
+                await RunBrowser(panel, browser, server);
+
                 if (int.TryParse(Environment.GetEnvironmentVariable("WINFORMSPROBE_HOLD"), out int hold))
                 {
                     await Task.Delay(hold * 1000); // for a look at the form
                 }
 
-                webView.Dispose();
-                Check("disposed", webView.CoreWebView2 == null);
+                browser.Dispose();
+                Check("WebBrowser: disposed", browser.IsDisposed && browser.Document == null);
             }
             catch (Exception e)
             {
@@ -186,6 +220,122 @@ internal static class Program
             ExitThread();
         }
 
+        private static async Task RunBrowser(Panel panel, WebBrowser browser, Server server)
+        {
+            var events = new List<string>();
+            browser.Navigating += (_, e) => events.Add("navigating " + e.Url.AbsolutePath);
+            browser.Navigated += (_, e) => events.Add("navigated " + e.Url.AbsolutePath);
+            browser.DocumentCompleted += (_, e) => events.Add("completed " + e.Url.AbsolutePath);
+            int titles = 0, backChanges = 0;
+            browser.DocumentTitleChanged += (_, _) => titles++;
+            browser.CanGoBackChanged += (_, _) => backChanges++;
+            var host = new ScriptingHost();
+            browser.ObjectForScripting = host;
+
+            Check("WebBrowser: nothing before a navigation", browser.Document == null && browser.Url == null && browser.ReadyState == WebBrowserReadyState.Uninitialized);
+            browser.Navigate(server.Url + "w"); // before the control is in a form
+            panel.Controls.Add(browser);
+            await Until(() => events.Contains("completed /w"));
+            Check("WebBrowser: events of a navigation", string.Join("; ", events) == "navigating /w; navigated /w; completed /w", string.Join("; ", events));
+            Check("WebBrowser: state", browser.ReadyState == WebBrowserReadyState.Complete && !browser.IsBusy && browser.DocumentTitle == "W" && titles > 0
+                && browser.Url?.AbsolutePath == "/w" && browser.DocumentType == "text/html" && browser.EncryptionLevel == WebBrowserEncryptionLevel.Insecure
+                && browser.Version > new Version(0, 0),
+                $"{browser.ReadyState} {browser.IsBusy} {browser.DocumentTitle} {titles} {browser.Url} {browser.DocumentType} {browser.EncryptionLevel} {browser.Version}");
+
+            HtmlDocument document = browser.Document!;
+            await Task.Delay(300);
+            Size page = document.Window!.Size;
+            double scale = browser.DeviceDpi / 96.0;
+            Check("WebBrowser: placed", Math.Abs(page.Width * scale - browser.Width) <= scale && Math.Abs(page.Height * scale - browser.Height) <= scale && browser.Width > 100,
+                $"{page} at {scale} / {browser.Size}");
+
+            HtmlElement paragraph = document.GetElementById("p")!;
+            Check("document: reads", document.Title == "W" && document.Url?.AbsolutePath == "/w" && document.Body?.TagName == "BODY"
+                && paragraph.InnerText == "text" && paragraph.GetAttribute("name") == "para" && paragraph.Parent == document.Body
+                && document.GetElementsByTagName("p").Count == 1 && document.Links.Count == 1 && document.All.Count > 5
+                && document.BackColor.ToArgb() == Color.FromArgb(0x10, 0x20, 0x30).ToArgb() && document.GetElementById("none") == null
+                && document.All["p"] == paragraph && document.Window.Url == document.Url,
+                $"{document.Title} {document.Url} {document.Body?.TagName} {paragraph.InnerText} {paragraph.GetAttribute("name")} {document.Links.Count} {document.All.Count} {document.BackColor}");
+
+            paragraph.InnerHtml = "<b>bold</b>";
+            paragraph.SetAttribute("title", "tip");
+            paragraph.Style = "color: red;";
+            HtmlElement added = document.CreateElement("span")!;
+            added.InnerText = "new";
+            added.Id = "added";
+            document.Body!.AppendChild(added);
+            document.Title = "W2";
+            Check("document: writes", paragraph.FirstChild?.TagName == "B" && paragraph.GetAttribute("title") == "tip" && paragraph.Style.Contains("red")
+                && document.GetElementById("added")?.InnerText == "new" && added.Parent == document.Body && document.Title == "W2" && paragraph.OuterHtml.StartsWith("<p"),
+                $"{paragraph.OuterHtml} | {paragraph.Style} | {document.GetElementById("added")?.OuterHtml} | {document.Title}");
+
+            Check("document: InvokeScript", Equals(document.InvokeScript("add", [2, 3]), 5) && Equals(document.InvokeScript("join", ["a", "b"]), "ab")
+                && document.InvokeScript("missing") == null, $"{document.InvokeScript("add", [2, 3])} {document.InvokeScript("join", ["a", "b"])}");
+            Check("window.external", Equals(document.InvokeScript("callHost"), 42) && Equals(document.InvokeScript("hostName"), "host") && host.Calls == 1,
+                $"{document.InvokeScript("hostName")} {host.Calls}");
+
+            HtmlElement button = document.GetElementById("btn")!;
+            string? clicked = null;
+            int plain = 0;
+            button.Click += (sender, e) => clicked = e.EventType + " " + (sender as HtmlElement)?.Id;
+            button.AttachEventHandler("onclick", (_, _) => plain++);
+            button.InvokeMember("click");
+            await Until(() => clicked != null && plain == 1);
+            Check("element: event", clicked == "click btn" && plain == 1 && document.Title == "clicked", $"{clicked} {plain} {document.Title}");
+
+            // Without scroll bars the document hides what overflows; what the page had set comes back with them.
+            const string settings = "String(__lwf.menu) + ' ' + document.documentElement.style.overflow";
+            object? untouched = document.InvokeScript("eval", ["document.documentElement.style.overflow = 'scroll'; " + settings]);
+            browser.IsWebBrowserContextMenuEnabled = false;
+            browser.ScrollBarsEnabled = false;
+            object? off = document.InvokeScript("eval", [settings]);
+            browser.IsWebBrowserContextMenuEnabled = true;
+            browser.ScrollBarsEnabled = true;
+            object? on = document.InvokeScript("eval", [settings]);
+            Check("WebBrowser: page settings", Equals(untouched, "true scroll") && Equals(off, "false hidden") && Equals(on, "true scroll"), $"{untouched} | {off} | {on}");
+
+            events.Clear();
+            browser.Navigate(server.Url + "a");
+            await Until(() => events.Contains("completed /a"));
+            Check("WebBrowser: history", browser.CanGoBack && !browser.CanGoForward && backChanges == 1 && browser.Document != document
+                && paragraph.InnerText.Length == 0 && document.Title.Length == 0 && document.Window.History!.Length == 0 && browser.Document!.Window!.History!.Length == 2,
+                $"{browser.CanGoBack} {browser.CanGoForward} {backChanges} {paragraph.InnerText} {browser.Document?.Window?.History?.Length}");
+            Check("WebBrowser: GoBack", browser.GoBack());
+            await Until(() => browser.Url?.AbsolutePath == "/w" && browser.CanGoForward);
+            Check("WebBrowser: went back", browser.Url?.AbsolutePath == "/w" && browser.CanGoForward && !browser.CanGoBack && !browser.GoBack(), browser.Url?.ToString());
+
+            WebBrowserNavigatingEventHandler cancel = (_, e) => e.Cancel = e.Url.AbsolutePath == "/b";
+            browser.Navigating += cancel;
+            events.Clear();
+            browser.Navigate(server.Url + "b");
+            await Task.Delay(700);
+            browser.Navigating -= cancel;
+            Check("WebBrowser: a cancelled navigation", browser.Url?.AbsolutePath == "/w" && !events.Contains("navigated /b") && !browser.IsBusy, string.Join("; ", events));
+
+            events.Clear();
+            browser.Navigate(server.Url + "echo", null, Encoding.UTF8.GetBytes("k=v"), "Content-Type: application/x-www-form-urlencoded\r\n");
+            await Until(() => events.Contains("completed /echo"));
+            Check("WebBrowser: post", browser.Document?.GetElementById("got")?.InnerText == "POST k=v", browser.Document?.Body?.InnerText);
+
+            events.Clear();
+            browser.DocumentText = "<title>T</title><p id='t'>typed</p>";
+            await Until(() => events.Any(e => e.StartsWith("completed")) && browser.DocumentTitle == "T");
+            using (var reader = new StreamReader(browser.DocumentStream!))
+            {
+                string text = reader.ReadToEnd();
+                Check("WebBrowser: DocumentText", browser.DocumentTitle == "T" && browser.DocumentText.Contains("typed") && text == browser.DocumentText
+                    && browser.Document?.GetElementById("t")?.InnerText == "typed", browser.DocumentText);
+            }
+
+            panel.Visible = false;
+            await Task.Delay(300);
+            object? hidden = browser.Document!.InvokeScript("eval", ["document.visibilityState"]);
+            panel.Visible = true;
+            await Task.Delay(300);
+            Check("WebBrowser: hidden and shown with its container", Equals(hidden, "hidden")
+                && Equals(browser.Document.InvokeScript("eval", ["document.visibilityState"]), "visible"), hidden?.ToString());
+        }
+
         private static async Task Until(Func<bool> condition, int seconds = 15)
         {
             DateTime end = DateTime.UtcNow.AddSeconds(seconds);
@@ -193,6 +343,20 @@ internal static class Program
             {
                 await Task.Delay(50);
             }
+        }
+    }
+
+    /// <summary>What the page reaches as window.external.</summary>
+    public sealed class ScriptingHost
+    {
+        public int Calls { get; private set; }
+
+        public string Name => "host";
+
+        public int Twice(int value)
+        {
+            Calls++;
+            return value * 2;
         }
     }
 
@@ -226,8 +390,20 @@ internal static class Program
                     return;
                 }
 
+                string posted = context.Request.HasEntityBody ? new StreamReader(context.Request.InputStream).ReadToEnd() : string.Empty;
                 string body = context.Request.Url!.AbsolutePath switch
                 {
+                    "/w" => """
+                        <title>W</title><body bgcolor="#102030"><p id="p" name="para">text</p><input id="in" value="v">
+                        <button id="btn" onclick="document.title='clicked'">B</button><a href="/a">link</a>
+                        <script>
+                        function add(a, b) { return a + b; }
+                        function join(a, b) { return a + b; }
+                        function callHost() { return window.external.Twice(21); }
+                        function hostName() { return window.external.Name; }
+                        </script></body>
+                        """,
+                    "/echo" => $"<title>E</title><p id=\"got\">{context.Request.HttpMethod} {WebUtility.HtmlEncode(posted)}</p>",
                     "/a" => "<title>A</title><p>a</p>",
                     "/b" => "<title>B</title><p>b</p>",
                     _ => "<title>Other</title>",

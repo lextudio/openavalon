@@ -165,6 +165,12 @@ public static class WebBrowserOnCore
                 CoreWebView2 webView = controller.CoreWebView2;
                 webView.Settings.AreDefaultScriptDialogsEnabled = false; // WPF shows them, and window.external comes through prompt()
                 await webView.AddScriptToExecuteOnDocumentCreatedAsync(documentScript);
+                if (_disposed)
+                {
+                    controller.Close(); // disposed while the script was added
+                    return;
+                }
+
                 webView.NavigationStarting += (_, e) =>
                 {
                     (_starting, _startingUri) = (e.NavigationId, e.Uri);
@@ -189,6 +195,10 @@ public static class WebBrowserOnCore
                         url = e.NavigationId == _starting ? _startingUri : url;
                         _hasNavigated = true;
                         client.Navigated(url);
+                        if (_disposed)
+                        {
+                            return; // a handler of the application has disposed the control
+                        }
                     }
 
                     client.LoadCompleted(url);
