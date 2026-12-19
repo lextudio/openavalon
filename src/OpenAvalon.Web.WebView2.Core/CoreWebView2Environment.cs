@@ -57,6 +57,18 @@ public class CoreWebView2Environment
         (WebViewBackends.Current ?? throw new PlatformNotSupportedException(
             "No web view backend is registered for this platform (WebViewBackends.Register).")).BrowserVersionString;
 
+    /// <summary>Makes a request for <see cref="CoreWebView2.NavigateWithWebResourceRequest"/>.</summary>
+    /// <param name="uri">The address.</param>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="postData">The body; null for none.</param>
+    /// <param name="headers">The headers, one a line as <c>Name: value</c>; null or empty for none.</param>
+    public CoreWebView2WebResourceRequest CreateWebResourceRequest(string uri, string method, Stream? postData, string? headers)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        ArgumentException.ThrowIfNullOrEmpty(method);
+        return new CoreWebView2WebResourceRequest(uri, method, postData, headers);
+    }
+
     /// <summary>Creates a web view inside a native parent view (an HWND on Windows, an NSView on macOS, ...).</summary>
     public async Task<CoreWebView2Controller> CreateCoreWebView2ControllerAsync(IntPtr parentWindow)
     {

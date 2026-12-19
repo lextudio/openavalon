@@ -55,6 +55,19 @@ public class CoreWebView2 : IWebViewBackendClient
     /// <summary>The page called <c>window.chrome.webview.postMessage</c>.</summary>
     public event EventHandler<CoreWebView2WebMessageReceivedEventArgs>? WebMessageReceived;
 
+    /// <summary>
+    /// A script calls <c>alert</c>, <c>confirm</c> or <c>prompt</c> while
+    /// <see cref="CoreWebView2Settings.AreDefaultScriptDialogsEnabled"/> is false: the host shows its own dialog, or
+    /// none. The script waits until the handlers return.
+    /// </summary>
+    public event EventHandler<CoreWebView2ScriptDialogOpeningEventArgs>? ScriptDialogOpening;
+
+    /// <summary>
+    /// The page wants an address in a new window (a link with a target, <c>window.open</c>). Left unhandled, the
+    /// backend decides: WebKit backends open an http or https link the user clicked in the system's browser.
+    /// </summary>
+    public event EventHandler<CoreWebView2NewWindowRequestedEventArgs>? NewWindowRequested;
+
     private IWebViewBackend Backend => _backend ?? throw new InvalidOperationException("The web view is closed.");
 
     internal void Attach(IWebViewBackend backend)
@@ -76,6 +89,27 @@ public class CoreWebView2 : IWebViewBackendClient
         }
 
         Backend.Navigate(uri);
+    }
+
+    /// <summary>Starts loading an address with an HTTP method, headers and a body (a form post).</summary>
+    /// <exception cref="ArgumentException">The address is not an absolute URI.</exception>
+    public void NavigateWithWebResourceRequest(CoreWebView2WebResourceRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!Uri.TryCreate(request.Uri, UriKind.Absolute, out _))
+        {
+            throw new ArgumentException("The address must be an absolute URI.", nameof(request));
+        }
+
+        byte[]? body = null;
+        if (request.Content is { } content)
+        {
+            using var copy = new MemoryStream();
+            content.CopyTo(copy);
+            body = copy.ToArray();
+        }
+
+        Backend.Navigate(request.Uri, request.Method, request.Headers.ToArray(), body);
     }
 
     /// <summary>Shows a document given as HTML text.</summary>
@@ -195,4 +229,18 @@ public class CoreWebView2 : IWebViewBackendClient
     }
 
     void IWebViewBackendClient.FocusChanged(bool focused) => FocusChanged?.Invoke(focused);
+
+    string? IWebViewBackendClient.ScriptDialogOpening(string uri, CoreWebView2ScriptDialogKind kind, string message, string defaultText)
+    {
+        var args = new CoreWebView2ScriptDialogOpeningEventArgs(uri, kind, message, defaultText);
+        ScriptDialogOpening?.Invoke(this, args);
+        return args.IsAccepted ? (kind == CoreWebView2ScriptDialogKind.Prompt ? args.ResultText ?? string.Empty : string.Empty) : null;
+    }
+
+    bool IWebViewBackendClient.NewWindowRequested(string uri, bool isUserInitiated)
+    {
+        var args = new CoreWebView2NewWindowRequestedEventArgs(uri, isUserInitiated);
+        NewWindowRequested?.Invoke(this, args);
+        return args.Handled;
+    }
 }

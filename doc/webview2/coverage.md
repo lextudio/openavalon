@@ -4,7 +4,7 @@
 
 Works, and checked by `samples/MacProbe`:
 
-- `Navigate`, `NavigateToString`, `Reload`, `Stop`, `GoBack`, `GoForward`, `Source`, `DocumentTitle`, `CanGoBack`,
+- `Navigate`, `NavigateWithWebResourceRequest` (method, headers, body), `NavigateToString`, `Reload`, `Stop`, `GoBack`, `GoForward`, `Source`, `DocumentTitle`, `CanGoBack`,
   `CanGoForward`.
 - `NavigationStarting` (cancellable; a server redirect raises it again with the same id and `IsRedirected`),
   `SourceChanged`, `ContentLoading`, `HistoryChanged`, `DocumentTitleChanged`, `NavigationCompleted` with the HTTP
@@ -13,6 +13,8 @@ Works, and checked by `samples/MacProbe`:
 - `AddScriptToExecuteOnDocumentCreatedAsync`, `RemoveScriptToExecuteOnDocumentCreated`.
 - `window.chrome.webview.postMessage` and its `message` event, `WebMessageReceived`, `PostWebMessageAsJson`,
   `PostWebMessageAsString`.
+- `ScriptDialogOpening` while `AreDefaultScriptDialogsEnabled` is off (no deferral: the handlers answer before they
+  return), `NewWindowRequested` for a link with a target (`Handled`; there is no `NewWindow` to set).
 - Settings: `IsScriptEnabled` (the page's scripts; the host's still run), `IsWebMessageEnabled`, `UserAgent`,
   `AreDevToolsEnabled` (macOS 13.3 or later), `IsZoomControlEnabled`, `AreDefaultScriptDialogsEnabled`.
 - Controller: `Bounds`, `IsVisible`, `ZoomFactor`, `MoveFocus`, `Close`.
@@ -27,6 +29,7 @@ Differences from WebView2:
   return at once, as with `AreDefaultScriptDialogsEnabled` off.
 - `IsScriptEnabled` applies from the next navigation.
 - Messages and document scripts reach the top document only, not frames.
+- A new window that no handler takes opens in the system's browser when the user clicked an http or https link;
+  WebView2 opens a window of its own.
 
-Not there yet: `GotFocus` / `LostFocus`, `AreDefaultContextMenusEnabled`, new windows (a link that opens one does
-nothing), downloads, request interception, cookies, host objects, permissions.
+Not there yet: `GotFocus` / `LostFocus`, `AreDefaultContextMenusEnabled`, `window.open`, downloads, request interception, cookies, host objects, permissions.

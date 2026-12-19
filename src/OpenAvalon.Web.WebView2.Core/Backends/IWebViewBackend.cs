@@ -24,6 +24,9 @@ public interface IWebViewBackend : IDisposable
     /// <summary>Starts loading an absolute address.</summary>
     void Navigate(string uri);
 
+    /// <summary>Starts loading an address with an HTTP method, headers and a body.</summary>
+    void Navigate(string uri, string method, IReadOnlyList<KeyValuePair<string, string>> headers, byte[]? body);
+
     /// <summary>Shows a document given as HTML text.</summary>
     void NavigateToString(string html);
 
@@ -97,6 +100,17 @@ public interface IWebViewBackendClient
 
     /// <summary>The web view got or lost the keyboard focus.</summary>
     void FocusChanged(bool focused);
+
+    /// <summary>
+    /// A script asks for a dialog while the engine's own dialogs are off
+    /// (<see cref="CoreWebView2Settings.AreDefaultScriptDialogsEnabled"/>).
+    /// </summary>
+    /// <returns>The text to answer with when the host accepted the dialog (empty for alert and confirm), else null.</returns>
+    string? ScriptDialogOpening(string uri, CoreWebView2ScriptDialogKind kind, string message, string defaultText);
+
+    /// <summary>The page wants an address in a new window.</summary>
+    /// <returns>True when the host deals with it; false leaves it to the backend.</returns>
+    bool NewWindowRequested(string uri, bool isUserInitiated);
 }
 
 /// <summary>What a backend is created with.</summary>

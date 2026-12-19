@@ -141,6 +141,36 @@ internal static partial class Program
         Navigate(() => webView.Reload());
         Check("page scripts on", Wait(webView.ExecuteScriptAsync("document.body.dataset.ran || 'no'")) == "\"yes\"");
 
+        // A form post with a header.
+        Navigate(() => webView.NavigateWithWebResourceRequest(environment.CreateWebResourceRequest(
+            server.Url + "echo", "POST", new MemoryStream(Encoding.UTF8.GetBytes("a=1&b=2")), "X-Probe: yes\r\nContent-Type: application/x-www-form-urlencoded")));
+        string echo = Wait(webView.ExecuteScriptAsync("document.body.textContent"));
+        Check("post", echo == "\"POST yes a=1&b=2\"", echo);
+
+        // Script dialogs go to the host while the engine's own are off.
+        var dialogs = new List<string>();
+        webView.ScriptDialogOpening += (_, e) =>
+        {
+            dialogs.Add($"{e.Kind} {e.Message} {e.DefaultText}");
+            if (e.Message != "no") e.Accept();
+            if (e.Kind == CoreWebView2ScriptDialogKind.Prompt) e.ResultText = "typed";
+        };
+        string answers = Wait(webView.ExecuteScriptAsync("[alert('hello'), confirm('sure'), confirm('no'), prompt('name', 'd'), prompt('no', 'd')]"));
+        Check("dialogs", answers == "[null,true,false,\"typed\",null]" &&
+            dialogs.SequenceEqual(["Alert hello ", "Confirm sure ", "Confirm no ", "Prompt name d", "Prompt no d"]), answers + " | " + Join(dialogs));
+
+        // A link into a new window: the host takes it, and the page stays.
+        var windows = new List<string>();
+        webView.NewWindowRequested += (_, e) =>
+        {
+            windows.Add(Path(e.Uri));
+            e.Handled = true; // else the backend opens the system's browser
+        };
+        Navigate(() => webView.Navigate(server.Url + "a"));
+        Wait(webView.ExecuteScriptAsync("document.body.insertAdjacentHTML('beforeend', '<a id=l target=_blank href=/missing>x</a>'); document.getElementById('l').click()"));
+        Pump(() => windows.Count > 0, 5);
+        Check("new window", windows.SequenceEqual(["/missing"]) && webView.Source == server.Url + "a", Join(windows) + " | " + webView.Source);
+
         // The view.
         controller.ZoomFactor = 1.25;
         controller.IsVisible = false;
@@ -219,6 +249,8 @@ internal static partial class Program
                             "window.chrome.webview.postMessage({ echo: e.data }));</script>",
                         "/scripted" => "<title>Scripted</title><body><script>document.body.dataset.ran = 'yes';</script></body>",
                         "/missing" => "<title>Missing</title><p>404</p>",
+                        "/echo" => $"{context.Request.HttpMethod} {context.Request.Headers["X-Probe"]} " +
+                            new StreamReader(context.Request.InputStream).ReadToEnd(),
                         _ => "<title>Other</title>",
                     };
                     if (path == "/redirect")

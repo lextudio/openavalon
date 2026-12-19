@@ -185,6 +185,51 @@ public sealed class CoreWebView2Tests : IDisposable
     }
 
     [Fact]
+    public async Task ARequestCarriesItsMethodHeadersAndBody()
+    {
+        var (controller, backend) = await CreateAsync();
+        CoreWebView2WebResourceRequest request = controller.CoreWebView2.Environment.CreateWebResourceRequest(
+            "https://example.test/form", "POST", new MemoryStream([1, 2, 3]), "Content-Type: text/plain\r\nX-One: 1\r\nx-one: 2");
+        Assert.Equal("2", request.Headers.GetHeader("X-ONE"));
+        request.Headers.RemoveHeader("content-type");
+        request.Headers.SetHeader("X-Two", "b");
+
+        controller.CoreWebView2.NavigateWithWebResourceRequest(request);
+
+        Assert.Equal(("https://example.test/form", "POST", "X-One=2;X-Two=b"), (backend.Request!.Value.Uri, backend.Request.Value.Method, backend.Request.Value.Headers));
+        Assert.Equal([1, 2, 3], backend.Request.Value.Body);
+        Assert.Throws<KeyNotFoundException>(() => request.Headers.GetHeader("Content-Type"));
+    }
+
+    [Fact]
+    public async Task TheHostAnswersScriptDialogs()
+    {
+        var (controller, backend) = await CreateAsync();
+        CoreWebView2 webView = controller.CoreWebView2;
+        Assert.Null(backend.Client.ScriptDialogOpening("https://example.test/", CoreWebView2ScriptDialogKind.Confirm, "sure?", ""));
+
+        webView.ScriptDialogOpening += (_, e) =>
+        {
+            if (e.Message != "no") e.Accept();
+            if (e.Kind == CoreWebView2ScriptDialogKind.Prompt) e.ResultText = e.DefaultText + "!";
+        };
+
+        Assert.Equal("", backend.Client.ScriptDialogOpening("https://example.test/", CoreWebView2ScriptDialogKind.Confirm, "sure?", ""));
+        Assert.Equal("d!", backend.Client.ScriptDialogOpening("https://example.test/", CoreWebView2ScriptDialogKind.Prompt, "name", "d"));
+        Assert.Null(backend.Client.ScriptDialogOpening("https://example.test/", CoreWebView2ScriptDialogKind.Prompt, "no", "d"));
+    }
+
+    [Fact]
+    public async Task TheHostMayTakeANewWindow()
+    {
+        var (controller, backend) = await CreateAsync();
+        Assert.False(backend.Client.NewWindowRequested("https://example.test/new", true));
+        controller.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = e.IsUserInitiated;
+        Assert.True(backend.Client.NewWindowRequested("https://example.test/new", true));
+        Assert.False(backend.Client.NewWindowRequested("https://example.test/new", false));
+    }
+
+    [Fact]
     public async Task AClosedWebViewRefusesCalls()
     {
         var (controller, backend) = await CreateAsync();
@@ -246,6 +291,14 @@ public sealed class CoreWebView2Tests : IDisposable
             DocumentTitle = uri[(uri.LastIndexOf('/') + 1)..];
             client.DocumentTitleChanged();
             client.NavigationCompleted(id, true, 200, CoreWebView2WebErrorStatus.Unknown);
+        }
+
+        public (string Uri, string Method, string Headers, byte[]? Body)? Request { get; private set; }
+
+        public void Navigate(string uri, string method, IReadOnlyList<KeyValuePair<string, string>> headers, byte[]? body)
+        {
+            Request = (uri, method, string.Join(";", headers.Select(h => h.Key + "=" + h.Value)), body);
+            Navigate(uri);
         }
 
         public void NavigateToString(string html) => Navigate("about:blank");

@@ -181,6 +181,34 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         Send(View, Sel("loadRequest:"), Send(Class("NSURLRequest"), Sel("requestWithURL:"), address));
     }
 
+    public void Navigate(string uri, string method, IReadOnlyList<KeyValuePair<string, string>> headers, byte[]? body)
+    {
+        using var pool = new Pool();
+        nint address = Send(Class("NSURL"), Sel("URLWithString:"), NSString(uri));
+        if (address == 0)
+        {
+            throw new ArgumentException("The system does not accept the address " + uri, nameof(uri));
+        }
+
+        nint request = Send(Class("NSMutableURLRequest"), Sel("requestWithURL:"), address);
+        Send(request, Sel("setHTTPMethod:"), NSString(method));
+        foreach ((string name, string value) in headers)
+        {
+            Send(request, Sel("setValue:forHTTPHeaderField:"), NSString(value), NSString(name));
+        }
+
+        if (body != null)
+        {
+            fixed (byte* bytes = body)
+            {
+                Send(request, Sel("setHTTPBody:"), Send(Class("NSData"), Sel("dataWithBytes:length:"), (nint)bytes, body.Length));
+            }
+        }
+
+        _hostRequested = true;
+        Send(View, Sel("loadRequest:"), request);
+    }
+
     public void NavigateToString(string html)
     {
         using var pool = new Pool();
@@ -551,7 +579,14 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             nint frame = Send(action, Sel("targetFrame"));
             if (frame == 0)
             {
-                // A new window: not offered yet (CoreWebView2.NewWindowRequested).
+                // A new window. The page stays where it is.
+                nint url = Send(Send(action, Sel("request")), Sel("URL"));
+                bool isUserInitiated = SendNInt(action, Sel("navigationType")) == LinkActivated;
+                if (Find(self) is { } owner && UrlToString(url) is { } address &&
+                    !owner._client.NewWindowRequested(address, isUserInitiated) && isUserInitiated)
+                {
+                    OpenExternally(url, address);
+                }
             }
             else if (SendBool(frame, Sel("isMainFrame")) == 0)
             {
@@ -576,6 +611,25 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
 
         // Here and below, the block must be called exactly once.
         ((delegate* unmanaged<nint, nint, nint, void>)((Block*)decision)->Invoke)(decision, allow ? 1 : 0, preferences);
+    }
+
+    // What a web browser shows only: a link must not start another program through another scheme.
+    private static void OpenExternally(nint url, string address)
+    {
+        if (!address.StartsWith("https:", StringComparison.OrdinalIgnoreCase) && !address.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            SendBool(Send(Class("NSWorkspace"), Sel("sharedWorkspace")), Sel("openURL:"), url);
+        }
+        else
+        {
+            SendVoid(Send(Class("UIApplication"), Sel("sharedApplication")), Sel("openURL:options:completionHandler:"), url,
+                Send(Class("NSDictionary"), Sel("dictionary")), 0, 0);
+        }
     }
 
     [UnmanagedCallersOnly]
@@ -660,7 +714,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     [UnmanagedCallersOnly]
     private static void OnAlert(nint self, nint command, nint view, nint text, nint frame, nint completed)
     {
-        Run(self, backend => backend.ShowDialog(ObjC.ToString(text) ?? string.Empty, cancel: false, null));
+        Run(self, backend => backend.ShowDialog(CoreWebView2ScriptDialogKind.Alert, ObjC.ToString(text) ?? string.Empty, null));
         ((delegate* unmanaged<nint, void>)((Block*)completed)->Invoke)(completed);
     }
 
@@ -668,7 +722,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     private static void OnConfirm(nint self, nint command, nint view, nint text, nint frame, nint completed)
     {
         bool isConfirmed = false;
-        Run(self, backend => isConfirmed = backend.ShowDialog(ObjC.ToString(text) ?? string.Empty, cancel: true, null) != null);
+        Run(self, backend => isConfirmed = backend.ShowDialog(CoreWebView2ScriptDialogKind.Confirm, ObjC.ToString(text) ?? string.Empty, null) != null);
         ((delegate* unmanaged<nint, byte, void>)((Block*)completed)->Invoke)(completed, isConfirmed ? (byte)1 : (byte)0);
     }
 
@@ -677,7 +731,8 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     {
         nint pool = PushPool();
         string? result = null;
-        Run(self, backend => result = backend.ShowDialog(ObjC.ToString(text) ?? string.Empty, cancel: true, ObjC.ToString(defaultText) ?? string.Empty));
+        Run(self, backend => result = backend.ShowDialog(
+            CoreWebView2ScriptDialogKind.Prompt, ObjC.ToString(text) ?? string.Empty, ObjC.ToString(defaultText) ?? string.Empty));
         ((delegate* unmanaged<nint, nint, void>)((Block*)completed)->Invoke)(completed, result == null ? 0 : NSString(result));
         PopPool(pool);
     }
@@ -685,12 +740,18 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     /// <summary>
     /// The engine's own dialog for alert, confirm and prompt, which WKWebView leaves to its host.
     /// </summary>
-    /// <returns>Null when the user cancelled or the dialogs are off; else the text typed, or an empty text.</returns>
-    private string? ShowDialog(string message, bool cancel, string? input)
+    /// <returns>Null when the dialog was cancelled or not accepted; else the text typed, or an empty text.</returns>
+    private string? ShowDialog(CoreWebView2ScriptDialogKind kind, string message, string? input)
     {
-        // Without a dialog, alert returns, confirm is false and prompt is null, as when the host of WebView2 handles
-        // the dialog and does nothing. On iOS the dialog is not offered yet.
-        if (_settings?.AreDefaultScriptDialogsEnabled == false || !OperatingSystem.IsMacOS())
+        bool cancel = kind != CoreWebView2ScriptDialogKind.Alert;
+        if (_settings?.AreDefaultScriptDialogsEnabled == false)
+        {
+            // The host's turn (CoreWebView2.ScriptDialogOpening).
+            return _client.ScriptDialogOpening(_source, kind, message, input ?? string.Empty);
+        }
+
+        // On iOS the dialog is not offered yet: alert returns, confirm is false and prompt is null.
+        if (!OperatingSystem.IsMacOS())
         {
             return cancel ? null : string.Empty;
         }
