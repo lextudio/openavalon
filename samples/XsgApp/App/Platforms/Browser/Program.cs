@@ -74,6 +74,8 @@ public static partial class Program
                 s_clipboard = text;
                 SetClipboard(text ?? "");
             });
+            // WPF's mouse cursor becomes the canvas's CSS cursor.
+            LibreWpfSurfaceHost.UsePlatformCursor(SetCursor);
             Console.WriteLine($"[XsgBrowser] started: {w}x{h} @{scale} format={context.SwapChainFormat} adapter={capabilities.AdapterName}");
             Install("#progpu-canvas");
             // The input method and text without a key, through TextCore's hidden textarea (BrowserTextInput.cs).
@@ -150,16 +152,24 @@ public static partial class Program
 
     // ---- Input, called by xsg-input.js. Coordinates are device pixels.
 
-    /// <summary>A touch or a pen. kind: 0 down, 1 move, 2 up, 3 leave.</summary>
+    /// <summary>A finger or a pen, by the page's pointer id. kind: 0 down, 1 move, 2 up, 3 cancel.</summary>
     [JSExport]
-    public static void Pointer(int kind, double x, double y)
+    public static void Pointer(int kind, int id, double x, double y, bool primary)
     {
         if (s_host == null) return;
+        // As the phone heads: every finger is a touch (pans, flicks, long presses), and the first one is also the pointer.
         switch (kind)
         {
-            case 0: s_textInput?.Focus(); s_host.PointerDown(x, y); break;
+            case 0: s_textInput?.Focus(); s_host.TouchDown(id, x, y); break;
+            case 1: s_host.TouchMove(id, x, y); break;
+            case 2 or 3: s_host.TouchUp(id, x, y); break;
+        }
+        if (!primary) return;
+        switch (kind)
+        {
+            case 0: s_host.PointerDown(x, y); break;
             case 1: s_host.PointerMove(x, y); break;
-            case 2: s_host.PointerUp(x, y); break;
+            case 2: s_host.PointerUp(x, y); s_host.PointerLeave(); break;
             case 3: s_host.PointerLeave(); break;
         }
     }
@@ -251,6 +261,9 @@ public static partial class Program
 
     [JSImport("query", "xsg-input")]
     private static partial string Query();
+
+    [JSImport("setCursor", "xsg-input")]
+    private static partial void SetCursor(string cursor);
 
     [JSImport("setClipboard", "xsg-input")]
     private static partial void SetClipboard(string text);

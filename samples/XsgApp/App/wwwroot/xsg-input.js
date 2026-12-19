@@ -44,21 +44,22 @@ export function install(selector) {
     const isMouse = e => e.pointerType === 'mouse';
 
     canvas.addEventListener('pointerdown', e => {
-      canvas.setPointerCapture(e.pointerId);
+      // A pointer the browser no longer tracks (or a synthetic one) cannot be captured; its events still count.
+      try { canvas.setPointerCapture(e.pointerId); } catch { }
       const [x, y] = at(e);
-      if (isMouse(e)) app.Mouse(1, x, y, button(e), modifiers(e)); else app.Pointer(0, x, y);
+      if (isMouse(e)) app.Mouse(1, x, y, button(e), modifiers(e)); else app.Pointer(0, e.pointerId, x, y, e.isPrimary);
       e.preventDefault();
     });
     canvas.addEventListener('pointermove', e => {
       const [x, y] = at(e);
-      if (isMouse(e)) app.Mouse(0, x, y, 0, modifiers(e)); else app.Pointer(1, x, y);
+      if (isMouse(e)) app.Mouse(0, x, y, 0, modifiers(e)); else if (e.buttons) app.Pointer(1, e.pointerId, x, y, e.isPrimary);
     });
     canvas.addEventListener('pointerup', e => {
       const [x, y] = at(e);
-      if (isMouse(e)) app.Mouse(2, x, y, button(e), modifiers(e)); else app.Pointer(2, x, y);
+      if (isMouse(e)) app.Mouse(2, x, y, button(e), modifiers(e)); else app.Pointer(2, e.pointerId, x, y, e.isPrimary);
     });
-    canvas.addEventListener('pointercancel', () => app.Pointer(3, 0, 0));
-    canvas.addEventListener('pointerleave', e => { if (isMouse(e)) app.Mouse(3, 0, 0, 0, 0); else app.Pointer(3, 0, 0); });
+    canvas.addEventListener('pointercancel', e => { const [x, y] = at(e); app.Pointer(3, e.pointerId, x, y, e.isPrimary); });
+    canvas.addEventListener('pointerleave', e => { if (isMouse(e)) app.Mouse(3, 0, 0, 0, 0); });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('wheel', e => {
       const [x, y] = at(e);
@@ -102,6 +103,17 @@ export function install(selector) {
 // WPF copied text: only allowed while handling a key or a click, which is when WPF copies.
 export function setClipboard(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+}
+// WPF's cursor, by the name of its Cursors member, as the canvas's CSS cursor.
+const cursors = {
+  Arrow: 'default', IBeam: 'text', Hand: 'pointer', Cross: 'crosshair', Wait: 'wait', AppStarting: 'progress',
+  No: 'not-allowed', Help: 'help', SizeAll: 'move', SizeWE: 'ew-resize', SizeNS: 'ns-resize', SizeNWSE: 'nwse-resize',
+  SizeNESW: 'nesw-resize', UpArrow: 'default', None: 'none', ScrollAll: 'all-scroll', ScrollWE: 'ew-resize',
+  ScrollNS: 'ns-resize', Pen: 'crosshair',
+};
+export function setCursor(name) {
+  const canvas = document.getElementById('progpu-canvas');
+  if (canvas) canvas.style.cursor = cursors[name] || 'default';
 }
 export function setStatus(text) { document.getElementById('status').textContent = text; }
 export function baseUri() { return document.baseURI; }

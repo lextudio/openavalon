@@ -51,6 +51,10 @@ Fixed for .NET 11 (2026-12-18):
   dictionaries, images, cursors, fonts); the four `ConfigurationManager.AppSettings` reads tolerate the missing
   configuration file; the last-resort family "Arial" resolves to a registered family when no stand-in is installed.
 - Sample: `LibreWPF.FluentSymbols.ttf` is served and registered like Inter, for the theme's glyphs.
+- Sample: the view's assemblies are referenced by path from its desktop output, which holds the packaged
+  `ProGPU.Backend.Native` (without the packed calls); the browser target references ProGPU's
+  `ProGPU.Backend.Native` project itself, or the packaged copy wins and the first long call fails with
+  `EntryPointNotFoundException: ..._packed`.
 
 Running it: the .NET dev host (`dotnet run -f net11.0-browser -p:XsgBrowser=true --no-build`) serves the
 fingerprinted `_framework` files but empty copies of `main.js` and `progpu-browser-host.js`; a static server over
@@ -81,8 +85,21 @@ Tried in Chromium on macOS (2026-12-18): typing, selection and editing keys, sel
 redo, a password box, a rich text box, composition (driven by scripted composition events, not by a real input
 method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the page. Through TextCore (2026-12-19):
 typing, composition in a text box and a rich text box, a dropped composition, text without a key, paste, Backspace,
-Tab and Enter. Not tried: a real input method,
-touch, Safari and Firefox. Mouse cursors are not forwarded.
+Tab and Enter. Not tried: a real input method, a real touch screen, Safari and Firefox.
+
+Touch goes as on a phone: every finger is a touch of the host (`TouchDown`/`TouchMove`/`TouchUp`, by the page's pointer
+id), and the primary one is also the pointer (`PointerDown`/`PointerMove`/`PointerUp`), so pans, flicks and long
+presses go through the same touch handling as on iOS and Android. Checked in Chromium with touch pointer events sent
+from a script: a tap checks a check box. The iOS simulator's Safari has no WebGPU adapter
+(`requestProGpuWebGpuDevice` fails with "No WebGPU adapter"), so the sample cannot be tried there; a device can.
+
+The mouse cursor WPF asks for becomes the canvas's CSS cursor: `LibreWpfSurfaceHost.UsePlatformCursor` (LibreWPF.Sdk)
+hands over the name of the `Cursors` member, for the window and for every popup, and `setCursor` in `xsg-input.js` maps
+it (`IBeam` to `text`, `Hand` to `pointer`, the sizing cursors to the `*-resize` ones). Checked in Chromium: `text`
+over a text box, `default` over a button. The hook is newer than the pinned LibreWPF.Sdk `0.1.0-preview.69.153.1`: until a
+published SDK has it, copy `LibreWPF/packaging/ProGPU.Wpf.Sdk/targets/LibreWPF.Sdk.SurfaceHost.cs` into
+`../XsgNativeAot/packages/librewpf.sdk/0.1.0-preview.69.153.1/targets/` before building the browser target, or it does
+not compile.
 
 The view is the content of a WPF `Window` that the host shows, as on a phone, not an element handed to the host. A
 window is what tells the host which element changed and what follows the system's light or dark appearance: given a

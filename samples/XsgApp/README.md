@@ -55,9 +55,10 @@ source root, because WPF hit-tests in the root's own untransformed space.
 | `App/Platforms/Desktop/` | ordinary WPF: a `Window` with `MainView`, presented by LibreWPF's own window host (`check` clicks once and exits 0) |
 | `App/App.cs` | the `Application`: `OnStartup` shows the main window; the phones run it from the entry point LibreWPF.Sdk generates (`UIWindowScene` and a `CAMetalLayer` view on iOS, an `Activity` with a `SurfaceView` on Android, both on Dawn) |
 | `App/Platforms/iOS/` | `Info.plist` only |
-| `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser; builds, does not run yet ([WASM.md](WASM.md)) |
+| `App/Platforms/Browser/`, `App/wwwroot/` | a WebGPU canvas through ProGPU.Browser on .NET 11, in the interpreter ([WASM.md](WASM.md)) |
 
-The packages are the published closure, unpatched: LibreWPF.Sdk `0.1.0-preview.69.153.1` (`global.json`) and the ProGPU
+The packages are the published closure, unpatched (the browser target excepted: it calls
+`LibreWpfSurfaceHost.UsePlatformCursor`, which the published 153.1 SDK does not have yet; see [WASM.md](WASM.md)): LibreWPF.Sdk `0.1.0-preview.69.153.1` (`global.json`) and the ProGPU
 `0.1.0-preview.70.153.1` packages it depends on, restored from OpenDevelop's synced feed (`NuGet.config`) into the NativeAOT
 sample's private `packages` folder. The XSG generator is a package of the same closure. To try an unpublished LibreWPF change, patch the
 rebuilt assembly or SDK file into that version's folder in `../XsgNativeAot/packages` (keep a `.orig`, as
@@ -211,5 +212,6 @@ On the emulator, Dawn needs one local patch first (gap 6 below); the alpha-mode 
 
 ## WebAssembly
 
-The browser target builds but stops at the first native text call. What was tried, and why it fails for now, is in
-[WASM.md](WASM.md).
+The browser target runs on .NET 11 in Mono's interpreter, with the keyboard, an input method (through TextCore), the
+clipboard, the mouse and its cursor, and touch (tried with scripted touch events only). How to build and serve it, what was tried in which browser, and what is
+still open (Mono AOT) is in [WASM.md](WASM.md).

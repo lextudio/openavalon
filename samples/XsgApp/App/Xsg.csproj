@@ -11,7 +11,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFrameworks>net10.0-desktop;net10.0-ios;net10.0-android</TargetFrameworks>
-    <!-- The browser target builds but does not run yet (../WASM.md), and its native link is slow: opt in with -p:XsgBrowser=true. -->
+    <!-- The browser target (../WASM.md) needs the wasm-tools workload, and its native link is slow: opt in with -p:XsgBrowser=true. -->
     <TargetFrameworks Condition="'$(XsgBrowser)' == 'true'">$(TargetFrameworks);net11.0-browser</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -44,7 +44,7 @@
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'browser'">
     <_XsgExclude Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
     <!-- In the browser, the ProGPU.Browser source build supplies these ProGPU assemblies. -->
-    <_XsgExclude Include="ProGPU.Backend;ProGPU.Compute;ProGPU.Scene;ProGPU.Text;ProGPU.Text.Shaping;ProGPU.Transpiler;ProGPU.Vector;ProGPU.WinRT" />
+    <_XsgExclude Include="ProGPU.Backend;ProGPU.Backend.Native;ProGPU.Compute;ProGPU.Scene;ProGPU.Text;ProGPU.Text.Shaping;ProGPU.Transpiler;ProGPU.Vector;ProGPU.WinRT" />
     <_XsgManaged Include="$(XsgUiOutput)*.dll" />
     <_XsgManaged Remove="@(_XsgExclude->'$(XsgUiOutput)%(Identity).dll')" />
     <Reference Include="@(_XsgManaged)" Private="true" />
@@ -147,6 +147,9 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(LibreWpfPlatform)' == 'browser'">
     <ProjectReference Include="$(XsgProGpuSource)src/ProGPU.Browser/ProGPU.Browser.csproj" />
+    <!-- Referenced itself, so that its copy wins over the packaged one next to the view: only it calls the packed
+         exports that the interpreter needs. -->
+    <ProjectReference Include="$(XsgProGpuSource)src/ProGPU.Backend.Native/ProGPU.Backend.Native.csproj" />
     <NativeFileReference Include="$(XsgProGpuWasmLib)" />
     <!-- The input method: 1.3.0 is the first TextCore with a browser adapter (LibreWPF's packages bring 1.2.0). -->
     <PackageReference Include="LeXtudio.UI.Text.Core" Version="1.3.0" />
