@@ -85,7 +85,9 @@ Tried in Chromium on macOS (2026-12-18): typing, selection and editing keys, sel
 redo, a password box, a rich text box, composition (driven by scripted composition events, not by a real input
 method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the page. Through TextCore (2026-12-19):
 typing, composition in a text box and a rich text box, a dropped composition, text without a key, paste, Backspace,
-Tab and Enter. Not tried: a real input method, a real touch screen, Safari and Firefox.
+Tab and Enter. In Safari 27.3 on macOS (2026-12-19, driven by safaridriver's real mouse and key input): the page starts on
+WebGPU, the cursor is `text` over a text box and `default` elsewhere, a click checks a check box, and typing fills a
+text box. Not tried: a real input method, a real touch screen, Firefox.
 
 Touch goes as on a phone: every finger is a touch of the host (`TouchDown`/`TouchMove`/`TouchUp`, by the page's pointer
 id), and the primary one is also the pointer (`PointerDown`/`PointerMove`/`PointerUp`), so pans, flicks and long
