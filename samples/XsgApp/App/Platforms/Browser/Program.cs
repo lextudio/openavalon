@@ -12,8 +12,8 @@ public static partial class Program
 {
     private static LibreWpfSurfaceHost? s_host;
     private static System.Windows.FrameworkElement? s_content;
+    private static BrowserTextInput? s_textInput;
     private static string? s_clipboard;
-    private static System.Windows.Rect? s_caret;
 
     public static async Task Main()
     {
@@ -76,6 +76,9 @@ public static partial class Program
             });
             Console.WriteLine($"[XsgBrowser] started: {w}x{h} @{scale} format={context.SwapChainFormat} adapter={capabilities.AdapterName}");
             Install("#progpu-canvas");
+            // The input method and text without a key, through TextCore's hidden textarea (BrowserTextInput.cs).
+            // Not awaited: its continuation is queued to the dispatcher, which only the frames below run.
+            _ = StartTextInputAsync(s_host);
 
             while (true)
             {
@@ -92,6 +95,19 @@ public static partial class Program
         }
     }
 
+    private static async Task StartTextInputAsync(LibreWpfSurfaceHost host)
+    {
+        try
+        {
+            s_textInput = await BrowserTextInput.CreateAsync(host, "#progpu-canvas");
+            if (s_textInput == null) Console.Error.WriteLine("[XsgBrowser] no text input: TextCore found no canvas.");
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine("[XsgBrowser] no text input: " + e);
+        }
+    }
+
     private static unsafe void RenderFrame(WgpuContext context)
     {
         if (s_host == null) return;
@@ -102,13 +118,7 @@ public static partial class Program
         s_host.UpdateTextInput();
         // Keeps the underline of the text being composed where that text is.
         s_host.UpdateTextSelection();
-        System.Windows.Rect? caret = s_host.TextInputCaretRect();
-        if (caret != s_caret)
-        {
-            s_caret = caret;
-            // Device pixels to the page's CSS pixels.
-            if (caret is { } r) SetCaret(r.X / scale, r.Y / scale, r.Height / scale);
-        }
+        s_textInput?.Update(s_host.TextInputCaretRect(), scale);
         if (!context.TryReconfigureIfNeeded(w, h)) return;
         var surfaceTexture = new SurfaceTexture();
         context.Api.SurfaceGetCurrentTexture(context.Surface, &surfaceTexture);
@@ -147,7 +157,7 @@ public static partial class Program
         if (s_host == null) return;
         switch (kind)
         {
-            case 0: s_host.PointerDown(x, y); break;
+            case 0: s_textInput?.Focus(); s_host.PointerDown(x, y); break;
             case 1: s_host.PointerMove(x, y); break;
             case 2: s_host.PointerUp(x, y); break;
             case 3: s_host.PointerLeave(); break;
@@ -163,7 +173,7 @@ public static partial class Program
         switch (kind)
         {
             case 0: s_host.MouseMove(x, y, keys); break;
-            case 1: s_host.MouseButton(x, y, button, down: true, keys); break;
+            case 1: s_textInput?.Focus(); s_host.MouseButton(x, y, button, down: true, keys); break;
             case 2: s_host.MouseButton(x, y, button, down: false, keys); break;
             case 3: s_host.MouseLeave(); break;
         }
@@ -182,25 +192,6 @@ public static partial class Program
         else s_host.KeyUp(name, (HardwareModifiers)modifiers);
     }
 
-    /// <summary>Text without a key: an emoji picker, dictation, a virtual keyboard.</summary>
-    [JSExport]
-    public static void Text(string text) => s_host?.InsertText(text);
-
-    /// <summary>
-    /// The input method changed the text it is composing, which ends at the caret. The composed text is in the box and
-    /// underlined until the input method commits it (last).
-    /// </summary>
-    [JSExport]
-    public static void Compose(string oldText, string newText, bool last)
-    {
-        if (s_host == null) return;
-        s_host.ReplaceComposition(oldText, newText);
-        if (!last && s_host.TextDocument() is { } document)
-            s_host.SetComposition(document.SelectionStart - newText.Length, newText.Length);
-        else
-            s_host.SetComposition(0, 0);
-    }
-
     /// <summary>The browser's paste event: its text becomes WPF's clipboard, then WPF pastes with its own shortcut.</summary>
     [JSExport]
     public static void Paste(string text)
@@ -213,7 +204,11 @@ public static partial class Program
     }
 
     [JSExport]
-    public static void Active(bool active) => s_host?.SetActive(active);
+    public static void Active(bool active)
+    {
+        s_host?.SetActive(active);
+        if (active) s_textInput?.Focus();
+    }
 
     [JSExport]
     public static void Theme(bool dark) => PlatformTheme.Set(dark);
@@ -256,9 +251,6 @@ public static partial class Program
 
     [JSImport("query", "xsg-input")]
     private static partial string Query();
-
-    [JSImport("setCaret", "xsg-input")]
-    private static partial void SetCaret(double x, double y, double height);
 
     [JSImport("setClipboard", "xsg-input")]
     private static partial void SetClipboard(string text);

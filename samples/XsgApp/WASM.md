@@ -60,11 +60,15 @@ fall back to the dev host, without caching.
 ## Input
 
 `wwwroot/xsg-input.js` forwards the page's input to `Program` (`Platforms/Browser/Program.cs`), which hands it to
-`LibreWpfSurfaceHost`: the mouse with its buttons and modifiers, the wheel, keys by their WPF name, and touch. A hidden
-`textarea` holds the keyboard focus, so the browser sends it key, composition, input and paste events; the app moves it
-to the caret each frame, which is where an input method opens its candidate window. Text being composed is in the box
-and underlined until the input method commits it. Copy and cut write the page's clipboard; paste arrives as the
-browser's paste event, the only way to read the clipboard without a permission prompt. Command is Control on a Mac.
+`LibreWpfSurfaceHost`: the mouse with its buttons and modifiers, the wheel, keys by their WPF name, and touch. Copy and
+cut write the page's clipboard; paste arrives as the browser's paste event, the only way to read the clipboard without
+a permission prompt. Command is Control on a Mac.
+
+The input method goes through TextCore (`LeXtudio.UI.Text.Core` 1.3.0 or later, the first with a browser adapter;
+`Platforms/Browser/BrowserTextInput.cs`). TextCore adds a hidden `textarea` to the page that holds the keyboard focus,
+so the browser sends it key, composition, input and paste events, which bubble to the document where `xsg-input.js`
+reads the keys. The app tells TextCore where the caret is each frame, which is where an input method opens its
+candidate window. Text being composed is in the box and underlined until the input method commits it.
 
 `?probe=input` shows text boxes, a rich text box, a drop-down, a list and a context menu instead of the sample's view,
 and logs each change to the console as `[Xsg] ...` (`Platforms/Browser/InputProbe.cs`).
@@ -75,7 +79,9 @@ name (a Noto Sans CJK file, or Hiragino Sans GB). An application for those langu
 
 Tried in Chromium on macOS (2026-12-18): typing, selection and editing keys, select all, copy, cut, paste, undo and
 redo, a password box, a rich text box, composition (driven by scripted composition events, not by a real input
-method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the page. Not tried: a real input method,
+method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the page. Through TextCore (2026-12-19):
+typing, composition in a text box and a rich text box, a dropped composition, text without a key, paste, Backspace,
+Tab and Enter. Not tried: a real input method,
 touch, Safari and Firefox. Mouse cursors are not forwarded.
 
 The view is the content of a WPF `Window` that the host shows, as on a phone, not an element handed to the host. A
