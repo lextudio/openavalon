@@ -104,6 +104,16 @@ public partial class MainView : UserControl
         CountBig.Text = "0";
     }
 
+    // System, Light or Dark from the Settings card. The first Checked comes while the view is built, before it has an application.
+    private void OnThemeChecked(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current == null || sender is not FrameworkElement { Tag: string mode })
+            return;
+#pragma warning disable WPF0001
+        Application.Current.ThemeMode = mode switch { "Light" => ThemeMode.Light, "Dark" => ThemeMode.Dark, _ => ThemeMode.System };
+#pragma warning restore WPF0001
+    }
+
     /// <summary>
     /// Uses WPF's in-box Fluent, light or dark with the system, on every platform. It is the only theme a phone app ships.
     /// </summary>

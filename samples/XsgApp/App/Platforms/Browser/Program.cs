@@ -12,6 +12,7 @@ public static partial class Program
 {
     private static LibreWpfSurfaceHost? s_host;
     private static System.Windows.FrameworkElement? s_content;
+    private static double s_scale = 1;
     private static BrowserTextInput? s_textInput;
     private static string? s_clipboard;
 
@@ -29,6 +30,7 @@ public static partial class Program
             if (!capabilities.IsSupported)
             {
                 SetStatus("WebGPU is unavailable: " + string.Join("; ", capabilities.Diagnostics));
+                Loaded();
                 return;
             }
             using var gpu = BrowserGpuContext.Create(capabilities);
@@ -58,6 +60,7 @@ public static partial class Program
             // It comes before the application, which reads what the host sets up (the page owns the event loop).
             s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
             s_host.Resize(w, h, scale);
+            s_scale = scale;
             var application = new System.Windows.Application();
             MainView.EnsureTheme();
             // ?probe=input shows text boxes, a list and a drop-down instead of the sample's view (InputProbe.cs).
@@ -82,17 +85,24 @@ public static partial class Program
             // Not awaited: its continuation is queued to the dispatcher, which only the frames below run.
             _ = StartTextInputAsync(s_host);
 
+            bool first = true;
             while (true)
             {
                 // Not back through the dispatcher's synchronization context, which the host installs: its queue runs
                 // only when a frame pumps it, so the loop would wait for itself.
                 await NextAnimationFrameAsync(true).ConfigureAwait(false);
                 RenderFrame(context);
+                if (first)
+                {
+                    first = false;
+                    Loaded();
+                }
             }
         }
         catch (Exception e)
         {
             Console.Error.WriteLine("[XsgBrowser] failed: " + e);
+            Loaded();
             SetStatus(e.ToString());
         }
     }
@@ -115,6 +125,7 @@ public static partial class Program
         if (s_host == null) return;
         var (w, h, scale) = Metrics();
         s_host.Resize(w, h, scale);
+        s_scale = scale;
         LibreWpfSurfaceHost.PumpDispatcher();
         // The hidden text area follows the caret, so that an input method opens its candidates there.
         s_host.UpdateTextInput();
@@ -151,6 +162,46 @@ public static partial class Program
     }
 
     // ---- Input, called by xsg-input.js. Coordinates are device pixels.
+
+    /// <summary>The focused element and the elements under a point (device pixels), innermost first: a diagnostic.</summary>
+    [JSExport]
+    public static string DescribeAt(double x, double y)
+    {
+        var parts = new List<string> { "focus=" + System.Windows.Input.Keyboard.FocusedElement?.GetType().Name };
+        var hit = s_content?.InputHitTest(new System.Windows.Point(x / s_scale, y / s_scale)) as System.Windows.DependencyObject;
+        for (System.Windows.DependencyObject? node = hit; node != null && parts.Count < 40; node = EditableParent(node))
+            parts.Add(node.GetType().Name);
+        return string.Join(" > ", parts);
+    }
+
+    private static System.Windows.DependencyObject? EditableParent(System.Windows.DependencyObject node) =>
+        (node is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? System.Windows.Media.VisualTreeHelper.GetParent(node) : null)
+        ?? System.Windows.LogicalTreeHelper.GetParent(node)
+        ?? (node as System.Windows.FrameworkElement)?.TemplatedParent;
+
+    /// <summary>
+    /// Whether a tap at this point (device pixels) lands on a text box that takes typing. The page asks while the finger
+    /// lifts, since a phone's browser shows its keyboard only for a focus given during the tap, and WPF focuses the box
+    /// in a later frame. It goes by the point only, so a tap beside a focused box hides the keyboard.
+    /// </summary>
+    [JSExport]
+    public static bool IsEditableAt(double x, double y)
+    {
+        var hit = s_content?.InputHitTest(new System.Windows.Point(x / s_scale, y / s_scale)) as System.Windows.DependencyObject;
+        for (System.Windows.DependencyObject? node = hit; node != null; node = EditableParent(node))
+        {
+            if (Editable(node) is bool editable)
+                return editable;
+        }
+        return false;
+
+        static bool? Editable(System.Windows.DependencyObject? node) => node switch
+        {
+            System.Windows.Controls.Primitives.TextBoxBase box => box.IsEnabled && !box.IsReadOnly,
+            System.Windows.Controls.PasswordBox password => password.IsEnabled,
+            _ => null,
+        };
+    }
 
     /// <summary>A finger or a pen, by the page's pointer id. kind: 0 down, 1 move, 2 up, 3 cancel.</summary>
     [JSExport]
@@ -220,6 +271,10 @@ public static partial class Program
         if (active) s_textInput?.Focus();
     }
 
+    /// <summary>The height (CSS pixels, the host's points) the on-screen keyboard covers at the bottom of the page; 0 when hidden.</summary>
+    [JSExport]
+    public static void InputPane(double height) => s_host?.SetInputPane(height);
+
     [JSExport]
     public static void Theme(bool dark) => PlatformTheme.Set(dark);
 
@@ -267,6 +322,9 @@ public static partial class Program
 
     [JSImport("setClipboard", "xsg-input")]
     private static partial void SetClipboard(string text);
+
+    [JSImport("loaded", "xsg-input")]
+    private static partial void Loaded();
 
     [JSImport("setStatus", "xsg-input")]
     private static partial void SetStatus(string text);

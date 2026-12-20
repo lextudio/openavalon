@@ -120,6 +120,7 @@
       <Grid x:Name="RightPane">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
           <RowDefinition x:Name="ChartRow" Height="*" MinHeight="160" />
         </Grid.RowDefinitions>
         <!-- Settings and volume side by side, in equal columns: Fluent's Slider is at least 104 wide, so the volume card cannot be
@@ -135,8 +136,9 @@
               <TextBlock Text="Settings" Style="{StaticResource CardTitle}" />
               <CheckBox Content="Notifications" IsChecked="True" Margin="0,2" />
               <CheckBox Content="Auto sync" Margin="0,2" />
-              <RadioButton Content="Light" GroupName="Mode" IsChecked="True" Margin="0,6,0,2" />
-              <RadioButton Content="Dark" GroupName="Mode" Margin="0,2" />
+              <RadioButton Content="System" GroupName="Mode" Tag="System" IsChecked="True" Margin="0,6,0,2" Checked="OnThemeChecked" />
+              <RadioButton Content="Light" GroupName="Mode" Tag="Light" Margin="0,2" Checked="OnThemeChecked" />
+              <RadioButton Content="Dark" GroupName="Mode" Tag="Dark" Margin="0,2" Checked="OnThemeChecked" />
             </StackPanel>
           </Border>
           <Border Grid.Column="2" Style="{StaticResource Card}">
@@ -149,8 +151,17 @@
           </Border>
         </Grid>
 
+        <!-- Text input: the platform's keyboard and input methods (composition) on every target. -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Notes" Style="{StaticResource CardTitle}" />
+            <TextBox x:Name="TitleBox" Margin="0,4,0,8" />
+            <TextBox x:Name="NotesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="72" VerticalScrollBarVisibility="Auto" />
+          </StackPanel>
+        </Border>
+
         <!-- Activity chart: bar heights are star rows, so the chart stretches with the screen. -->
-        <Border Grid.Row="1" Style="{StaticResource Card}">
+        <Border Grid.Row="2" Style="{StaticResource Card}">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />

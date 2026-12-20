@@ -30,6 +30,21 @@ function keyName(e) {
   return named[e.code] || null;
 }
 
+// A phone's browser shows its keyboard only for a focus given while a finger lifts. TextCore's textarea took the focus
+// from script, so a tap on a text box gives it again (blur first: focusing the focused element shows nothing); a tap
+// elsewhere hides the keyboard. Active(true) tells the text input it has the focus back.
+function touchKeyboard(app, x, y) {
+  const area = document.querySelector('textarea[data-textcore]');
+  if (!area) return;
+  if (app.IsEditableAt(x, y)) {
+    area.blur();
+    area.focus({ preventScroll: true });
+    app.Active(true);
+  } else if (document.activeElement === area) {
+    area.blur();
+  }
+}
+
 export function install(selector) {
   const canvas = document.querySelector(selector);
   globalThis.getDotnetRuntime(0).getAssemblyExports('Xsg.dll').then(exports => {
@@ -57,6 +72,7 @@ export function install(selector) {
     canvas.addEventListener('pointerup', e => {
       const [x, y] = at(e);
       if (isMouse(e)) app.Mouse(2, x, y, button(e), modifiers(e)); else app.Pointer(2, e.pointerId, x, y, e.isPrimary);
+      if (!isMouse(e) && e.isPrimary) touchKeyboard(app, x, y);
     });
     canvas.addEventListener('pointercancel', e => { const [x, y] = at(e); app.Pointer(3, e.pointerId, x, y, e.isPrimary); });
     canvas.addEventListener('pointerleave', e => { if (isMouse(e)) app.Mouse(3, 0, 0, 0, 0); });
@@ -94,6 +110,14 @@ export function install(selector) {
 
     globalThis.addEventListener('focus', () => app.Active(true));
     globalThis.addEventListener('blur', () => app.Active(false));
+    // A phone's on-screen keyboard leaves the page its size and shrinks only the visual viewport; what it covers is
+    // reported to the host, which lays the window out above it and keeps the focused box in view.
+    const viewport = globalThis.visualViewport;
+    if (viewport) {
+      const report = () => app.InputPane(Math.max(0, globalThis.innerHeight - viewport.height - viewport.offsetTop));
+      viewport.addEventListener('resize', report);
+      viewport.addEventListener('scroll', report);
+    }
     const dark = globalThis.matchMedia('(prefers-color-scheme: dark)');
     dark.addEventListener('change', () => app.Theme(dark.matches));
     app.Theme(dark.matches);
@@ -115,6 +139,7 @@ export function setCursor(name) {
   const canvas = document.getElementById('progpu-canvas');
   if (canvas) canvas.style.cursor = cursors[name] || 'default';
 }
+export function loaded() { document.getElementById('loading')?.remove(); }
 export function setStatus(text) { document.getElementById('status').textContent = text; }
 export function baseUri() { return document.baseURI; }
 export function query() { return globalThis.location.search; }

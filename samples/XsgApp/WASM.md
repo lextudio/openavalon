@@ -95,6 +95,20 @@ id), and the primary one is also the pointer (`PointerDown`/`PointerMove`/`Point
 presses go through the same touch handling as on iOS and Android. Checked in Chromium with touch pointer events sent
 from a script: a tap checks a check box. The iOS simulator's Safari has no WebGPU adapter
 (`requestProGpuWebGpuDevice` fails with "No WebGPU adapter"), so the sample cannot be tried there; a device can.
+
+On an iPhone (2026-12-20, Safari 27.3, the Mono AOT build served over HTTPS from this Mac) the sample runs: WebGPU, exnref,
+first frame after about 12 s with Brotli (17 s without, most of it downloading 164 files). What a phone needed:
+- The keyboard: Safari shows it only for a focus given while a finger lifts, and TextCore's textarea took the focus from
+  script. On `pointerup` of a touch the page asks `Program.IsEditableAt` (a WPF hit test of the point) and focuses the textarea again inside the tap; a tap elsewhere hides the keyboard (`xsg-input.js`).
+  `Program.DescribeAt` lists the elements under a point, for checking that hit test.
+- The keyboard covers the page without resizing it; only `visualViewport` shrinks. The covered height goes to
+  `LibreWpfSurfaceHost.SetInputPane`, which lays the window out above the keyboard, and the host then brings the focused
+  box into view (LibreWPF.Sdk's surface host did not, on the phones either). The Notes box at the bottom of the page
+  stays above the keyboard.
+- A loading line (`Loading… s · files · MB`) shows until the first frame, and a failed download says so instead of a
+  white page.
+The main view has a Notes card with two text boxes and System/Light/Dark buttons that set `ThemeMode` (they did nothing
+before, on every platform).
 The Android emulator was no better on this Mac (2026-12-19, emulator 37.3.10): the Android 15 image's Chrome 124 has a
 WebGPU adapter (with `--enable-unsafe-webgpu`), but the .NET 11 runtime needs Chrome 137 (its WebAssembly uses exnref)
 and stops with "This emscripten-generated code requires Chrome v137"; the Android 16 QPR2 and Android 17 images, whose
@@ -133,7 +147,9 @@ compiler aborted on `ProGPU.Backend.dll`, `ProGPU.Backend.Native.dll` and `ProGP
 
 `dotnet publish App -f net11.0-browser -c Release -p:XsgBrowser=true -p:RunAOTCompilation=true -p:PublishTrimmed=true
 -p:TrimMode=partial` takes about 15 minutes and gives a 144 MB `dotnet.native.wasm` (23 MB with Brotli); the publish
-folder's `wwwroot` is served as it is. AOT needs `Configuration=Release`, while the view's output with unpublished
+folder's `wwwroot` is served as it is. After a code change, delete `App/obj/Release/net11.0-browser/wasm` and `linked` first: an
+incremental AOT publish compiled 2 of 159 assemblies and the page stopped in `aot-runtime.c` (`mono_wasm_load_runtime ()
+failed`). Rebuilding `Ui` puts the packaged LibreWPF assemblies back over the overlaid ones: overlay them again. AOT needs `Configuration=Release`, while the view's output with unpublished
 LibreWPF assemblies is the Debug one: pass `-p:XsgUiOutput=../Ui/bin/Debug/net10.0/` (relative to `App/`, with the trailing slash). Until a published LibreWPF has the
 browser fixes (pack parts, see above), PresentationCore, PresentationFramework, WindowsBase, ProGPU.Wpf.Interop and
 ProGPU.Wpf of the same LibreWPF commit have to be overlaid there (`../../dev-overlay.sh`); with the 153.1 ones the
