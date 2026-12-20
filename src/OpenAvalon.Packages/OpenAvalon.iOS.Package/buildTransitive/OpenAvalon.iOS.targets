@@ -1,0 +1,26 @@
+<Project>
+  <!-- OpenAvalon.iOS: links ProGPU's engine and Dawn into an iOS head. The engine's C entry points are P/Invoked under
+       "progpu_native", which is not the static library's name, so the SDK's exported-symbols list would strip them:
+       export them (ProGPU resolves "progpu_native" to the main program on iOS). A head that links its own build
+       (OpenAvalonMobileNativeRoot / LibreWpfMobileNativeRoot) does not use these. -->
+  <PropertyGroup>
+    <_OpenAvalonIosNative>$(MSBuildThisFileDirectory)../native/ios/</_OpenAvalonIosNative>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And '$(LibreWpfMobileNativeRoot)' == ''">
+    <NativeReference Include="$(_OpenAvalonIosNative)webgpu_dawn.xcframework" Kind="Framework" ForceLoad="true" SmartLink="false" IsCxx="true"
+                     Frameworks="Metal QuartzCore IOSurface" />
+    <NativeReference Include="$(_OpenAvalonIosNative)progpu_native_dawn.xcframework" Kind="Static" ForceLoad="true" SmartLink="false" IsCxx="true"
+                     Frameworks="Metal QuartzCore CoreText CoreGraphics CoreFoundation" />
+    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_text_%2A;-Wl,-exported_symbol,_progpu_native_geometry_%2A;-Wl,-exported_symbol,_progpu_native_document_%2A;-Wl,-exported_symbol,_progpu_native_hinted_%2A;-Wl,-exported_symbol,_progpu_native_get_%2A" />
+  </ItemGroup>
+  <!-- A Release build for a device strips the executable down to the names in the SDK's symbol list, exported or not:
+       add the engine's entry points the linker exported to that list. -->
+  <Target Name="_OpenAvalonKeepProGpuEntryPoints" AfterTargets="_LinkNativeExecutable"
+          Condition="'$(TargetPlatformIdentifier)' == 'ios' And '$(LibreWpfMobileNativeRoot)' == '' And '$(NoSymbolStrip)' != 'true' And '$(_MtouchSymbolsList)' != '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <PropertyGroup>
+      <_OpenAvalonIosExecutable>$(_IntermediateNativeLibraryDir)$(_NativeExecutableName)</_OpenAvalonIosExecutable>
+    </PropertyGroup>
+    <Exec Condition="Exists('$(_OpenAvalonIosExecutable)') And Exists('$(_MtouchSymbolsList)')"
+          Command="nm -gjU &quot;$(_OpenAvalonIosExecutable)&quot; | grep '^_progpu_native_' | cat - &quot;$(_MtouchSymbolsList)&quot; | sort -u &gt; &quot;$(_MtouchSymbolsList).new&quot; &amp;&amp; mv &quot;$(_MtouchSymbolsList).new&quot; &quot;$(_MtouchSymbolsList)&quot;" />
+  </Target>
+</Project>

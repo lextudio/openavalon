@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dark variant of LibreWpfTheme (values/librewpf_theme.xml), picked by Android when the system is in night mode. -->
+<resources>
+  <style name="LibreWpfTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/librewpf_window_background</item>
+  </style>
+  <color name="librewpf_window_background">#FF202020</color>
+</resources>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The browser's WebGPU behind an ordinary WgpuContext, for an OpenAvalon -browser head: the GPU part of
+       ProGPU.Browser (the runtime, its command protocol to progpu-browser.js, and the WebGPU API over it). The WinUI
+       window host, input dispatcher, storage and media parts of ProGPU.Browser are not used by a WPF head and stay out. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Browser</AssemblyName>
+    <RootNamespace>ProGPU.Browser</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <_OpenAvalonBrowserSource Include="BrowserGpuContext;BrowserGpuProtocol;BrowserGpuRuntime;BrowserGpuRuntime.TextureLimits;BrowserGpuTypes;BrowserWebGpuApi;BrowserWebGpuApi.TextureLimits" />
+    <Compile Include="@(_OpenAvalonBrowserSource->'$(ProGpuSrc)ProGPU.Browser/%(Identity).cs')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Graphics/OpenAvalon.Graphics.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,10 +1,31 @@
 <Project>
   <!-- OpenAvalon.Sdk: Microsoft.NET.Sdk plus the OpenAvalon frameworks the project asks for with UseWPF and
        UseWindowsForms (alias UseWinForms). The project targets plain netX.0 on every OS: no Windows Desktop framework
-       reference. -->
+       reference.
+       A single project can also list phone and browser heads, for example
+       <TargetFrameworks>net10.0-desktop;net10.0-ios;net10.0-android</TargetFrameworks> (targets/heads/): each inner build
+       gets the base SDK its platform needs (Microsoft.NET.Sdk with the iOS or Android workload, or
+       Microsoft.NET.Sdk.WebAssembly for -browser) and hosts the WPF application on one native surface. -->
   <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Sdk.Version.props"
           Condition="Exists('$(MSBuildThisFileDirectory)OpenAvalon.Sdk.Version.props')" />
-  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.props" />
-  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.props" />
-  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.WinForms.props" />
+  <!-- The SDK ships C# sources it adds itself, only to the builds that need them: a package folder under the project
+       directory (NUGET_PACKAGES=./packages) must not feed them to the default **/*.cs glob as well. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)../openavalon.sdk.nuspec')">
+    <DefaultItemExcludes>$(DefaultItemExcludes);$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))**</DefaultItemExcludes>
+  </PropertyGroup>
+  <!-- Which platform this (inner) build is for: desktop, ios, android or browser (LibreWpfPlatform, IsLibreWpfDesktop, ...;
+       OpenAvalonPlatform and IsOpenAvalon* are the same values under this SDK's name). -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/heads/LibreWPF.Sdk.SingleProject.props" />
+  <PropertyGroup>
+    <OpenAvalonPlatform>$(LibreWpfPlatform)</OpenAvalonPlatform>
+    <IsOpenAvalonDesktop>$(IsLibreWpfDesktop)</IsOpenAvalonDesktop>
+    <IsOpenAvalonIOS>$(IsLibreWpfIOS)</IsOpenAvalonIOS>
+    <IsOpenAvalonAndroid>$(IsLibreWpfAndroid)</IsOpenAvalonAndroid>
+    <IsOpenAvalonBrowser>$(IsLibreWpfBrowser)</IsOpenAvalonBrowser>
+    <IsOpenAvalonMobile>$(IsLibreWpfMobile)</IsOpenAvalonMobile>
+  </PropertyGroup>
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.props" Condition="'$(IsLibreWpfBrowser)' != 'true'" />
+  <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.props" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.props" Condition="'$(IsLibreWpfDesktop)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.WinForms.props" Condition="'$(IsLibreWpfDesktop)' == 'true'" />
 </Project>

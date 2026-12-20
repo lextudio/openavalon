@@ -2,26 +2,51 @@
   <PropertyGroup>
     <_OpenAvalonUseWindowsForms Condition="'$(UseWindowsForms)' == 'true' Or '$(UseWinForms)' == 'true'">true</_OpenAvalonUseWindowsForms>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(UseWPF)' == 'true' Or '$(_OpenAvalonUseWindowsForms)' == 'true'">
+  <!-- App metadata in the single-project names the iOS and Android SDKs read (ApplicationTitle, ApplicationDisplayVersion),
+       so one set serves every head: on the desktop they default the assembly's title, product and version. -->
+  <PropertyGroup Condition="'$(IsLibreWpfDesktop)' == 'true'">
+    <AssemblyTitle Condition="'$(AssemblyTitle)' == '' And '$(ApplicationTitle)' != ''">$(ApplicationTitle)</AssemblyTitle>
+    <Product Condition="'$(Product)' == '' And '$(ApplicationTitle)' != ''">$(ApplicationTitle)</Product>
+    <Version Condition="'$(Version)' == '' And '$(ApplicationDisplayVersion)' != ''">$(ApplicationDisplayVersion)</Version>
+  </PropertyGroup>
+  <!-- The OpenAvalon names of the head settings (targets/heads/ reads the LibreWpf ones). -->
+  <PropertyGroup>
+    <LibreWpfApplication Condition="'$(LibreWpfApplication)' == '' And '$(OpenAvalonApplication)' != ''">$(OpenAvalonApplication)</LibreWpfApplication>
+    <LibreWpfGenerateEntryPoint Condition="'$(LibreWpfGenerateEntryPoint)' == '' And '$(OpenAvalonGenerateEntryPoint)' != ''">$(OpenAvalonGenerateEntryPoint)</LibreWpfGenerateEntryPoint>
+    <LibreWpfAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == '' And '$(OpenAvalonAndroidTheme)' != ''">$(OpenAvalonAndroidTheme)</LibreWpfAndroidTheme>
+    <LibreWpfAndroidMultiInstance Condition="'$(LibreWpfAndroidMultiInstance)' == '' And '$(OpenAvalonAndroidMultiInstance)' != ''">$(OpenAvalonAndroidMultiInstance)</LibreWpfAndroidMultiInstance>
+    <LibreWpfMobileNativeRoot Condition="'$(LibreWpfMobileNativeRoot)' == '' And '$(OpenAvalonMobileNativeRoot)' != ''">$(OpenAvalonMobileNativeRoot)</LibreWpfMobileNativeRoot>
+    <EnableLibreWpfSurfaceHost Condition="'$(EnableLibreWpfSurfaceHost)' == '' And '$(EnableOpenAvalonSurfaceHost)' != ''">$(EnableOpenAvalonSurfaceHost)</EnableLibreWpfSurfaceHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <LibreWpfAppIcon Include="@(OpenAvalonAppIcon)" />
+    <LibreWpfFont Include="@(OpenAvalonFont)" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IsLibreWpfDesktop)' == 'true' And ('$(UseWPF)' == 'true' Or '$(_OpenAvalonUseWindowsForms)' == 'true')">
     <!-- The base SDK would import the Windows Desktop targets for a Windows target framework; OpenAvalon brings its own
          WPF and Windows Forms. -->
     <ImportWindowsDesktopTargets>false</ImportWindowsDesktopTargets>
     <EnableWindowsTargeting Condition="'$(EnableWindowsTargeting)' == ''">true</EnableWindowsTargeting>
   </PropertyGroup>
 
-  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.targets" Condition="'$(UseWPF)' == 'true'" />
-  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.WinForms.targets" Condition="'$(_OpenAvalonUseWindowsForms)' == 'true'" />
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' != 'true'" />
+  <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.targets" Condition="'$(UseWPF)' == 'true' And '$(IsLibreWpfDesktop)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.WinForms.targets" Condition="'$(_OpenAvalonUseWindowsForms)' == 'true' And '$(IsLibreWpfDesktop)' == 'true'" />
+  <!-- Phone and browser heads: WPF hosted on one surface (targets/heads/), with the platform's native engine. -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Heads.targets" Condition="'$(IsLibreWpfDesktop)' != 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/heads/LibreWPF.Sdk.SingleProject.targets" />
   <!-- Both startup files in one C# executable: the WPF one registers the Forms host first and enables WindowsFormsHost
        interop; the Forms one is then not a module initializer of its own. -->
   <PropertyGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(_OpenAvalonWinFormsBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
     <DefineConstants>$(DefineConstants);OPENAVALON_BOOTSTRAP_WPF;OPENAVALON_BOOTSTRAP_WINFORMS</DefineConstants>
   </PropertyGroup>
   <!-- Both: WindowsFormsHost and ElementHost, at the SDK's version. -->
-  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true' And '$(ManagePackageVersionsCentrally)' != 'true'">
+  <ItemGroup Condition="'$(IsLibreWpfDesktop)' == 'true' And '$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true' And '$(ManagePackageVersionsCentrally)' != 'true'">
     <PackageReference Include="OpenAvalon.WindowsFormsIntegration" Version="$(OpenAvalonVersion)" />
   </ItemGroup>
-  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true' And '$(ManagePackageVersionsCentrally)' == 'true'">
+  <ItemGroup Condition="'$(IsLibreWpfDesktop)' == 'true' And '$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true' And '$(ManagePackageVersionsCentrally)' == 'true'">
     <PackageReference Include="OpenAvalon.WindowsFormsIntegration" VersionOverride="$(OpenAvalonVersion)" />
   </ItemGroup>
 

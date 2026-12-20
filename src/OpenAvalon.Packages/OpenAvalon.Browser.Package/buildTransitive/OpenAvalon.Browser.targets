@@ -1,0 +1,44 @@
+<Project>
+  <!--
+    OpenAvalon.Browser for a browser-wasm head (OpenAvalon.Sdk's -browser target framework references this package):
+    - ProGPU's C++ text, geometry and document engine (browser/native/progpu_native.a, built with .NET's Emscripten) is linked
+      into dotnet.native.wasm, so the head builds native code (WasmBuildNative). Its renderer objects call the WebGPU C API,
+      which Emscripten's emdawnwebgpu port supplies; a port unpacks into the Emscripten cache, and the workload's cache is
+      read-only, so the build uses a writable copy (OpenAvalonWasmCachePath, default obj/emcache/ of the project).
+    - progpu-static-resolver-stub.c: WgpuContext's iOS-only static-resolver import, which the wasm link otherwise misses.
+    - ProGPU's browser shell is the page's entry module (wwwroot/main.js, with progpu-browser-host.js), and Inter is
+      served under wwwroot/fonts/ (the SDK's entry registers every font there).
+    - The browser runtime pack's WindowsBase facade would shadow OpenAvalon's WindowsBase: it is dropped.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <_OpenAvalonBrowserRoot>$(MSBuildThisFileDirectory)../browser/</_OpenAvalonBrowserRoot>
+    <!-- WPF reads culture data (en-US font names, language tags): ship ICU instead of invariant mode. -->
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">false</InvariantGlobalization>
+    <WasmEnableSIMD Condition="'$(WasmEnableSIMD)' == ''">true</WasmEnableSIMD>
+    <WasmBuildNative>true</WasmBuildNative>
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) --use-port=emdawnwebgpu:cpp_bindings=false</EmccExtraLDFlags>
+    <OpenAvalonWasmCachePath Condition="'$(OpenAvalonWasmCachePath)' == ''">$(MSBuildProjectDirectory)/obj/emcache/</OpenAvalonWasmCachePath>
+    <WasmCachePath>$(OpenAvalonWasmCachePath)</WasmCachePath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <NativeFileReference Include="$(_OpenAvalonBrowserRoot)native/progpu_native.a" />
+    <NativeFileReference Include="$(_OpenAvalonBrowserRoot)native/progpu-static-resolver-stub.c" />
+    <Content Include="$(_OpenAvalonBrowserRoot)wwwroot/progpu-browser.js" Link="wwwroot/main.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="$(_OpenAvalonBrowserRoot)wwwroot/progpu-browser-host.js" Link="wwwroot/progpu-browser-host.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <LibreWpfFont Include="$(_OpenAvalonBrowserRoot)fonts/Inter-Regular.ttf" />
+  </ItemGroup>
+  <Target Name="_OpenAvalonPrepareEmscriptenCache" BeforeTargets="Build"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' And !Exists('$(OpenAvalonWasmCachePath)sysroot')">
+    <ItemGroup>
+      <_OpenAvalonEmCache Include="$(EmscriptenCacheSdkCacheDir)/**/*" />
+    </ItemGroup>
+    <Error Condition="'@(_OpenAvalonEmCache)' == ''" Text="OpenAvalon.Browser: the Emscripten cache of the wasm-tools workload was not found (EmscriptenCacheSdkCacheDir). Run `dotnet workload install wasm-tools`." />
+    <Copy SourceFiles="@(_OpenAvalonEmCache)" DestinationFiles="@(_OpenAvalonEmCache->'$(OpenAvalonWasmCachePath)%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+  <Target Name="_OpenAvalonRemoveRuntimeWindowsBase" AfterTargets="ResolveReferences" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                               Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'WindowsBase' And '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'Microsoft.NETCore.App.Runtime.Mono.browser-wasm'" />
+    </ItemGroup>
+  </Target>
+</Project>

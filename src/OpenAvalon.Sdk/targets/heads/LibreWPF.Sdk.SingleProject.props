@@ -1,0 +1,43 @@
+<Project>
+  <!--
+    Single-project support: one LibreWPF.Sdk project can list desktop and mobile target frameworks, for example
+    <TargetFrameworks>net10.0-desktop;net10.0-ios;net10.0-android</TargetFrameworks>, and each inner build gets the SDK its
+    platform needs. Imported by Sdk/Sdk.props before any base SDK, so only the target framework is known here.
+
+      desktop  net10.0, net10.0-windows or net10.0-desktop: the LibreWPF desktop host (Microsoft.NET.Sdk.WindowsDesktop plus
+               the portable LibreWPF targets), as before. "desktop" is a name only, like Uno's: the build is plain net10.0.
+      ios      net10.0-ios: Microsoft.NET.Sdk with the iOS workload. The head references its WPF libraries (plain net10.0, like
+      android  net10.0-android   the LibreWPF packages) and hosts them on a native surface; it does not use WPF build tasks itself.
+      browser  net11.0-browser: Microsoft.NET.Sdk.WebAssembly.
+
+    Properties for conditions in the project: LibreWpfPlatform (desktop, ios, android or browser) and IsLibreWpfDesktop,
+    IsLibreWpfIOS, IsLibreWpfAndroid, IsLibreWpfBrowser, IsLibreWpfMobile (ios or android).
+  -->
+  <PropertyGroup>
+    <_LibreWpfTargetPlatform Condition="'$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').ToLowerInvariant())</_LibreWpfTargetPlatform>
+    <LibreWpfPlatform Condition="'$(_LibreWpfTargetPlatform)' == 'ios'">ios</LibreWpfPlatform>
+    <LibreWpfPlatform Condition="'$(_LibreWpfTargetPlatform)' == 'android'">android</LibreWpfPlatform>
+    <LibreWpfPlatform Condition="'$(_LibreWpfTargetPlatform)' == 'browser'">browser</LibreWpfPlatform>
+    <!-- No target framework yet is the outer build of a multi-targeting project: it keeps the desktop SDK, as before. -->
+    <LibreWpfPlatform Condition="'$(LibreWpfPlatform)' == ''">desktop</LibreWpfPlatform>
+    <IsLibreWpfDesktop>false</IsLibreWpfDesktop>
+    <IsLibreWpfDesktop Condition="'$(LibreWpfPlatform)' == 'desktop'">true</IsLibreWpfDesktop>
+    <IsLibreWpfIOS>false</IsLibreWpfIOS>
+    <IsLibreWpfIOS Condition="'$(LibreWpfPlatform)' == 'ios'">true</IsLibreWpfIOS>
+    <IsLibreWpfAndroid>false</IsLibreWpfAndroid>
+    <IsLibreWpfAndroid Condition="'$(LibreWpfPlatform)' == 'android'">true</IsLibreWpfAndroid>
+    <IsLibreWpfBrowser>false</IsLibreWpfBrowser>
+    <IsLibreWpfBrowser Condition="'$(LibreWpfPlatform)' == 'browser'">true</IsLibreWpfBrowser>
+    <IsLibreWpfMobile>false</IsLibreWpfMobile>
+    <IsLibreWpfMobile Condition="'$(IsLibreWpfIOS)' == 'true' Or '$(IsLibreWpfAndroid)' == 'true'">true</IsLibreWpfMobile>
+    <!-- "desktop" is no .NET platform: declare it supported with version 1.0 (NuGet needs one; declared the way the SDK declares
+         browser), so the build is net10.0 under another name and restores like net10.0 (net10.0 assets serve net10.0-desktop). -->
+    <TargetPlatformSupported Condition="'$(_LibreWpfTargetPlatform)' == 'desktop'">true</TargetPlatformSupported>
+    <TargetPlatformVersion Condition="'$(_LibreWpfTargetPlatform)' == 'desktop' And '$(TargetPlatformVersion)' == ''">1.0</TargetPlatformVersion>
+    <!-- Desktop builds keep the full LibreWPF SDK; the other heads take only the base SDK their workload needs. -->
+    <_LibreWpfUseDesktopSdk>$(IsLibreWpfDesktop)</_LibreWpfUseDesktopSdk>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_LibreWpfTargetPlatform)' == 'desktop'">
+    <SdkSupportedTargetPlatformVersion Include="1.0" />
+  </ItemGroup>
+</Project>

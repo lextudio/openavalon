@@ -13,6 +13,7 @@ on:
       - dist.local.sh
       - LibreWPF
       - src/**
+      - tools/build-progpu-native-wasm.sh
       - tools/build-win32-shim.sh
       - tools/publish-openavalon-packages.sh
   workflow_dispatch:
@@ -1368,7 +1369,8 @@ jobs:
     needs:
       - publish
       - build-openavalon-linux-shims
-    timeout-minutes: 60
+    # A Dawn for iOS cache miss builds two slices of Dawn (most of this limit); a hit packs in minutes.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1387,6 +1389,31 @@ jobs:
             11.0.101
             10.0.x
           architecture: arm64
+      # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS, which no ProGPU package
+      # carries. Dawn is pinned, so it changes only with its build script and its inputs.
+      - name: Restore the Dawn provider for iOS
+        id: dawn-ios
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          key: dawn-ios-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh', 'LibreWPF/external/ProGPU/eng/dawn-ios/**') }}
+      - name: Build the Dawn provider for iOS
+        if: steps.dawn-ios.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh
+          test -f LibreWPF/external/ProGPU/artifacts/dawn-ios/webgpu_dawn.xcframework/Info.plist
+      # OpenAvalon.Browser packs ProGPU's engine built with the Emscripten of the wasm-tools workload (about a minute), so
+      # it matches the compiler that links a -browser head.
+      - name: Build ProGPU's engine for .NET WebAssembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          dotnet workload install wasm-tools
+          tools/build-progpu-native-wasm.sh
       - name: Download the Linux shims
         uses: actions/download-artifact@v4
         with:

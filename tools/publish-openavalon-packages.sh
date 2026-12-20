@@ -5,7 +5,7 @@
 set -euo pipefail
 feed="$1"; version="$2"
 required=(OpenAvalon.Runtime OpenAvalon.Wpf OpenAvalon.WinForms OpenAvalon.WindowsFormsIntegration
-  OpenAvalon.Xaml.SourceGenerator OpenAvalon.Sdk)
+  OpenAvalon.Xaml.SourceGenerator OpenAvalon.iOS OpenAvalon.Android OpenAvalon.Browser OpenAvalon.Sdk)
 for id in "${required[@]}"; do
   [[ -f "${feed}/${id}.${version}.nupkg" ]] || { echo "Missing ${id}.${version}.nupkg in ${feed}" >&2; exit 1; }
 done

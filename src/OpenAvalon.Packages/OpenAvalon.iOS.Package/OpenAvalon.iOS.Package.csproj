@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.iOS: the native side of an OpenAvalon iOS head (OpenAvalon.Sdk references it for a -ios target framework):
+       ProGPU's C++ engine (progpu_native_dawn.xcframework, from the ProGPU.iOS package of the same ProGPU build as
+       OpenAvalon.Runtime's native libraries) and the Dawn WebGPU provider (webgpu_dawn.xcframework, built by ProGPU's
+       eng/build-webgpu-dawn-ios.sh: OpenAvalonDawnIosRoot, default that script's output in the ProGPU checkout), with the
+       link settings in buildTransitive/OpenAvalon.iOS.targets. Device (ios-arm64) and Apple-silicon simulator slices. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>OpenAvalon.iOS</PackageId>
+    <Description>OpenAvalon for iOS heads: ProGPU's native engine and the Dawn WebGPU provider (device and simulator).</Description>
+    <_OpenAvalonNativePackageVersion>$(OpenAvalonNativePackageVersion)</_OpenAvalonNativePackageVersion>
+    <_OpenAvalonNativePackageVersion Condition="'$(_OpenAvalonNativePackageVersion)' == ''">0.1.0-preview.70.181.1</_OpenAvalonNativePackageVersion>
+    <_Engine>$(NuGetPackageRoot)progpu.ios/$(_OpenAvalonNativePackageVersion)/runtimes/ios/native/progpu_native_dawn.xcframework/</_Engine>
+    <OpenAvalonDawnIosRoot Condition="'$(OpenAvalonDawnIosRoot)' == ''">$(ProGpuRoot)artifacts/dawn-ios/</OpenAvalonDawnIosRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="ProGPU.iOS" Version="[$(_OpenAvalonNativePackageVersion)]" />
+    <None Include="buildTransitive/OpenAvalon.iOS.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+  <Target Name="_OpenAvalonPackIosNatives" BeforeTargets="_GetPackageFiles">
+    <Error Condition="!Exists('$(_Engine)Info.plist')" Text="OpenAvalon.iOS: the engine is missing at $(_Engine)." />
+    <Error Condition="!Exists('$(OpenAvalonDawnIosRoot)webgpu_dawn.xcframework/Info.plist')"
+           Text="OpenAvalon.iOS: Dawn for iOS is missing at $(OpenAvalonDawnIosRoot)webgpu_dawn.xcframework: run ProGPU's eng/build-webgpu-dawn-ios.sh or set OpenAvalonDawnIosRoot." />
+    <ItemGroup>
+      <_OpenAvalonIosEngine Include="$(_Engine)**/*" />
+      <_OpenAvalonIosDawn Include="$(OpenAvalonDawnIosRoot)webgpu_dawn.xcframework/**/*" />
+      <None Include="@(_OpenAvalonIosEngine)" Pack="true" PackagePath="native/ios/progpu_native_dawn.xcframework/" />
+      <None Include="@(_OpenAvalonIosDawn)" Pack="true" PackagePath="native/ios/webgpu_dawn.xcframework/" />
+      <None Include="$(OpenAvalonDawnIosRoot)licenses/**/*" Pack="true" PackagePath="licenses/dawn/" />
+      <None Include="$(OpenAvalonDawnIosRoot)BUILD-MANIFEST.txt" Pack="true" PackagePath="licenses/dawn/" />
+    </ItemGroup>
+  </Target>
+</Project>

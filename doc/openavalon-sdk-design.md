@@ -344,6 +344,54 @@ Windows Forms builds and runs on macOS (arm64) from the same kind of local feed,
 | opendevelop-addins (VersoNotebook and others) | `OpenAvalon.Sdk`, and `OpenAvalon.Web.WebView2.Wpf` instead of a project reference into `WebView2Core`. |
 | openavalon samples | `samples/*` move to `OpenAvalon.Sdk`. |
 
+## Phone heads (2026-12-20)
+
+An OpenAvalon.Sdk project with `-ios` or `-android` target frameworks (`samples/PhoneHello`) builds those heads on
+`Microsoft.NET.Sdk` with the platform workload. The single-project machinery of LibreWPF.Sdk is in
+`targets/heads/` (copied from `LibreWPF/packaging/ProGPU.Wpf.Sdk/targets/LibreWPF.Sdk.*` and `android/`, unchanged):
+platform folders, the generated UIKit or Activity entry point, the surface host, fonts, icons, and what a phone must
+not pack. `OpenAvalon.Heads.targets` references `OpenAvalon.Wpf` and the head's platform package, turns on unsafe code
+and drops the Android implicit usings that collide with WPF. `Sdk.props` imports the desktop WPF and Forms targets only
+for the desktop head.
+
+The phones need no extra managed assembly: the entry points use `ProGPU.Backend`, `.Backend.Dawn` and `.Backend.Native`
+types, which are in `OpenAvalon.Graphics`, `.Graphics.Dawn` and `.Graphics.Native` under their original namespaces.
+The platform packages carry only native code:
+
+| Package | Contents | From |
+|---|---|---|
+| `OpenAvalon.Android` | `runtimes/android-{arm64,x64}/native/libprogpu_native_dawn.so` and `libwebgpu_dawn.so` | `ProGPU.Android` and `ProGPU.Backend.Dawn.Android` of the run |
+| `OpenAvalon.iOS` | `native/ios/progpu_native_dawn.xcframework`, `native/ios/webgpu_dawn.xcframework`, link settings in `buildTransitive/` | `ProGPU.iOS` of the run; Dawn built by ProGPU's `eng/build-webgpu-dawn-ios.sh` in the publish job (cached) |
+
+The phone media providers (`ProGPU.Apple.Media`, `ProGPU.Android.Media`) are not in yet.
+
+## Browser head (2026-12-20)
+
+A `net11.0-browser` target framework (SDK 11 builds `net10.0` WebAssembly only with the `wasm-tools-net10` workload)
+builds on `Microsoft.NET.Sdk.WebAssembly` and needs `dotnet workload install wasm-tools`. The SDK compiles its entry point
+into the head (`heads/OpenAvalon.Entry.Browser.cs`, `LibreWPF.Hosting.LibreWpfBrowserEntry`, generalized from the XsgApp
+sample): it fetches the served fonts into the virtual file system, starts WebGPU on `#progpu-canvas`, runs the project's
+`Application` on a `LibreWpfSurfaceHost` and renders on each animation frame. `heads/OpenAvalon.BrowserTextInput.cs` takes
+the input method through TextCore (1.3.1, from OpenAvalon.Runtime), and `heads/browser/openavalon-input.js` forwards the
+page's pointer, key, wheel, paste, focus, on-screen keyboard and color scheme events. A project without
+`wwwroot/index.html` gets `heads/browser/index.html` (a canvas and a loading line). Fonts: every `OpenAvalonFont`, the
+packages' `LibreWPF/Fonts` files and Inter are served under `wwwroot/fonts/`. The SDK lifts the .NET SDK's check against
+trimming WPF (`_SuppressWpfTrimError`, Microsoft's WPF) and trims partially: OpenAvalon's assemblies are not marked
+trimmable, so only the framework is trimmed.
+
+| Package | Contents |
+|---|---|
+| `OpenAvalon.Browser` | `lib/net10.0/OpenAvalon.Browser.dll`: the GPU part of `ProGPU.Browser` (runtime, command protocol, WebGPU API; its WinUI, storage and media parts stay out). `browser/native/progpu_native.a`: ProGPU's engine for the wasm link (`tools/build-progpu-native-wasm.sh`, with the workload's Emscripten; the publish job builds it). ProGPU's shell as `wwwroot/main.js` and `progpu-browser-host.js`; Inter; `buildTransitive/OpenAvalon.Browser.targets` (native build, the emdawnwebgpu port, a writable Emscripten cache, no runtime WindowsBase facade). |
+
+The shell binds the `[JSExport]`s of `ProGPU.Browser.dll` (its WinUI input dispatcher and media callbacks). The packed
+copy replaces that one lookup with an empty stand-in (an inline task in the package project, which fails the pack when
+the line changes upstream): a WPF head takes input through `openavalon-input.js`, and the shell calls each hook only when
+it is set or when ProGPU's media is used.
+
+Checked on 2026-12-20: `samples/PhoneHello` with `-p:PhoneHelloBrowser=true` builds from the packages (Debug, about a
+minute), renders in Chromium and counts a click. Mono AOT publishing (see `samples/XsgApp/WASM.md`) is not checked with
+the packages yet.
+
 ## Stages
 
 1. This design.

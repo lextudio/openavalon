@@ -1,0 +1,73 @@
+<Project>
+  <!-- An iOS, Android or browser head of an OpenAvalon single project. The head hosts a WPF Application on one native
+       surface (targets/heads/LibreWPF.Sdk.SurfaceHost.cs) from the entry point the SDK generates
+       (targets/heads/LibreWPF.Sdk.SingleProject.targets); its WPF libraries are the same net10.0 assemblies as the desktop's.
+       The platform package brings ProGPU's native engine and the Dawn WebGPU provider for that platform. -->
+  <PropertyGroup>
+    <OpenAvalonVersion Condition="'$(OpenAvalonVersion)' == ''">$(OpenAvalonSdkVersion)</OpenAvalonVersion>
+    <!-- The generated entry point and the surface host pass pointers to the GPU APIs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <_OpenAvalonHeadPackage Condition="'$(IsLibreWpfIOS)' == 'true'">OpenAvalon.iOS</_OpenAvalonHeadPackage>
+    <_OpenAvalonHeadPackage Condition="'$(IsLibreWpfAndroid)' == 'true'">OpenAvalon.Android</_OpenAvalonHeadPackage>
+    <_OpenAvalonHeadPackage Condition="'$(IsLibreWpfBrowser)' == 'true'">OpenAvalon.Browser</_OpenAvalonHeadPackage>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Include="OpenAvalon.Wpf" Version="$(OpenAvalonVersion)" />
+    <PackageReference Include="$(_OpenAvalonHeadPackage)" Version="$(OpenAvalonVersion)" Condition="'$(_OpenAvalonHeadPackage)' != ''" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="OpenAvalon.Wpf" VersionOverride="$(OpenAvalonVersion)" />
+    <PackageReference Include="$(_OpenAvalonHeadPackage)" VersionOverride="$(OpenAvalonVersion)" Condition="'$(_OpenAvalonHeadPackage)' != ''" />
+  </ItemGroup>
+  <!-- The Android SDK's implicit usings name types WPF has too (Application, Button, ...): a WPF head goes without them,
+       as the Windows Desktop SDK goes without System.IO for WPF. -->
+  <ItemGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(UseWPF)' == 'true'">
+    <Using Remove="Android.App" />
+    <Using Remove="Android.Widget" />
+  </ItemGroup>
+  <!--
+    The browser head (net11.0-browser; SDK 11 builds net10.0 WebAssembly only with the wasm-tools-net10 workload). The SDK's
+    entry point (heads/OpenAvalon.Entry.Browser.cs, LibreWPF.Hosting.LibreWpfBrowserEntry) runs the application on the page's
+    canvas, with heads/OpenAvalon.BrowserTextInput.cs for the input method and heads/browser/openavalon-input.js for the
+    page's events. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont and the
+    packages' LibreWPF/Fonts files are served under wwwroot/fonts/ and registered at startup. OpenAvalon.Browser brings the
+    rest (buildTransitive/OpenAvalon.Browser.targets). Building needs `dotnet workload install wasm-tools`.
+  -->
+  <PropertyGroup Condition="'$(IsLibreWpfBrowser)' == 'true'">
+    <LibreWpfGenerateEntryPoint Condition="'$(LibreWpfGenerateEntryPoint)' == ''">true</LibreWpfGenerateEntryPoint>
+    <StartupObject Condition="'$(StartupObject)' == '' And '$(LibreWpfGenerateEntryPoint)' == 'true'">LibreWPF.Hosting.LibreWpfBrowserEntry</StartupObject>
+    <!-- A WebAssembly app is trimmed. The SDK's check against trimming WPF is about Microsoft's WPF; OpenAvalon's assemblies are not
+         marked trimmable, so partial trimming (the default here) trims only the framework and leaves them whole. -->
+    <_SuppressWpfTrimError Condition="'$(_SuppressWpfTrimError)' == ''">true</_SuppressWpfTrimError>
+    <TrimMode Condition="'$(TrimMode)' == ''">partial</TrimMode>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsLibreWpfBrowser)' == 'true' And '$(LibreWpfGenerateEntryPoint)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.Entry.Browser.cs" Link="OpenAvalon/OpenAvalon.Entry.Browser.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.BrowserTextInput.cs" Link="OpenAvalon/OpenAvalon.BrowserTextInput.cs" Visible="false" />
+    <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-input.js" Link="wwwroot/openavalon-input.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="$(MSBuildThisFileDirectory)heads/browser/index.html" Link="wwwroot/index.html" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always"
+             Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/index.html')" />
+  </ItemGroup>
+  <!-- The other heads keep wwwroot/ out. -->
+  <ItemGroup Condition="'$(IsLibreWpfBrowser)' != 'true'">
+    <None Remove="wwwroot/**" />
+    <Content Remove="wwwroot/**" />
+  </ItemGroup>
+  <Target Name="_OpenAvalonServeBrowserFonts" AfterTargets="_LibreWpfCollectFonts" BeforeTargets="AssignTargetPaths" Condition="'$(IsLibreWpfBrowser)' == 'true'">
+    <ItemGroup>
+      <!-- OpenAvalon.Wpf ships its fonts as content files with buildAction None, which become None items. -->
+      <_OpenAvalonPackageFont Include="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').Replace('\','/').StartsWith('LibreWPF/Fonts/'))" />
+      <_OpenAvalonPackageFont Include="@(None)" Condition="$([System.String]::Copy('%(None.Link)').Replace('\','/').StartsWith('LibreWPF/Fonts/'))" />
+      <Content Remove="@(_OpenAvalonPackageFont)" />
+      <None Remove="@(_OpenAvalonPackageFont)" />
+      <LibreWpfFont Include="@(_OpenAvalonPackageFont)" />
+      <!-- TargetPath too: a package content file brings its own (LibreWPF/Fonts/...), which wins over Link. -->
+      <Content Include="@(LibreWpfFont)" Link="wwwroot/fonts/%(Filename)%(Extension)" TargetPath="wwwroot/fonts/%(Filename)%(Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_OpenAvalonCheckHeadVersion" BeforeTargets="CollectPackageReferences">
+    <Error Condition="'$(OpenAvalonVersion)' == ''"
+           Text="OpenAvalon.Sdk has no version: reference it as Sdk=&quot;OpenAvalon.Sdk/&lt;version&gt;&quot;, or set OpenAvalonVersion." />
+  </Target>
+</Project>

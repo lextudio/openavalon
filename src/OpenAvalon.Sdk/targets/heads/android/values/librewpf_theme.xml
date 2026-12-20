@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LibreWPF.Sdk's default activity theme (LibreWpfAndroidTheme): no action bar, and a window background close to the Fluent
+     page so the screen before the first WPF frame matches the system appearance. values-night holds the dark variant. -->
+<resources>
+  <style name="LibreWpfTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/librewpf_window_background</item>
+  </style>
+  <color name="librewpf_window_background">#FFF3F3F3</color>
+</resources>

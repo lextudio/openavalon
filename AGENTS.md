@@ -4,7 +4,7 @@
 
 GitHub Actions builds and publishes the whole LibreWPF / LibreWinForms / ProGPU closure to lextudio
 GitHub Packages (`publish-librewpf-github-packages.yml`, triggered by a push that touches
-`LibreWPF`, `dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the two `tools/` scripts it runs, or the workflow).
+`LibreWPF`, `dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the three `tools/` scripts it runs, or the workflow).
 Its last job, `publish-openavalon`, packs the `OpenAvalon.*` packages (`OpenAvalon.Sdk` and what it references) at
 `12.0.0-preview.<run>` with that run's native package and pushes them to the same feed. Consumers download it; nobody compiles
 the closure locally to use it, which is what made the old local-feed route slow.

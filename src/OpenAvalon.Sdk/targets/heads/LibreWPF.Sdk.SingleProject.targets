@@ -1,0 +1,277 @@
+<Project>
+  <!-- Head conventions of a single LibreWPF project (see LibreWPF.Sdk.SingleProject.props). -->
+
+  <!--
+    Platforms/<name>/ holds the sources of one platform only: Platforms/Desktop, Platforms/iOS, Platforms/Android and
+    Platforms/Browser, the folder names Uno and .NET MAUI use. Everything else is shared. It is on for a single project, one
+    whose target frameworks name a head platform (-desktop, -ios, -android or -browser); a desktop-only project keeps its
+    Platforms folder as ordinary sources. EnableLibreWpfPlatformsFolder sets it either way.
+  -->
+  <PropertyGroup>
+    <_LibreWpfTargetFrameworks>;$(TargetFrameworks.ToLowerInvariant());$(TargetFramework.ToLowerInvariant());</_LibreWpfTargetFrameworks>
+    <EnableLibreWpfPlatformsFolder Condition="'$(EnableLibreWpfPlatformsFolder)' == '' And ($(_LibreWpfTargetFrameworks.Contains('-desktop')) Or $(_LibreWpfTargetFrameworks.Contains('-ios')) Or $(_LibreWpfTargetFrameworks.Contains('-android')) Or $(_LibreWpfTargetFrameworks.Contains('-browser')))">true</EnableLibreWpfPlatformsFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfDesktop)' == 'true'">Desktop</_LibreWpfPlatformFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfIOS)' == 'true'">iOS</_LibreWpfPlatformFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfAndroid)' == 'true'">Android</_LibreWpfPlatformFolder>
+    <_LibreWpfPlatformFolder Condition="'$(IsLibreWpfBrowser)' == 'true'">Browser</_LibreWpfPlatformFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableLibreWpfPlatformsFolder)' == 'true' And '$(EnableDefaultCompileItems)' != 'false'">
+    <Compile Remove="Platforms/**/*.cs" />
+    <Compile Include="Platforms/$(_LibreWpfPlatformFolder)/**/*.cs" />
+  </ItemGroup>
+
+  <!--
+    The phone window host (LibreWPF.Hosting.LibreWpfSurfaceHost): WPF on one GPU surface (phones and the browser canvas), where Window.Show() fills the
+    screen. On by default for phone and browser heads; EnableLibreWpfSurfaceHost=true adds it anywhere (an offscreen desktop check), false removes it. Source, because it needs PresentationFramework types and ProGPU.Wpf sits below PresentationFramework.
+  -->
+  <ItemGroup Condition="'$(EnableLibreWpfSurfaceHost)' == 'true' Or (('$(IsLibreWpfMobile)' == 'true' Or '$(IsLibreWpfBrowser)' == 'true') And '$(EnableLibreWpfSurfaceHost)' != 'false')">
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.SurfaceHost.cs" Link="LibreWPF/LibreWPF.Sdk.SurfaceHost.cs" Visible="false" />
+  </ItemGroup>
+
+  <!--
+    Generated platform entry points. An iOS or Android head that is an app (OutputType Exe; the Android workload turns that into Library with AndroidApplication=true) gets LibreWPF's own entry: the
+    UIKit scene and Metal view (LibreWPF.Sdk.Entry.iOS.cs) or the Activity and SurfaceView (LibreWPF.Sdk.Entry.Android.cs),
+    each hosting LibreWpfSurfaceHost. The project supplies only its Application, as on the desktop: a class (default
+    $(RootNamespace).App; set LibreWpfApplication) whose OnStartup or StartupUri shows the main window. App.xaml
+    (ApplicationDefinition) is initialized first. LibreWpfGenerateEntryPoint=false keeps the project's own entry code.
+    Android: the activity's label is ApplicationTitle, its icon the LibreWpfAppIcon, its Java name
+    $(ApplicationId).LibreWpfActivity, its theme LibreWpfAndroidTheme (default: the SDK's LibreWpfTheme, light or dark with the system).
+    A second, non-exported activity ($(ApplicationId).LibreWpfWindowActivity) hosts a window marked PlatformWindows.OpensNewScene
+    where Android shows several windows. LibreWpfAndroidMultiInstance=true declares the main activity multi-instance
+    (android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI), so a large-screen launcher offers "New window"; the new
+    instance raises PlatformWindows.NewWindowRequested (the counterpart of UIApplicationSupportsMultipleScenes on iOS).
+  -->
+  <PropertyGroup>
+    <LibreWpfGenerateEntryPoint Condition="'$(LibreWpfGenerateEntryPoint)' == '' And '$(IsLibreWpfMobile)' == 'true' And ('$(OutputType)' == 'Exe' Or '$(AndroidApplication)' == 'true')">true</LibreWpfGenerateEntryPoint>
+    <LibreWpfApplication Condition="'$(LibreWpfApplication)' == ''">$(RootNamespace).App</LibreWpfApplication>
+    <!-- The SDK's own light/dark theme (android/values*/librewpf_theme.xml), added below only when the project sets none. -->
+    <_LibreWpfDefaultAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == ''">true</_LibreWpfDefaultAndroidTheme>
+    <LibreWpfAndroidTheme Condition="'$(LibreWpfAndroidTheme)' == ''">@style/LibreWpfTheme</LibreWpfAndroidTheme>
+    <_LibreWpfEntryFile>$(IntermediateOutputPath)LibreWpfEntry.g.cs</_LibreWpfEntryFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LibreWpfGenerateEntryPoint)' == 'true' And '$(IsLibreWpfAndroid)' == 'true' And '$(_LibreWpfDefaultAndroidTheme)' == 'true'">
+    <AndroidResource Include="$(MSBuildThisFileDirectory)android/values/librewpf_theme.xml" Link="Resources/values/librewpf_theme.xml" Visible="false" />
+    <AndroidResource Include="$(MSBuildThisFileDirectory)android/values-night/librewpf_theme.xml" Link="Resources/values-night/librewpf_theme.xml" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.iOS.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Media.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Media.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.WebView.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.WebView.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.cs" Condition="'$(IsLibreWpfMobile)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.iOS.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Accessibility.cs" Condition="'$(IsLibreWpfMobile)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Accessibility.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Accessibility.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Accessibility.iOS.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Accessibility.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Accessibility.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Printing.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Printing.iOS.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Printing.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Printing.Android.cs" Visible="false" />
+    <AndroidJavaSource Include="$(MSBuildThisFileDirectory)android/java/org/librewpf/*.java" Condition="'$(IsLibreWpfAndroid)' == 'true'" Bind="false" Visible="false" />
+    <ProguardConfiguration Include="$(MSBuildThisFileDirectory)android/librewpf.pro" Condition="'$(IsLibreWpfAndroid)' == 'true'" Visible="false" />
+  </ItemGroup>
+  <!--
+    MAUI Essentials on the phones: when the project references Microsoft.Maui.Essentials (or sets LibreWpfUseMauiEssentials=true),
+    the generated Android activity calls Platform.Init and forwards OnResume, OnNewIntent and OnRequestPermissionsResult to it.
+    iOS needs nothing: Essentials finds the presenting view controller from the scene's key window.
+  -->
+  <Target Name="_LibreWpfDetectMauiEssentials" BeforeTargets="CoreCompile" Condition="'$(LibreWpfGenerateEntryPoint)' == 'true' And '$(IsLibreWpfAndroid)' == 'true'">
+    <PropertyGroup>
+      <LibreWpfUseMauiEssentials Condition="'$(LibreWpfUseMauiEssentials)' == '' And '@(PackageReference->WithMetadataValue('Identity', 'Microsoft.Maui.Essentials'))' != ''">true</LibreWpfUseMauiEssentials>
+      <DefineConstants Condition="'$(LibreWpfUseMauiEssentials)' == 'true'">$(DefineConstants);LIBREWPF_MAUI_ESSENTIALS</DefineConstants>
+    </PropertyGroup>
+  </Target>
+  <Target Name="_LibreWpfGenerateEntryPoint" Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'"
+          BeforeTargets="CoreCompile" DependsOnTargets="_LibreWpfCollectFonts">
+    <PropertyGroup>
+      <_LibreWpfInitializeApp Condition="'@(ApplicationDefinition)' != ''">
+        app.InitializeComponent()%3B</_LibreWpfInitializeApp>
+      <_LibreWpfAndroidIcon Condition="'@(LibreWpfAppIcon)' != ''">, Icon = "@mipmap/@(LibreWpfAppIcon->'%(Filename)')"</_LibreWpfAndroidIcon>
+      <_LibreWpfAndroidName Condition="'$(ApplicationId)' != ''">, Name = "$(ApplicationId).LibreWpfActivity"</_LibreWpfAndroidName>
+      <_LibreWpfAndroidWindowName Condition="'$(ApplicationId)' != ''">, Name = "$(ApplicationId).LibreWpfWindowActivity"</_LibreWpfAndroidWindowName>
+      <_LibreWpfAndroidMultiInstance Condition="'$(LibreWpfAndroidMultiInstance)' == 'true'">[global::Android.App.Property("android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI", Value = "true")]</_LibreWpfAndroidMultiInstance>
+      <_LibreWpfEntryText>// &lt;auto-generated/&gt; by LibreWPF.Sdk (LibreWPF.Sdk.SingleProject.targets, _LibreWpfGenerateEntryPoint).
+namespace LibreWPF.Hosting%3B
+
+internal static partial class LibreWpfEntry
+{
+    internal static global::System.Windows.Application CreateApplication()
+    {
+        var app = new global::$(LibreWpfApplication)()%3B$(_LibreWpfInitializeApp)
+        return app%3B
+    }
+
+    internal static readonly string[] Fonts = new string[] { @(LibreWpfFont->'"%(Filename)%(Extension)"', ', ') }%3B
+}
+</_LibreWpfEntryText>
+      <_LibreWpfEntryText Condition="'$(IsLibreWpfAndroid)' == 'true'">$(_LibreWpfEntryText)
+$(_LibreWpfAndroidMultiInstance)
+[global::Android.App.Activity(Label = "$(ApplicationTitle)"$(_LibreWpfAndroidIcon)$(_LibreWpfAndroidName), MainLauncher = true, Theme = "$(LibreWpfAndroidTheme)", LaunchMode = global::Android.Content.PM.LaunchMode.SingleTop,
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.FontScale)]
+internal sealed partial class LibreWpfActivity
+{
+}
+
+[global::Android.App.Activity(Label = "$(ApplicationTitle)"$(_LibreWpfAndroidIcon)$(_LibreWpfAndroidWindowName), Exported = false, Theme = "$(LibreWpfAndroidTheme)", AutoRemoveFromRecents = true,
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.FontScale)]
+internal sealed partial class LibreWpfWindowActivity
+{
+}
+</_LibreWpfEntryText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_LibreWpfEntryFile)" Lines="$(_LibreWpfEntryText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_LibreWpfEntryFile)" />
+      <FileWrites Include="$(_LibreWpfEntryFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    What a phone must not pack from the desktop-oriented packages:
+    - the macOS Mach-O Win32 shims (kernel32.dll, user32.dll, ...) the desktop lane ships next to the managed closure;
+    - on Android, the runtimes/linux-*/native libraries: android-<arch> falls back to linux-<arch> in the RID graph, and the
+      glibc builds would be packed, the Linux libprogpu_native_dawn.so over the Android one of the same name.
+    LibreWpfMobileExcludedReference lists the file names (without .dll) to drop; add to it in the project.
+  -->
+  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <LibreWpfMobileExcludedReference Include="PresentationNative_cor3;comdlg32;dwmapi;gdi32;gdiplus;kernel32;shell32;user32;uxtheme" />
+  </ItemGroup>
+  <Target Name="_LibreWpfDropDesktopShims" AfterTargets="ResolveAssemblyReferences" Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <PropertyGroup>
+      <_LibreWpfMobileExcluded>;@(LibreWpfMobileExcludedReference);</_LibreWpfMobileExcluded>
+    </PropertyGroup>
+    <ItemGroup>
+      <_LibreWpfDesktopShim Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' And $(_LibreWpfMobileExcluded.Contains(';%(ReferenceCopyLocalPaths.Filename);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_LibreWpfDesktopShim)" />
+    </ItemGroup>
+  </Target>
+  <!-- The app package is made from the publish list, which takes the packages' assemblies from here and not from ReferenceCopyLocalPaths. -->
+  <Target Name="_LibreWpfDropExcludedPackageAssemblies" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <PropertyGroup>
+      <_LibreWpfMobileExcluded>;@(LibreWpfMobileExcludedReference);</_LibreWpfMobileExcluded>
+    </PropertyGroup>
+    <ItemGroup>
+      <_LibreWpfExcludedPackageAssembly Include="@(RuntimeCopyLocalItems)"
+                                        Condition="'%(RuntimeCopyLocalItems.Extension)' == '.dll' And $(_LibreWpfMobileExcluded.Contains(';%(RuntimeCopyLocalItems.Filename);'))" />
+      <RuntimeCopyLocalItems Remove="@(_LibreWpfExcludedPackageAssembly)" />
+    </ItemGroup>
+  </Target>
+  <!--
+    A phone app ships one theme, Fluent, to stay small: WPF uses it as the system theme when Aero2 is absent, with or without
+    ThemeMode. LibreWpfMobileFluentOnly=false ships every theme the packages have, for an app or a library that uses types of
+    another theme assembly (Microsoft.Windows.Themes in PresentationFramework.Aero2).
+    WPF loads a theme by assembly name at run time, which the trimmer cannot see, so a trimmed app would lose it: root it. That has
+    no effect on an app that does not trim it. LibreWpfXsgRootThemes=false leaves it to the app, as for NativeAOT
+    (ProGPU.Wpf.Sdk.XamlSourceGeneratorNativeAot.targets).
+  -->
+  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <LibreWpfMobileExcludedReference Include="PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Luna;PresentationFramework.Royale"
+                                     Condition="'$(LibreWpfMobileFluentOnly)' != 'false'" />
+    <TrimmerRootAssembly Include="PresentationFramework.Fluent" RootMode="All" Condition="'$(LibreWpfXsgRootThemes)' != 'false'" />
+    <TrimmerRootAssembly Include="PresentationFramework.Aero2" RootMode="All" Condition="'$(LibreWpfXsgRootThemes)' != 'false' And '$(LibreWpfMobileFluentOnly)' == 'false'" />
+  </ItemGroup>
+  <Target Name="_LibreWpfDropLinuxNativeAssets" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfAndroid)' == 'true'">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+                            Condition="$([System.String]::Copy('%(NativeCopyLocalItems.Identity)').Replace('\','/').Contains('/runtimes/linux-'))" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Fonts the app ships, one item for every platform: <LibreWpfFont Include="Fonts/Brand.ttf" />. LibreWPF looks for app fonts
+    under LibreWPF/Fonts next to the app, so each lands there: a copied Content file on the desktop, a bundle resource at
+    LibreWPF/Fonts/<name> on iOS, and an Android asset at Assets/<name> (assets are not files: the host copies them out, as the
+    XsgApp sample's MainActivity does). On a phone the packages' own LibreWPF/Fonts content (the LibreWPF symbol font) is
+    taken over the same way, since neither workload packs plain Content where LibreWPF finds it.
+  -->
+  <Target Name="_LibreWpfCollectFonts" BeforeTargets="PrepareForBuild;AssignTargetPaths">
+    <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true'">
+      <_LibreWpfPackageFont Include="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').Replace('\','/').StartsWith('LibreWPF/Fonts/'))" />
+      <Content Remove="@(_LibreWpfPackageFont)" />
+      <LibreWpfFont Include="@(_LibreWpfPackageFont)" />
+    </ItemGroup>
+    <ItemGroup>
+      <Content Include="@(LibreWpfFont)" Condition="'$(IsLibreWpfDesktop)' == 'true'" Link="LibreWPF/Fonts/%(Filename)%(Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <BundleResource Include="@(LibreWpfFont)" Condition="'$(IsLibreWpfIOS)' == 'true'" LogicalName="LibreWPF/Fonts/%(Filename)%(Extension)" />
+      <AndroidAsset Include="@(LibreWpfFont)" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="Assets/%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The app icon, one SVG (or PNG) for every phone: <LibreWpfAppIcon Include="Assets/icon.svg" ForegroundFile="Assets/fg.svg" Color="#512BD4" />.
+    Uno.Resizetizer (Apache-2.0; nothing else from Uno is needed) renders the iOS asset catalog and the Android mipmaps from it;
+    the metadata is Uno's UnoIcon metadata. On Android the launcher activity names it as Icon = "@mipmap/<file name>".
+    LibreWpfResizetizerVersion picks the package version.
+  -->
+  <PropertyGroup>
+    <LibreWpfResizetizerVersion Condition="'$(LibreWpfResizetizerVersion)' == ''">1.12.1</LibreWpfResizetizerVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsLibreWpfMobile)' == 'true' And '@(LibreWpfAppIcon)' != ''">
+    <PackageReference Include="Uno.Resizetizer" Version="$(LibreWpfResizetizerVersion)" PrivateAssets="all" />
+    <UnoIcon Include="@(LibreWpfAppIcon)" />
+  </ItemGroup>
+  <!-- Uno.Resizetizer also brings Uno window extensions (a source generator and a Compile item) that need Uno's own types. -->
+  <PropertyGroup Condition="'$(IsLibreWpfMobile)' == 'true'">
+    <UnoResizetizerDisableWindowIconExtensions>true</UnoResizetizerDisableWindowIconExtensions>
+  </PropertyGroup>
+  <!-- iOS: the asset catalog Uno.Resizetizer writes holds <file name>.appiconset; name it as the app icon. -->
+  <Target Name="_LibreWpfSetIosAppIcon" BeforeTargets="_DetectAppManifest;_CompileAppManifest"
+          Condition="'$(IsLibreWpfIOS)' == 'true' And '@(LibreWpfAppIcon)' != '' And '$(AppIcon)' == ''">
+    <PropertyGroup>
+      <AppIcon>@(LibreWpfAppIcon->'%(Filename)')</AppIcon>
+    </PropertyGroup>
+  </Target>
+  <Target Name="_LibreWpfDropUnoWindowGenerator" AfterTargets="ResolveLockFileAnalyzers" Condition="'$(IsLibreWpfMobile)' == 'true' And '@(LibreWpfAppIcon)' != ''">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Uno.Resizetizer'" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    ProGPU's native engine for the phones, until it ships in a package: set LibreWpfMobileNativeRoot to a ProGPU artifacts folder
+    (the one eng/build-webgpu-dawn-ios.sh, eng/build-webgpu-dawn-android.sh and eng/build-progpu-native-mobile.sh fill) and the
+    heads link Dawn and ProGPU's C++ engine from it:
+      iOS      dawn-ios/webgpu_dawn.xcframework and progpu-native/mobile/ios/progpu_native_dawn.xcframework, force-loaded, with
+               ProGPU's C entry points exported: they are P/Invoked under "progpu_native", which is not the static library's
+               name, so the SDK's exported-symbols list would otherwise strip them (ProGPU resolves "progpu_native" to the main
+               program on iOS).
+      Android  dawn-android/lib/<abi>/libwebgpu_dawn.so and progpu-native/mobile/android/lib/<abi>/libprogpu_native_dawn.so.
+    LibreWpfIosDawnXCFramework, LibreWpfIosProGpuXCFramework and LibreWpfAndroidAbi override the parts.
+  -->
+  <PropertyGroup Condition="'$(IsLibreWpfMobile)' == 'true' And '$(LibreWpfMobileNativeRoot)' != ''">
+    <_LibreWpfNativeRoot>$([MSBuild]::EnsureTrailingSlash('$(LibreWpfMobileNativeRoot)'))</_LibreWpfNativeRoot>
+    <LibreWpfIosDawnXCFramework Condition="'$(LibreWpfIosDawnXCFramework)' == ''">$(_LibreWpfNativeRoot)dawn-ios/webgpu_dawn.xcframework</LibreWpfIosDawnXCFramework>
+    <LibreWpfIosProGpuXCFramework Condition="'$(LibreWpfIosProGpuXCFramework)' == ''">$(_LibreWpfNativeRoot)progpu-native/mobile/ios/progpu_native_dawn.xcframework</LibreWpfIosProGpuXCFramework>
+    <LibreWpfAndroidAbi Condition="'$(LibreWpfAndroidAbi)' == ''">arm64-v8a</LibreWpfAndroidAbi>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsLibreWpfIOS)' == 'true' And '$(LibreWpfMobileNativeRoot)' != ''">
+    <NativeReference Include="$(LibreWpfIosDawnXCFramework)" Kind="Framework" ForceLoad="true" SmartLink="false" IsCxx="true"
+                     Frameworks="Metal QuartzCore IOSurface" />
+    <NativeReference Include="$(LibreWpfIosProGpuXCFramework)" Kind="Static" ForceLoad="true" SmartLink="false" IsCxx="true"
+                     Frameworks="Metal QuartzCore CoreText CoreGraphics CoreFoundation" />
+    <LinkerArgument Include="-Wl,-exported_symbol,_progpu_native_text_%2A;-Wl,-exported_symbol,_progpu_native_geometry_%2A;-Wl,-exported_symbol,_progpu_native_document_%2A;-Wl,-exported_symbol,_progpu_native_hinted_%2A;-Wl,-exported_symbol,_progpu_native_get_%2A" />
+  </ItemGroup>
+  <!--
+    A Release build for a device then strips the executable down to the names in the SDK's symbol list, exported or not, and the
+    first call into ProGPU's engine fails with EntryPointNotFoundException. Simulator and Debug builds are not stripped. Add
+    the entry points the linker exported to that list.
+  -->
+  <Target Name="_LibreWpfKeepProGpuEntryPoints" AfterTargets="_LinkNativeExecutable"
+          Condition="'$(IsLibreWpfIOS)' == 'true' And '$(LibreWpfMobileNativeRoot)' != '' And '$(NoSymbolStrip)' != 'true' And '$(_MtouchSymbolsList)' != '' And $([MSBuild]::IsOSPlatform('OSX'))">
+    <PropertyGroup>
+      <_LibreWpfIosExecutable>$(_IntermediateNativeLibraryDir)$(_NativeExecutableName)</_LibreWpfIosExecutable>
+    </PropertyGroup>
+    <Exec Condition="Exists('$(_LibreWpfIosExecutable)') And Exists('$(_MtouchSymbolsList)')"
+          Command="nm -gjU &quot;$(_LibreWpfIosExecutable)&quot; | grep '^_progpu_native_' | cat - &quot;$(_MtouchSymbolsList)&quot; | sort -u &gt; &quot;$(_MtouchSymbolsList).new&quot; &amp;&amp; mv &quot;$(_MtouchSymbolsList).new&quot; &quot;$(_MtouchSymbolsList)&quot;" />
+  </Target>
+  <ItemGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(LibreWpfMobileNativeRoot)' != ''">
+    <AndroidNativeLibrary Include="$(_LibreWpfNativeRoot)dawn-android/lib/$(LibreWpfAndroidAbi)/libwebgpu_dawn.so" Abi="$(LibreWpfAndroidAbi)" />
+    <AndroidNativeLibrary Include="$(_LibreWpfNativeRoot)progpu-native/mobile/android/lib/$(LibreWpfAndroidAbi)/libprogpu_native_dawn.so" Abi="$(LibreWpfAndroidAbi)" />
+  </ItemGroup>
+  <Target Name="_LibreWpfCheckMobileNative" BeforeTargets="ResolveAssemblyReferences" Condition="'$(IsLibreWpfMobile)' == 'true' And '$(LibreWpfMobileNativeRoot)' != ''">
+    <Error Condition="'$(IsLibreWpfIOS)' == 'true' And !Exists('$(LibreWpfIosDawnXCFramework)')" Text="Dawn for iOS is missing at $(LibreWpfIosDawnXCFramework): run ProGPU's eng/build-webgpu-dawn-ios.sh." />
+    <Error Condition="'$(IsLibreWpfIOS)' == 'true' And !Exists('$(LibreWpfIosProGpuXCFramework)')" Text="ProGPU native for iOS is missing at $(LibreWpfIosProGpuXCFramework): run ProGPU's eng/build-progpu-native-mobile.sh ios." />
+    <Error Condition="'$(IsLibreWpfAndroid)' == 'true' And !Exists('%(AndroidNativeLibrary.FullPath)')" Text="%(AndroidNativeLibrary.FullPath) is missing: run ProGPU's eng/build-webgpu-dawn-android.sh and eng/build-progpu-native-mobile.sh android." />
+  </Target>
+</Project>

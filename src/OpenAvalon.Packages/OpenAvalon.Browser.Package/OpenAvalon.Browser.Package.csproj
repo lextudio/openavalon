@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.Browser: what an OpenAvalon -browser head needs besides OpenAvalon.Wpf (OpenAvalon.Sdk references it for a
+       -browser target framework): the OpenAvalon.Browser assembly (the browser's WebGPU behind a WgpuContext), ProGPU's
+       C++ engine built for .NET's WebAssembly (progpu_native.a, linked into dotnet.native.wasm), ProGPU's browser shell
+       (progpu-browser.js, the page's entry module) and the Inter font, with the build settings in
+       buildTransitive/OpenAvalon.Browser.targets. progpu_native.a comes from OpenAvalonWasmNativeArchive (default
+       ProGPU's artifacts/progpu-native/build-dotnet-wasm/, which tools/build-progpu-native-wasm.sh fills). -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.Browser</PackageId>
+    <Description>OpenAvalon for browser (WebAssembly) heads: WebGPU in the browser, ProGPU's engine for .NET WebAssembly and the page's shell.</Description>
+    <OpenAvalonWasmNativeArchive Condition="'$(OpenAvalonWasmNativeArchive)' == ''">$(ProGpuRoot)artifacts/progpu-native/build-dotnet-wasm/progpu_native.a</OpenAvalonWasmNativeArchive>
+    <_Assets>$(ProGpuSrc)ProGPU.Browser/BrowserAssets/</_Assets>
+    <_Browser>$(OpenAvalonRoot)src/OpenAvalon.Browser/bin/$(OpenAvalonConfiguration)/net10.0/</_Browser>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- OpenAvalon.Browser.dll is built against OpenAvalon.Graphics: a package dependency on OpenAvalon.Runtime at this version. -->
+    <ProjectReference Include="../OpenAvalon.Runtime/OpenAvalon.Runtime.csproj" />
+    <ProjectReference Include="../../OpenAvalon.Browser/OpenAvalon.Browser.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="$(_Browser)OpenAvalon.Browser.dll;$(_Browser)OpenAvalon.Browser.pdb" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="buildTransitive/OpenAvalon.Browser.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="$(OpenAvalonWasmNativeArchive)" Pack="true" PackagePath="browser/native/" />
+    <None Include="$(ProGpuSrc)ProGPU.Backend/Native/progpu-static-resolver-stub.c" Pack="true" PackagePath="browser/native/" />
+    <None Include="$(_Assets)progpu-browser-host.js" Pack="true" PackagePath="browser/wwwroot/" />
+    <None Include="$(ProGpuSrc)ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" Pack="true" PackagePath="browser/fonts/" />
+  </ItemGroup>
+  <!--
+    ProGPU's shell binds the [JSExport]s of ProGPU.Browser.dll (its WinUI input dispatcher and media callbacks), which
+    OpenAvalon.Browser leaves out: a WPF head takes input through the SDK's openavalon-input.js. The packed copy of the
+    shell gets an empty stand-in for those exports instead of the lookup, which fails when the assembly is not there; the
+    shell calls each hook only when it is set (input), or when ProGPU's media is used (media).
+  -->
+  <PropertyGroup>
+    <_OpenAvalonShellLookup>const browserExports = await runtime.getAssemblyExports('ProGPU.Browser.dll')%3B</_OpenAvalonShellLookup>
+    <_OpenAvalonShellStandIn>const browserExports = { ProGPU: { Browser: new Proxy({}, { get: () => ({}) }) } }%3B // OpenAvalon.Browser: no ProGPU.Browser.dll exports</_OpenAvalonShellStandIn>
+  </PropertyGroup>
+  <!-- An inline task: MSBuild's own property functions and WriteLinesToFile turn the script's backslashes into slashes on Unix. -->
+  <UsingTask TaskName="_OpenAvalonReplaceOnce" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <OldText ParameterType="System.String" Required="true" />
+      <NewText ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string text = System.IO.File.ReadAllText(Source);
+        int at = text.IndexOf(OldText, System.StringComparison.Ordinal);
+        if (at < 0 || text.IndexOf(OldText, at + 1, System.StringComparison.Ordinal) >= 0)
+        {
+            Log.LogError("OpenAvalon.Browser: " + Source + " does not contain '" + OldText + "' exactly once; update the stand-in.");
+            return false;
+        }
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Destination));
+        System.IO.File.WriteAllText(Destination, text.Substring(0, at) + NewText + text.Substring(at + OldText.Length));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="_OpenAvalonPrepareShell" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_OpenAvalonShell>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)progpu-browser.js</_OpenAvalonShell>
+    </PropertyGroup>
+    <_OpenAvalonReplaceOnce Source="$(_Assets)progpu-browser.js" Destination="$(_OpenAvalonShell)"
+                            OldText="$(_OpenAvalonShellLookup)" NewText="$(_OpenAvalonShellStandIn)" />
+    <ItemGroup>
+      <None Include="$(_OpenAvalonShell)" Pack="true" PackagePath="browser/wwwroot/" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_OpenAvalonCheckWasmArchive" BeforeTargets="_GetPackageFiles">
+    <Error Condition="!Exists('$(OpenAvalonWasmNativeArchive)')"
+           Text="OpenAvalon.Browser: $(OpenAvalonWasmNativeArchive) is missing: run tools/build-progpu-native-wasm.sh or set OpenAvalonWasmNativeArchive." />
+  </Target>
+</Project>
