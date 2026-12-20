@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WPF on the OpenAvalon host: composition of the visual tree into the renderer, presentation sources, the WPF
+       side of popups and accessibility. The old ProGPU.Wpf without its Platform folder (now OpenAvalon.Desktop).
+       Like ProGPU.Wpf it compiles against the ProGPU.Compatibility WindowsBase and PresentationCore (reference only,
+       never copied) and binds to the real ones at run time; OpenAvalon.Wpf.Compatibility.proj builds both. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Wpf</AssemblyName>
+    <RootNamespace>System.Windows.Media.ProGPU</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+    <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
+    <OpenAvalonWpfStandInArtifactsDir Condition="'$(OpenAvalonWpfStandInArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf-standin/</OpenAvalonWpfStandInArtifactsDir>
+    <!-- The configuration OpenAvalon.Wpf.Compatibility.proj was built in (its default is Release), independent of
+         this project's own. -->
+    <OpenAvalonWpfCompatibilityConfiguration Condition="'$(OpenAvalonWpfCompatibilityConfiguration)' == ''">Release</OpenAvalonWpfCompatibilityConfiguration>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/**/*.cs"
+             Exclude="$(LibreWpfRoot)src/ProGPU.Wpf/obj/**;$(LibreWpfRoot)src/ProGPU.Wpf/bin/**;$(LibreWpfRoot)src/ProGPU.Wpf/Platform/**;$(LibreWpfRoot)src/ProGPU.Wpf/ProGpuWpfWindowState.cs;$(LibreWpfRoot)src/ProGPU.Wpf/Properties/AssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Desktop/OpenAvalon.Desktop.csproj" />
+    <Reference Include="$(OpenAvalonWpfStandInArtifactsDir)bin/WindowsBase/$(OpenAvalonWpfCompatibilityConfiguration.ToLowerInvariant())/WindowsBase.dll;$(OpenAvalonWpfStandInArtifactsDir)bin/PresentationCore/$(OpenAvalonWpfCompatibilityConfiguration.ToLowerInvariant())/PresentationCore.dll" Private="false" />
+    <Reference Include="$(OpenAvalonWpfArtifactsDir)bin/Microsoft.Win32.SystemEvents/$(OpenAvalonWpfCompatibilityConfiguration)/net10.0/Microsoft.Win32.SystemEvents.dll" Private="false" />
+    <PackageReference Include="NWayland" />
+    <PackageReference Include="LeXtudio.UI.Text.Core" />
+    <PackageReference Include="Silk.NET.GLFW" />
+    <PackageReference Include="Silk.NET.Input.Glfw" />
+    <PackageReference Include="Silk.NET.Windowing.Glfw" />
+    <PackageReference Include="Silk.NET.Input" />
+    <PackageReference Include="Silk.NET.Windowing" />
+    <PackageReference Include="Silk.NET.WebGPU" />
+  </ItemGroup>
+
+  <!-- The shared framework carries a WindowsBase facade; the WPF WindowsBase above replaces it. -->
+  <Target Name="_OpenAvalonRemoveNetCoreWindowsBaseFacade" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'WindowsBase' And '%(Reference.FrameworkReferenceName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+  </Target>
+</Project>

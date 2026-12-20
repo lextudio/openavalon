@@ -1,0 +1,66 @@
+<Project>
+  <!--
+    Builds the WPF compatibility assemblies (the .NET names: WindowsBase, PresentationCore, PresentationFramework, ...)
+    from the pinned LibreWPF sources against the OpenAvalon assemblies. LibreWPF's projects are not edited: they are
+    driven from here with two global properties.
+      ArtifactsDir                        keeps every output and intermediate file under openavalon/artifacts/wpf,
+                                          apart from LibreWPF's own build.
+      CustomAfterMicrosoftCommonTargets   imports OpenAvalon.CompatibilityRedirect.targets into each project.
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <_OpenAvalonRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))</_OpenAvalonRoot>
+    <_WpfSrc>$(_OpenAvalonRoot)LibreWPF/src/Microsoft.DotNet.Wpf/src/</_WpfSrc>
+    <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(_OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
+    <OpenAvalonWpfStandInArtifactsDir Condition="'$(OpenAvalonWpfStandInArtifactsDir)' == ''">$(_OpenAvalonRoot)artifacts/wpf-standin/</OpenAvalonWpfStandInArtifactsDir>
+    <_StandInProperties>Configuration=$(Configuration);UseArtifactsOutput=true;ArtifactsPath=$(OpenAvalonWpfStandInArtifactsDir);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../build/OpenAvalon.CompatibilityRedirect.targets</_StandInProperties>
+    <_DriveProperties>Configuration=$(Configuration);ArtifactsDir=$(OpenAvalonWpfArtifactsDir);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../build/OpenAvalon.CompatibilityRedirect.targets</_DriveProperties>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The order matters: LibreWPF's own transport graph (eng/ProGPU.Wpf.ValidationGraphs.proj) builds them in this order. -->
+    <CompatibilityProject Include="$(_WpfSrc)System.Windows.Primitives/System.Windows.Primitives.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)Microsoft.Win32.SystemEvents/Microsoft.Win32.SystemEvents.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)PresentationBuildTasks/PresentationBuildTasks.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)WindowsBase/WindowsBase.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)System.Xaml/System.Xaml.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)UIAutomation/UIAutomationTypes/UIAutomationTypes.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)UIAutomation/UIAutomationProvider/UIAutomationProvider.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)System.Windows.Input.Manipulations/System.Windows.Input.Manipulations.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)System.Windows.Presentation/System.Windows.Presentation.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)PresentationCore/PresentationCore.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)ReachFramework/ReachFramework.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)PresentationFramework/PresentationFramework.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)PresentationUI/PresentationUI.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemCore/PresentationFramework-SystemCore.csproj" />
+
+    <!--
+      Compile-time only, never shipped: the ProGPU.Compatibility WindowsBase and PresentationCore. The old ProGPU.Wpf
+      host sources (OpenAvalon.Wpf) are written against them and also use members that exist only there, on code paths
+      the real WPF lane does not reach. LibreWPF builds ProGPU.Wpf the same way. Removing that lane is later work.
+    -->
+    <StandInProject Include="$(_OpenAvalonRoot)LibreWPF/src/ProGPU.Compatibility/PresentationCore/PresentationCore.csproj" />
+
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.Aero/PresentationFramework.Aero.csproj" />
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.Aero2/PresentationFramework.Aero2.csproj" />
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.AeroLite/PresentationFramework.AeroLite.csproj" />
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.Classic/PresentationFramework.Classic.csproj" />
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.Fluent/PresentationFramework.Fluent.csproj" />
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.Luna/PresentationFramework.Luna.csproj" />
+    <ThemeProject Include="$(_WpfSrc)Themes/PresentationFramework.Royale/PresentationFramework.Royale.csproj" />
+    <ThemeProject Include="$(_WpfSrc)System.Windows.Controls.Ribbon/System.Windows.Controls.Ribbon.csproj" />
+  </ItemGroup>
+
+  <!-- Restore runs in its own process (msbuild -restore would share evaluation with the build). -->
+  <Target Name="Restore">
+    <MSBuild Projects="@(CompatibilityProject);@(ThemeProject)" Targets="Restore" BuildInParallel="false"
+             UnloadProjectsOnCompletion="true" Properties="$(_DriveProperties)" />
+    <MSBuild Projects="@(StandInProject)" Targets="Restore" UnloadProjectsOnCompletion="true" Properties="$(_StandInProperties)" />
+  </Target>
+
+  <Target Name="Build">
+    <MSBuild Projects="@(CompatibilityProject)" Targets="Build" BuildInParallel="false" Properties="$(_DriveProperties)" />
+    <MSBuild Projects="@(ThemeProject)" Targets="Build" BuildInParallel="true" Properties="$(_DriveProperties)" />
+    <MSBuild Projects="@(StandInProject)" Targets="Build" Properties="$(_StandInProperties)" />
+  </Target>
+</Project>

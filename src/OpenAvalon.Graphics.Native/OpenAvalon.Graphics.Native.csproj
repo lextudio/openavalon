@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The bindings to the native renderer (progpu_native). ProGPU.Backend.Native: it disables runtime marshalling for
+       the assembly, which ProGPU.Backend (in OpenAvalon.Graphics) must not, as its classic DllImports marshal strings,
+       bool and ref. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Graphics.Native</AssemblyName>
+    <RootNamespace>ProGPU.Backend.Native</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ProGpuSrc)ProGPU.Backend.Native/**/*.cs"
+             Exclude="$(ProGpuSrc)ProGPU.Backend.Native/obj/**;$(ProGpuSrc)ProGPU.Backend.Native/bin/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Graphics.Dawn/OpenAvalon.Graphics.Dawn.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+// Compiled into the WPF PresentationCore that OpenAvalon builds (see OpenAvalon.CompatibilityRedirect.targets).
+// LibreWPF grants PresentationCore's internals to its host assembly ProGPU.Wpf; in OpenAvalon that host is OpenAvalon.Wpf.
+using System.Runtime.CompilerServices;
+
+[assembly: InternalsVisibleTo("OpenAvalon.Wpf, PublicKey=00240000048000009400000006020000002400005253413100040000010001008b6f7f69bc4906742d2355f23b3f9e4a0ad6483b81832d34105f34f7374169826c70be3ec3f8632303210c14a65282da500c55bc2e3e594f01edd1650bf89269303f5305e84475eb89266345c1ef27c784e474a962525d4cdd98b509b9abb2ec402dadc42c462493a9d485dee952813f3782439f8fefb002fe161d867dc0f0aa")]

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Desktop</AssemblyName>
+    <RootNamespace>System.Windows.Media.ProGPU.Platform</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Wpf;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The platform services of the old ProGPU.Wpf host (its Platform folder) and the window enums they use. -->
+    <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/Platform/**/*.cs" />
+    <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/ProGpuWpfWindowState.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" />
+    <ProjectReference Include="../OpenAvalon.Rendering/OpenAvalon.Rendering.csproj" />
+    <PackageReference Include="NWayland" />
+    <PackageReference Include="LeXtudio.UI.Text.Core" />
+    <PackageReference Include="Silk.NET.GLFW" />
+    <PackageReference Include="Silk.NET.Input.Glfw" />
+    <PackageReference Include="Silk.NET.Windowing.Glfw" />
+    <PackageReference Include="Silk.NET.Input" />
+    <PackageReference Include="Silk.NET.Windowing" />
+    <PackageReference Include="Silk.NET.WebGPU" />
+  </ItemGroup>
+</Project>

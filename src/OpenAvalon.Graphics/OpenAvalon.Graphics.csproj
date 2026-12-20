@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The GPU device layer: the WebGPU backend, vector geometry, shader transpiler, WinRT-style primitives.
+       Merges ProGPU.Backend, .Vector, .Transpiler and .WinRT. The native renderer bindings are OpenAvalon.Graphics.Native,
+       because they need runtime marshalling disabled and ProGPU.Backend's classic DllImports need it on. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Graphics</AssemblyName>
+    <RootNamespace>ProGPU</RootNamespace>
+    <DefineConstants>$(DefineConstants);PROGPU_USE_WINRT_CONTRACTS</DefineConstants>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Rendering;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ProGpuSrc)ProGPU.Backend/**/*.cs;$(ProGpuSrc)ProGPU.Vector/**/*.cs;$(ProGpuSrc)ProGPU.Transpiler/**/*.cs;$(ProGpuSrc)ProGPU.WinRT/**/*.cs"
+             Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**" />
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Backend/Win32PopupCommonControls.manifest" LogicalName="ProGPU.Backend.Win32PopupCommonControls.manifest" />
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Native/Shaders/*.wgsl" LogicalName="$(AssemblyName).Shaders.%(Filename)%(Extension)" />
+    <!-- Each ProGPU project embedded its own Shaders folder (ProGPU's Directory.Build.props) under its own name;
+         ShaderResource.Load looks a shader up as "<assembly name>.Shaders.<file>" in the anchor type's assembly. -->
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Backend/Shaders/*.wgsl;$(ProGpuSrc)ProGPU.Backend/Shaders/*.glsl;$(ProGpuSrc)ProGPU.Backend/Shaders/*.hlsl;$(ProGpuSrc)ProGPU.Vector/Shaders/*.wgsl;$(ProGpuSrc)ProGPU.Vector/Shaders/*.glsl;$(ProGpuSrc)ProGPU.Vector/Shaders/*.hlsl" LogicalName="$(AssemblyName).Shaders.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.WebGPU" />
+    <PackageReference Include="Silk.NET.WebGPU.Native.WGPU" />
+    <PackageReference Include="Silk.NET.Windowing.Common" />
+    <PackageReference Include="Silk.NET.Windowing.Glfw" />
+    <PackageReference Include="Silk.NET.Input.Glfw" />
+    <PackageReference Include="Silk.NET.GLFW" />
+  </ItemGroup>
+</Project>

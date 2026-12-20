@@ -1,0 +1,41 @@
+<Project>
+  <!-- OpenAvalon's own projects. They compile sources from the pinned LibreWPF, LibreWinForms and ProGPU checkouts,
+       and never import those repositories' Directory.Build.* files. -->
+  <PropertyGroup>
+    <OpenAvalonRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</OpenAvalonRoot>
+    <LibreWpfRoot>$(OpenAvalonRoot)LibreWPF/</LibreWpfRoot>
+    <ProGpuRoot>$(LibreWpfRoot)external/ProGPU/</ProGpuRoot>
+    <ProGpuSrc>$(ProGpuRoot)src/</ProGpuSrc>
+    <LibreWinFormsRoot>$(LibreWpfRoot)external/LibreWinForms/</LibreWinFormsRoot>
+    <PrintingToolsRoot>$(LibreWpfRoot)external/PrintingTools/</PrintingToolsRoot>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <NoWarn>$(NoWarn);CS1591;SYSLIB1045;CS0436</NoWarn>
+    <IsAotCompatible>true</IsAotCompatible>
+
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">preview.0</VersionSuffix>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>LeXtudio and contributors</Authors>
+    <Company>LeXtudio</Company>
+    <Product>OpenAvalon</Product>
+    <PackageProjectUrl>https://github.com/lextudio/openavalon</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lextudio/openavalon</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IsPackable>false</IsPackable>
+
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)OpenAvalon.snk</AssemblyOriginatorKeyFile>
+    <OpenAvalonPublicKey>00240000048000009400000006020000002400005253413100040000010001008b6f7f69bc4906742d2355f23b3f9e4a0ad6483b81832d34105f34f7374169826c70be3ec3f8632303210c14a65282da500c55bc2e3e594f01edd1650bf89269303f5305e84475eb89266345c1ef27c784e474a962525d4cdd98b509b9abb2ec402dadc42c462493a9d485dee952813f3782439f8fefb002fe161d867dc0f0aa</OpenAvalonPublicKey>
+  </PropertyGroup>
+</Project>

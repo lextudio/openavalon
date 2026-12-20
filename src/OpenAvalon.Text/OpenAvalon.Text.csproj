@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fonts, shaping, glyph rasterization and rich text, on OpenAvalon.Graphics.
+       Merges ProGPU.Text, .Text.Shaping, .RichText and .RichText.Native. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Text</AssemblyName>
+    <RootNamespace>ProGPU.Text</RootNamespace>
+    <DefineConstants>$(DefineConstants);PROGPU_TEXT_PUBLIC</DefineConstants>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Rendering;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ProGpuSrc)ProGPU.Text/**/*.cs;$(ProGpuSrc)ProGPU.Text.Shaping/**/*.cs;$(ProGpuSrc)ProGPU.RichText/**/*.cs;$(ProGpuSrc)ProGPU.RichText.Native/**/*.cs"
+             Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**;$(ProGpuSrc)ProGPU.Text/Properties/TypeForwards.cs" />
+    <Compile Include="$(ProGpuSrc)ProGPU.WinUI/Documents/RichTextBuffer.cs;$(ProGpuSrc)ProGPU.WinUI/Documents/RichTextBufferChange.cs;$(ProGpuSrc)ProGPU.WinUI/Documents/RichTextRtfCodec.cs" />
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Text/UnicodeNormalizationData.bin" LogicalName="ProGPU.Text.UnicodeNormalizationData.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Graphics.Native/OpenAvalon.Graphics.Native.csproj" />
+    <PackageReference Include="OpenFontSharp" />
+    <PackageReference Include="StbImageSharp" />
+  </ItemGroup>
+</Project>

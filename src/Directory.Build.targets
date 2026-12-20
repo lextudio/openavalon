@@ -1,0 +1,8 @@
+<Project>
+  <!-- The OpenAvalon assemblies were separate ProGPU/LibreXXX assemblies that granted one another their internals.
+       Each OpenAvalon assembly grants them to exactly the OpenAvalon assemblies that now hold those friends. -->
+  <ItemGroup Condition="'$(OpenAvalonFriendAssemblies)' != ''">
+    <_OpenAvalonFriend Include="$(OpenAvalonFriendAssemblies)" />
+    <InternalsVisibleTo Include="@(_OpenAvalonFriend)" Key="$(OpenAvalonPublicKey)" />
+  </ItemGroup>
+</Project>

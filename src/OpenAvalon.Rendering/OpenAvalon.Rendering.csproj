@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The scene, compute and the Direct3D-style API surface (cross-platform, on WebGPU).
+       Merges ProGPU.Scene, .Scene.Native, .Compute and .DirectX. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Rendering</AssemblyName>
+    <RootNamespace>ProGPU.Scene</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ProGpuSrc)ProGPU.Scene/**/*.cs;$(ProGpuSrc)ProGPU.Scene.Native/**/*.cs;$(ProGpuSrc)ProGPU.Compute/**/*.cs;$(ProGpuSrc)ProGPU.DirectX/**/*.cs"
+             Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**" />
+    <!-- Each ProGPU project embedded its own Shaders folder (ProGPU's Directory.Build.props) under its own name;
+         ShaderResource.Load looks a shader up as "<assembly name>.Shaders.<file>" in the anchor type's assembly. -->
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Scene/Shaders/*.wgsl;$(ProGpuSrc)ProGPU.Scene/Shaders/*.glsl;$(ProGpuSrc)ProGPU.Scene/Shaders/*.hlsl;$(ProGpuSrc)ProGPU.Compute/Shaders/*.wgsl;$(ProGpuSrc)ProGPU.Compute/Shaders/*.glsl;$(ProGpuSrc)ProGPU.Compute/Shaders/*.hlsl;$(ProGpuSrc)ProGPU.DirectX/Shaders/*.wgsl;$(ProGpuSrc)ProGPU.DirectX/Shaders/*.glsl;$(ProGpuSrc)ProGPU.DirectX/Shaders/*.hlsl" LogicalName="$(AssemblyName).Shaders.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Text/OpenAvalon.Text.csproj" />
+  </ItemGroup>
+</Project>

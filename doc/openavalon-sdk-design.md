@@ -32,7 +32,7 @@ the product from them with projects of its own.
 
 **(decided)** OpenAvalon plans its own assemblies instead of repeating the experimental split of ProGPU and the
 LibreXXX bridges. In today's closure a WPF app carries 15 `ProGPU.*` assemblies, `ProGPU.Wpf` and
-`ProGPU.Wpf.Interop`, and eight copies of one 59 KB native shim named `user32.dll`, `gdi32.dll`, `kernel32.dll`,
+`ProGPU.Wpf.Interop`, and nine copies of one 59 KB native shim named `user32.dll`, `gdi32.dll`, `kernel32.dll`,
 .... A Windows Forms app carries a second, separate host (`LibreWinForms.Platform`, `LibreWinForms.ProGPU`).
 
 Two kinds of assembly, with different rules:
@@ -54,7 +54,9 @@ their references point at the OpenAvalon assemblies below.
 | Assembly | Role | Built from today's |
 |---|---|---|
 | `OpenAvalon.Abstractions` | The contracts between the compatibility assemblies and the host: windows, input, native views, clipboard, dialogs, accessibility, web views, printing. Framework-neutral; no renderer dependency. | `ProGPU.Wpf.Interop`, the contract half of `LibreWinForms.Platform` |
-| `OpenAvalon.Graphics` | The GPU device layer: backends, vector geometry, the shader transpiler, WinRT-style primitives. Its native runtime includes the Windows-only D3D12 WebGPU and DXC payload for the Windows RIDs. | `ProGPU.Backend`, `.Backend.Native`, `.Backend.Dawn`, `.Vector`, `.Transpiler`, `.WinRT`, the native payload of `ProGPU.Backend.Dx12` |
+| `OpenAvalon.Graphics` | The GPU device layer: the WebGPU backend, vector geometry, the shader transpiler, WinRT-style primitives. Its native runtime includes the Windows-only D3D12 WebGPU and DXC payload for the Windows RIDs. | `ProGPU.Backend`, `.Vector`, `.Transpiler`, `.WinRT`, the native payload of `ProGPU.Backend.Dx12` |
+| `OpenAvalon.Graphics.Native` | The bindings to the native renderer (`progpu_native`). A separate assembly because it disables runtime marshalling assembly-wide, which `ProGPU.Backend`'s classic `DllImport`s (strings, `bool`, `ref`, `SetLastError`) cannot take. | `ProGPU.Backend.Native` |
+| `OpenAvalon.Graphics.Dawn` | The Dawn WebGPU provider. Separate from `.Graphics.Native` because on iOS and Android each sets its own assembly's DllImport resolver, which .NET allows once per assembly; it also disables runtime marshalling. | `ProGPU.Backend.Dawn` |
 | `OpenAvalon.Text` | Fonts, shaping, glyph rasterization, rich text; built on `OpenAvalon.Graphics`. | `ProGPU.Text`, `.Text.Shaping`, `.RichText`, `.RichText.Native` |
 | `OpenAvalon.Rendering` | The scene, compute and the Direct3D-style API surface (cross-platform, on WebGPU); built on `.Graphics` and `.Text`. | `ProGPU.Scene`, `.Scene.Native`, `.Compute`, `.DirectX` |
 | `OpenAvalon.Desktop` | **One host for both frameworks**: native windows, the run loop, input and IME, popups, native child views, file dialogs, the system web view, per-OS code for macOS, Windows, Linux (Wayland first, X11). | the `Platform` folder of `ProGPU.Wpf`, the host half of `LibreWinForms.ProGPU`/`.Platform` |
@@ -66,7 +68,8 @@ their references point at the OpenAvalon assemblies below.
 | `OpenAvalon.Browser` | The WebAssembly host for the `net11.0-browser` head of a single project. It leans on `ProGPU.WinUI` today, as the phone hosts do, and gets the same treatment. | `ProGPU.Browser` |
 | `OpenAvalon.Android`, `OpenAvalon.iOS` | The phone hosts (their own target frameworks), with the Dawn provider for Android. Today they lean on `ProGPU.WinUI` for their shell; the phone stage either compiles the parts they use into them or replaces them with `OpenAvalon.Desktop` code. | `ProGPU.Android`, `ProGPU.iOS`, `ProGPU.Backend.Dawn.Android`, the entry files the SDK generates today |
 | `OpenAvalon.Web.WebView2.Core`, `.Wpf`, `.WinForms` | The WebView2 API in Microsoft's namespaces. The backends live in `OpenAvalon.Desktop`. | `WebView2Core` |
-| native `libopenavalon` | One native library per RID: renderer, text, and the Win32 compatibility entry points. A `DllImport` resolver maps `user32`, `gdi32`, ... onto it, so the eight copies go. | `libprogpu_native`, `libprogpu_native_dawn`, the Win32 shim |
+| native `libopenavalon` | One native library per RID: renderer and text (today `libprogpu_native`, `libprogpu_native_dawn`). | `libprogpu_native`, `libprogpu_native_dawn` |
+| native Win32 compatibility shim | Stays a separate library under the Windows names (`user32.dll`, `gdi32.dll`, `kernel32.dll`, `shell32.dll`, `comdlg32.dll`, `dwmapi.dll`, `uxtheme.dll`, `gdiplus.dll`, `PresentationNative_cor3.dll`; `lib*.dll.so` variants on Linux), not on Windows RIDs. The WPF and Forms sources, and also third-party libraries and application code, P/Invoke these names, and only a file under the exact name reaches every caller without a resolver: a per-assembly `SetDllImportResolver` cannot cover code we do not build (and several merged sources already install their own resolver, which may be set only once per assembly), and NativeAOT binds by file name. What changes is the delivery: the shim is built once per RID in our build and shipped in `OpenAvalon.Runtime`, instead of being compiled with `cc` on every developer's machine at application build time as today. Collapsing the copies into one file through a process-wide `AssemblyLoadContext.ResolvingUnmanagedDll` fallback is possible later, after it is proven under NativeAOT and before any caller runs. | `ProGPU.Wpf.Sdk.Win32Compat.c` |
 
 Not part of the product: `ProGPU.Layout`, `ProGPU.Virtualization`, `ProGPU.Avalonia`, `ProGPU.WinUI` and
 `ProGPU.WinUI.Themes.Fluent` are ProGPU's own UI frameworks, and `ProGPU.Direct2D`, `.Win2D`, `.Dxf`, `.Uno`,
@@ -79,7 +82,7 @@ multi-window smoke harness; see the stage-2 risks. The `LibreWPF.WinFormsCompat.
 lane (the SDK's fallback when `ProGpuWpfUseLibreWinForms` is not true) is dropped: OpenAvalon always uses the real
 Windows Forms build.
 
-Rules: dependencies point one way: `.Graphics` ← `.Text` ← `.Rendering` ← the hosts, and compatibility assemblies →
+Rules: dependencies point one way: `.Graphics` ← `.Graphics.Dawn` ← `.Graphics.Native` ← `.Text` ← `.Rendering` ← the hosts, and compatibility assemblies →
 OpenAvalon assemblies, never back. The compatibility
 assemblies may reference `OpenAvalon.Abstractions`, `OpenAvalon.Graphics`, `OpenAvalon.Text`, `OpenAvalon.Rendering` and
 (`System.Printing` only) `OpenAvalon.Printing`,
@@ -106,7 +109,7 @@ its flags need.
 | Package | Contents | Added when |
 |---|---|---|
 | `OpenAvalon.Sdk` | The MSBuild SDK: `Sdk/Sdk.props` and `Sdk/Sdk.targets` dispatch on the flags; the build logic of today's `LibreWPF.Sdk` and `LibreWinForms.Sdk`, the XSG and F# tooling, single-project phone targets. | always (it is the SDK) |
-| `OpenAvalon.Runtime` | `OpenAvalon.Abstractions`, `.Graphics`, `.Text`, `.Rendering`, `.Desktop`, `.Fonts`, `OpenAvalon.Web.WebView2.Core`, `System.Private.Windows.Core`; native `libopenavalon` under `runtimes/<rid>/native`. | always |
+| `OpenAvalon.Runtime` | `OpenAvalon.Abstractions`, `.Graphics`, `.Graphics.Dawn`, `.Graphics.Native`, `.Text`, `.Rendering`, `.Desktop`, `.Fonts`, `OpenAvalon.Web.WebView2.Core`, `System.Private.Windows.Core`; native `libopenavalon` and the Win32 compatibility shim under `runtimes/<rid>/native`. | always |
 | `OpenAvalon.Media` | `OpenAvalon.Media` in its own package, because it is the one multi-targeted assembly (`lib/net10.0`, `lib/net10.0-ios`, `lib/net10.0-android`) while every other runtime assembly ships once in `lib/net10.0`. | always |
 | `OpenAvalon.Wpf` | The WPF compatibility assemblies and themes, `OpenAvalon.Wpf`, `OpenAvalon.Printing`, `OpenAvalon.Web.WebView2.Wpf`; reference assemblies under `ref/`. | `UseWPF` |
 | `OpenAvalon.WinForms` | The Windows Forms compatibility assemblies, `System.Drawing.Common`, `System.Private.Windows.GdiPlus`, `SkiaSharp`, `OpenAvalon.WinForms`, `OpenAvalon.Web.WebView2.WinForms`. | `UseWindowsForms` / `UseWinForms` |
@@ -187,9 +190,41 @@ what users see in code once the packaging has settled.
   check that their sources compile
   against the merged assemblies without edits; a type that moved namespace in the merge would need an edit in
   LibreWinForms.
-- **One native library.** Linking `libprogpu_native`, Dawn and the Win32 shim into `libopenavalon` per RID touches
+- **One native library.** Linking `libprogpu_native` and Dawn into `libopenavalon` per RID touches
   the native build of every lane (macOS, Windows x64/arm64, Linux x64/arm64, Android, iOS). Until it is done the
   runtime package may carry the existing native files under their current names.
+
+## Stage 2 progress (2026-12-20)
+
+Built on macOS from the pinned sources, nothing packed yet:
+
+- `src/OpenAvalon.Graphics`, `.Graphics.Dawn`, `.Graphics.Native`, `.Text`, `.Rendering`, `.Abstractions`,
+  `.Desktop`, `.Wpf`: each compiles the source folders of the projects it replaces. What the merges needed:
+  Backend.Native and Backend.Dawn disable runtime marshalling for their assembly and ProGPU.Backend must not (its
+  classic `DllImport`s marshal strings, `bool`, `ref` and `SetLastError`, which would fail or change at run time without
+  a build error); and on iOS and Android each of the two sets its own assembly's DllImport resolver, which .NET allows
+  once per assembly. So each stays an assembly of its own; merging is only safe where no such per-assembly state
+  collides (the merged sources set no other resolver, apart from ProGPU.DirectX's for the assembly of its caller); ProGPU.Text's type forwarders to
+  ProGPU.Text.Shaping are dropped (one assembly now); each project's `Shaders` folder (embedded by ProGPU's
+  `Directory.Build.props`, which these projects do not import) is embedded into the assembly that holds the project,
+  named after that assembly, as `ShaderResource` looks shaders up by the anchor type's assembly name; friend grants mirror the old ones exactly (Graphics and Text grant Rendering, Desktop
+  grants Wpf) - granting more made an internal overload visible and a call ambiguous.
+- The WPF compatibility assemblies and themes: `src/OpenAvalon.Wpf.Compatibility/OpenAvalon.Wpf.Compatibility.proj`
+  drives LibreWPF's own projects with two global properties, `ArtifactsDir` (outputs under `artifacts/wpf`) and
+  `CustomAfterMicrosoftCommonTargets` (`src/build/OpenAvalon.CompatibilityRedirect.targets`, which turns every
+  reference to a ProGPU or ProGPU.Wpf.Interop project into one to the OpenAvalon assembly holding it, at evaluation
+  time so restore sees it). All 14 assemblies and 8 theme projects build unchanged; PresentationCore references
+  `OpenAvalon.Abstractions` and `OpenAvalon.Text` and no ProGPU assembly. The targets file also compiles one source
+  into PresentationCore that grants its internals to `OpenAvalon.Wpf` (LibreWPF grants them to `ProGPU.Wpf`).
+- `OpenAvalon.Desktop` needed two source moves in LibreWPF (commit `1a11cfdca`, not yet pushed or pinned here): the
+  window enums in their own file, and the message box owner lookup registered by the host.
+- `OpenAvalon.Wpf` compiles, as ProGPU.Wpf does, against the ProGPU.Compatibility WindowsBase and PresentationCore
+  (reference only, built into `artifacts/wpf-standin`). Against the real ones about 120 call sites in 7 files fail
+  (`GlyphRun.Position`, `FormattedText.Font`, `new DrawingContext`, ...): a second rendering lane for the stand-in
+  object model lives inside the host. Removing that lane, and with it the stand-in, is later work.
+- Next: `OpenAvalon.Sdk`. LibreWPF.Sdk's targets name the old packages and their folders throughout
+  (`PkgLibreWPF_Transport`, `librewpf.transport/<version>/lib`, `LibreWPF.ProGPU`, ...), so `OpenAvalon.Sdk` gets its
+  own targets for the new package layout rather than reusing them; then packing and the macOS sample.
 
 ## Consumers to move
 

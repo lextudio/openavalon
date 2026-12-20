@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contracts between the compatibility assemblies and the host. No renderer dependency.
+       Built from ProGPU.Wpf.Interop (the Forms contracts join in stage 3). -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Abstractions</AssemblyName>
+    <RootNamespace>System.Windows.Media.ProGPU</RootNamespace>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf.Interop/**/*.cs" Exclude="$(LibreWpfRoot)src/ProGPU.Wpf.Interop/obj/**;$(LibreWpfRoot)src/ProGPU.Wpf.Interop/bin/**" />
+  </ItemGroup>
+</Project>

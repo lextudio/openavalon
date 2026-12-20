@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Dawn WebGPU provider. Its own assembly, as ProGPU.Backend.Dawn was: it disables runtime marshalling, and on
+       the phone platforms it and OpenAvalon.Graphics.Native each set their assembly's DllImport resolver, which .NET
+       allows once per assembly. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Graphics.Dawn</AssemblyName>
+    <RootNamespace>ProGPU.Backend.Dawn</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Graphics.Native;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ProGpuSrc)ProGPU.Backend.Dawn/**/*.cs"
+             Exclude="$(ProGpuSrc)ProGPU.Backend.Dawn/obj/**;$(ProGpuSrc)ProGPU.Backend.Dawn/bin/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Graphics/OpenAvalon.Graphics.csproj" />
+    <PackageReference Include="WebGPUSharp" />
+  </ItemGroup>
+</Project>
