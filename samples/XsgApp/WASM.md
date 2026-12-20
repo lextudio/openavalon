@@ -88,7 +88,7 @@ method), a drop-down, a context menu, the wheel, Tab and Space, and resizing the
 typing, composition in a text box and a rich text box, a dropped composition, text without a key, paste, Backspace,
 Tab and Enter. In Safari 27.3 on macOS (2026-12-19, driven by safaridriver's real mouse and key input): the page starts on
 WebGPU, the cursor is `text` over a text box and `default` elsewhere, a click checks a check box, and typing fills a
-text box. Not tried: a real input method, a real touch screen, Firefox.
+text box. A real input method and a real touch screen were tried on an iPhone (below); not tried: Firefox.
 
 Touch goes as on a phone: every finger is a touch of the host (`TouchDown`/`TouchMove`/`TouchUp`, by the page's pointer
 id), and the primary one is also the pointer (`PointerDown`/`PointerMove`/`PointerUp`), so pans, flicks and long
@@ -104,7 +104,7 @@ first frame after about 12 s with Brotli (17 s without, most of it downloading 1
 - The keyboard covers the page without resizing it; only `visualViewport` shrinks. The covered height goes to
   `LibreWpfSurfaceHost.SetInputPane`, which lays the window out above the keyboard, and the host then brings the focused
   box into view (LibreWPF.Sdk's surface host did not, on the phones either). The Notes box at the bottom of the page
-  stays above the keyboard.
+  stays above the keyboard. Typing English and Chinese pinyin (the system keyboard's candidates) works in both boxes.
 - A loading line (`Loading… s · files · MB`) shows until the first frame, and a failed download says so instead of a
   white page.
 The main view has a Notes card with two text boxes and System/Light/Dark buttons that set `ThemeMode` (they did nothing
