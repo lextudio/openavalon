@@ -1,4 +1,4 @@
-<Project Sdk="OpenAvalon.Sdk/1.0.0-preview.0">
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">
   <!-- A WPF application on OpenAvalon: the same project builds and runs on Windows, macOS and Linux. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

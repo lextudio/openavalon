@@ -22,7 +22,9 @@ the product from them with projects of its own.
 4. **(decided)** WebView2 belongs in the product: the WebView2 Core API and its WPF and Windows Forms
    controls ship from OpenAvalon, not from the separate `WebView2Core` repository.
 5. **(decided)** The assembly structure and package map below.
-6. **(decided)** Version line: `1.0.0-preview.<run>`, one version for every OpenAvalon package of a publish run.
+6. **(decided)** Version line: `12.0.0-preview.<run>`, one version for every OpenAvalon package of a publish run.
+   The major version follows .NET: OpenAvalon 12 is planned to release together with .NET 12, and each later major
+   version with its .NET. OpenAvalon's own assemblies carry the same major (`AssemblyVersion` 12.0.0.0).
 7. **(decided)** Feed: lextudio GitHub Packages first; nuget.org once the structure has settled.
 8. **(decided)** WebView2 ships as `OpenAvalon.Web.WebView2.Core`, `.Wpf` and `.WinForms` assemblies. The
    `Microsoft.Web.WebView2.*` namespaces stay, so WebView2 code compiles unchanged (source compatible, not binary
@@ -133,7 +135,7 @@ longer published;
 The SDK pins every runtime package to its own version, so a project names only the SDK:
 
 ```xml
-<Project Sdk="OpenAvalon.Sdk/1.0.0-preview.N">
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.N">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -246,7 +248,7 @@ other packages come from nuget.org. Built from the pinned sources:
   between it and the pin) until OpenAvalon builds `libopenavalon` itself; Accessibility.dll and
   System.Private.Windows.Core.dll come from Microsoft's Accessibility and System.Drawing.Common packages, as in the old
   transport (stage 3 builds System.Private.Windows.Core from LibreWinForms).
-- The sample: `samples/WpfHello` (`<Project Sdk="OpenAvalon.Sdk/1.0.0-preview.0">`, `UseWPF`, `net10.0`) restores
+- The sample: `samples/WpfHello` (`<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">`, `UseWPF`, `net10.0`) restores
   with a package folder of its own, builds, opens its window, renders it at 480x320 and closes cleanly. The process
   loads the OpenAvalon assemblies, the real WPF assemblies and `libprogpu_native.dylib`, and no ProGPU or LibreWPF
   package is in its package folder.
