@@ -1,0 +1,69 @@
+<Project>
+  <!-- Copied from LibreWPF's ProGPU.Wpf.Sdk targets of the same purpose; the property names stay (first stage). -->
+
+  <!--
+    NativeAOT (PublishAot) for a project that uses the XAML Source Generator (UseLibreWpfXamlSourceGenerator=true).
+    Nothing here applies to a BAML project or to a build that does not publish with NativeAOT.
+
+    - The .NET SDK refuses UseWPF together with trimming (NETSDK1175). XSG output has no BAML and no run-time XAML parsing, which is what made
+      that unsupported, so the check is lifted for this combination (_SuppressWpfTrimError is the SDK's own switch for it).
+    - NativeAOT runs a module initializer only of an assembly that is part of the compiled graph. An XSG assembly registers its generated
+      dictionaries and components from one (System.Windows.Markup.XamlSourceGeneratedResources), and a theme assembly that nothing calls
+      into would otherwise be dropped with its registration. Every project reference is therefore rooted. ILC reads TrimmerRootAssembly in WriteIlcRspFileForCompilation (PrepareForILLink belongs to the ILLink package and is not on the NativeAOT path). (A referenced PACKAGE that
+      carries XSG output roots itself with its own TrimmerRootAssembly item.)
+  -->
+
+  <PropertyGroup Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(PublishAot)' == 'true'">
+    <_SuppressWpfTrimError Condition="'$(_SuppressWpfTrimError)' == ''">true</_SuppressWpfTrimError>
+    <!-- UseWindowsForms resolves to LibreWinForms here, which is built for NativeAOT; the SDK's NETSDK1175 only knows the in-box Windows Forms. -->
+    <_SuppressWinFormsTrimError Condition="'$(_SuppressWinFormsTrimError)' == '' And '$(_OpenAvalonUseWindowsForms)' == 'true'">true</_SuppressWinFormsTrimError>
+    <!-- One warning per trimmed assembly hides what matters; show them (the sample sets this by hand). -->
+    <TrimmerSingleWarn Condition="'$(TrimmerSingleWarn)' == ''">false</TrimmerSingleWarn>
+    <!-- Under NativeAOT a binding the generator cannot compile (LWXSG0007) or a construct it leaves out (LWXSG0008) has no run-time fallback: errors.
+         A project can set LibreWpfXsgAotStrict=false to keep them warnings. -->
+    <LibreWpfXsgAotStrict Condition="'$(LibreWpfXsgAotStrict)' == ''">true</LibreWpfXsgAotStrict>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="LibreWpfXsgAotStrict" />
+  </ItemGroup>
+
+  <!-- The members the generated themes still read by reflection (see the file). -->
+  <ItemGroup Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(PublishAot)' == 'true'">
+    <RdXmlFile Include="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.NativeAotRoots.rd.xml" />
+  </ItemGroup>
+
+  <Target Name="_LibreWpfXsgRootProjectReferences"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <TrimmerRootAssembly Include="@(ReferencePath->'%(Filename)')"
+                           Condition="'%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference'" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The in-box theme assemblies are XSG-built and register their dictionaries from a module initializer, but nothing in the app references them:
+    WPF finds a theme by assembly name at run time (SystemResources), so NativeAOT would leave them out and the app would start unstyled. Every
+    theme the app references is rooted, since the theme in use depends on the machine (OS version, high contrast, ThemeMode).
+    LibreWpfXsgRootThemes=false leaves them to the app (for example to root only the one theme it forces).
+  -->
+  <PropertyGroup>
+    <_LibreWpfXsgThemeAssemblyNames>;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;</_LibreWpfXsgThemeAssemblyNames>
+  </PropertyGroup>
+
+  <Target Name="_LibreWpfXsgRootThemeAssemblies"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(PublishAot)' == 'true' And '$(LibreWpfXsgRootThemes)' != 'false'">
+    <!-- ILC's own inputs (IlcReference), not only ReferencePath: _LibreWpfXsgDropDuplicateThemeReferences takes Aero2, AeroLite, Luna, Royale and
+         Classic out of ReferencePath before compiling (CS0433), but they are still compiled into the image and still need their roots. -->
+    <ItemGroup>
+      <_LibreWpfXsgCandidateTheme Include="@(IlcReference);@(ReferencePath)" />
+      <_LibreWpfXsgReferencedTheme Include="@(_LibreWpfXsgCandidateTheme->'%(Filename)')"
+                                   Condition="$(_LibreWpfXsgThemeAssemblyNames.Contains(';%(_LibreWpfXsgCandidateTheme.Filename);'))" />
+      <!-- LibreWpfFluentOnly: the other themes are still compile references, but not in the app. -->
+      <_LibreWpfXsgReferencedTheme Remove="$(_LibreWpfDroppedThemes)" Condition="'$(LibreWpfFluentOnly)' == 'true'" />
+      <TrimmerRootAssembly Include="@(_LibreWpfXsgReferencedTheme->Distinct())" />
+    </ItemGroup>
+  </Target>
+
+</Project>

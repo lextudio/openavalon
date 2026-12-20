@@ -306,16 +306,33 @@ Windows Forms builds and runs on macOS (arm64) from the same kind of local feed,
   module initializer of its own, so the Forms host is registered once.
 - The sample `samples/WpfWinFormsHello` builds from a package folder holding only the four OpenAvalon runtime packages,
   renders its WPF window, and creates and shows a Windows Forms window (visible, with a handle) and a WindowsFormsHost
-  child. The Forms window's `Shown` event, which Windows Forms posts to its own message queue, is not raised while
-  WPF's dispatcher runs the loop; that is LibreWPF and LibreWinForms behavior, not packaging, and is left for a
-  LibreWPF change.
+  child, whose `Shown` event is raised. Off Windows, Windows Forms keeps its posted work and native window events in
+  its own dispatcher, which nothing pumped while WPF ran the loop (so `Shown` never came); LibreWPF `271f0feb9` has
+  `WindowsFormsHost.EnableWindowsFormsInterop` pump it from a WPF dispatcher timer without blocking the WPF thread.
 - Satellite assemblies: NuGet appends the culture folder of a wildcard item itself, so the package projects give
   `lib/net10.0/` as the path (an earlier `%(RecursiveDir)` doubled it, `lib/net10.0/cs/cs/`).
 - An MSBuild SDK is extracted into the global packages folder, not `--packages`, and a reused MSBuild node keeps the
   SDK it loaded: after repacking `OpenAvalon.Sdk` at the same version, remove its folder from the global packages
   folder and build with `-nodeReuse:false` (or shut the build server down).
-- Not done yet in stage 3: the Windows Forms analyzers, the drawing identity checks of the old SDK, and the phone and
-  browser hosts.
+- XAML source generator (XSG), Visual Basic and F#:
+  - `src/OpenAvalon.Xaml.SourceGenerator` and `src/OpenAvalon.Xaml.FSharp.Tool` compile LibreWPF's generator and its F#
+    tool (with the WinUI BindingPath grammar) under their LibreWPF assembly names, Roslyn 4.12 as in LibreWPF. The
+    generator ships in the `OpenAvalon.Xaml.SourceGenerator` package (`analyzers/dotnet/cs` and `vb`), the F# tool in
+    `OpenAvalon.Sdk`'s `tools/xsg-fsharp`.
+  - The SDK's `targets/OpenAvalon.Xsg.*.targets` are LibreWPF's XSG targets with their property names
+    (`UseLibreWpfXamlSourceGenerator`, `LibreWpfSimplerXaml`, ...); `UseOpenAvalonXamlSourceGenerator` sets the
+    overall switch, and `PublishAot` turns it on unless the project says otherwise. With XSG on, the markup compiler is
+    not imported and the XAML goes to the generator as AdditionalFiles; the SDK references the generator package at its
+    own version.
+  - Visual Basic and F# WPF executables get the old SDK's combined startup file (`OpenAvalon.Wpf.Bootstrap.vb` / `.fs`,
+    selected by its `PROGPU_WPF_*` constants, Windows Forms first when `UseWindowsForms` is set); its type and module
+    names are contracts with PresentationFramework, System.Windows.Forms and the F# tool, so they stay. Forms-only
+    Visual Basic and F# projects keep the Forms startup files.
+  - Samples, each built from its own package folder and run on macOS: `samples/WpfXsgHello` (C#, XSG, no BAML),
+    `samples/FSharpWpfHello` (F#, generated `MainWindow` class) and `samples/VbWpfHello` (Visual Basic, BAML) open and
+    render their window.
+- Not done yet in stage 3: the Windows Forms analyzers, the drawing identity checks of the old SDK, Simpler XAML /
+  Fluent-only themes / ReadyToRun options of the old SDK, and the phone and browser hosts.
 
 ## Consumers to move
 

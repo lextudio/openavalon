@@ -13,11 +13,12 @@
   </ItemGroup>
 
   <!-- C# runs a module initializer. Visual Basic and F# have none: the module initializer of System.Windows.Forms looks
-       for the type in these files in the entry assembly. F# compiles in order, and the file comes first. -->
+       for the type in these files in the entry assembly. F# compiles in order, and the file comes first. A WPF executable in
+       Visual Basic or F# gets OpenAvalon.Wpf.Bootstrap.vb/.fs instead, which starts both (see OpenAvalon.Wpf.targets). -->
   <ItemGroup Condition="'$(_OpenAvalonWinFormsBootstrap)' == 'true'">
     <Compile Condition="'$(MSBuildProjectExtension)' == '.csproj'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.cs" Link="OpenAvalon.WinForms.Bootstrap.cs" Visible="false" />
-    <Compile Condition="'$(MSBuildProjectExtension)' == '.vbproj'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.vb" Link="OpenAvalon.WinForms.Bootstrap.vb" Visible="false" />
-    <CompileBefore Condition="'$(MSBuildProjectExtension)' == '.fsproj'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.fs" Link="OpenAvalon.WinForms.Bootstrap.fs" Visible="false" />
+    <Compile Condition="'$(MSBuildProjectExtension)' == '.vbproj' And '$(_OpenAvalonWpfBootstrap)' != 'true'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.vb" Link="OpenAvalon.WinForms.Bootstrap.vb" Visible="false" />
+    <CompileBefore Condition="'$(MSBuildProjectExtension)' == '.fsproj' And '$(_OpenAvalonWpfBootstrap)' != 'true'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.fs" Link="OpenAvalon.WinForms.Bootstrap.fs" Visible="false" />
   </ItemGroup>
 
   <Target Name="_OpenAvalonCheckWinFormsSdkVersion" BeforeTargets="CollectPackageReferences">

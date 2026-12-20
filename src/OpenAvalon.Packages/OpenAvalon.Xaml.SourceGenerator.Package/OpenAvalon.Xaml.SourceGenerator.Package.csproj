@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.Xaml.SourceGenerator: the XAML source generator for C# and Visual Basic, under analyzers/ (never lib/, so
+       the Roslyn assemblies are not run-time dependencies). OpenAvalon.Sdk references it when XSG is on. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.Xaml.SourceGenerator</PackageId>
+    <Description>The OpenAvalon XAML source generator: compiles WPF XAML to C# or Visual Basic (no BAML; trimming and NativeAOT). Use it through OpenAvalon.Sdk with UseOpenAvalonXamlSourceGenerator.</Description>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <_Xsg>$(OpenAvalonRoot)src/OpenAvalon.Xaml.SourceGenerator/bin/$(OpenAvalonConfiguration)/netstandard2.0/</_Xsg>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(_Xsg)LibreWPF.Xaml.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    <None Include="$(_Xsg)LibreWPF.Xaml.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/vb/" />
+    <ProjectReference Include="../../OpenAvalon.Xaml.SourceGenerator/OpenAvalon.Xaml.SourceGenerator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

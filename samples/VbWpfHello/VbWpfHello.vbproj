@@ -1,0 +1,9 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">
+  <!-- A WPF application in Visual Basic, compiled by the BAML markup compiler. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>VbWpfHello</RootNamespace>
+  </PropertyGroup>
+</Project>

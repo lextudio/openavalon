@@ -15,6 +15,7 @@
     <ProjectReference Include="OpenAvalon.Wpf.Package/OpenAvalon.Wpf.Package.csproj" />
     <ProjectReference Include="OpenAvalon.WinForms.Package/OpenAvalon.WinForms.Package.csproj" />
     <ProjectReference Include="OpenAvalon.WindowsFormsIntegration.Package/OpenAvalon.WindowsFormsIntegration.Package.csproj" />
+    <ProjectReference Include="OpenAvalon.Xaml.SourceGenerator.Package/OpenAvalon.Xaml.SourceGenerator.Package.csproj" />
     <ProjectReference Include="OpenAvalon.Sdk/OpenAvalon.Sdk.csproj" />
   </ItemGroup>
 </Project>

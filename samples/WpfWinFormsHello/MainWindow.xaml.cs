@@ -16,6 +16,7 @@ public partial class MainWindow : Window
             {
                 Console.WriteLine($"WPFWINFORMSHELLO rendered {ActualWidth}x{ActualHeight}");
                 Forms.Form form = CreateForm();
+                form.Shown += (_, _) => Console.WriteLine($"WPFWINFORMSHELLO form shown {form.ClientSize.Width}x{form.ClientSize.Height}");
                 form.Show();
                 Console.WriteLine($"WPFWINFORMSHELLO form visible={form.Visible} handle={form.IsHandleCreated} host={Host.Child?.IsHandleCreated}");
                 await Task.Delay(ms);

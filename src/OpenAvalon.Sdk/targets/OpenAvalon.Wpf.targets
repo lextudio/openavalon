@@ -11,7 +11,37 @@
     <_OpenAvalonWpfBootstrap Condition="'$(OpenAvalonWpfBootstrap)' != 'false' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</_OpenAvalonWpfBootstrap>
   </PropertyGroup>
 
-  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="../targets/Microsoft.WinFX.targets" />
+  <!-- The XAML source generator (XSG): its switch first, because it decides which compile path is imported. A project that
+       publishes with NativeAOT can only use XSG (no BAML, no System.Xaml at run time), so PublishAot turns it on;
+       UseOpenAvalonXamlSourceGenerator=false (or UseLibreWpfXamlSourceGenerator=false) keeps the BAML path. -->
+  <PropertyGroup>
+    <UseLibreWpfXamlSourceGenerator Condition="'$(UseLibreWpfXamlSourceGenerator)' == '' And '$(UseOpenAvalonXamlSourceGenerator)' == '' And '$(PublishAot)' == 'true'">true</UseLibreWpfXamlSourceGenerator>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.Features.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.FSharp.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.Resources.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.NativeAot.targets" />
+
+  <!-- BAML: the markup compiler. -->
+  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="../targets/Microsoft.WinFX.targets" Condition="'$(UseLibreWpfXamlSourceGenerator)' != 'true'" />
+
+  <!-- XSG (C# and Visual Basic): the XAML reaches the generator as AdditionalFiles. A project may already list a page there,
+       so add only what is missing: one hint name added twice fails the whole generator. -->
+  <Target Name="_OpenAvalonXsgAddAdditionalFiles"
+          Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(MSBuildProjectExtension)' != '.fsproj'"
+          BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_OpenAvalonXsgXaml Include="@(ApplicationDefinition);@(Page)" KeepDuplicates="false" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_OpenAvalonXsgListedFiles>;@(AdditionalFiles->'%(FullPath)');</_OpenAvalonXsgListedFiles>
+    </PropertyGroup>
+    <ItemGroup>
+      <AdditionalFiles Include="@(_OpenAvalonXsgXaml)"
+                       Condition="$(_OpenAvalonXsgListedFiles.IndexOf(';%(_OpenAvalonXsgXaml.FullPath);', System.StringComparison.OrdinalIgnoreCase)) == -1" />
+      <_OpenAvalonXsgXaml Remove="@(_OpenAvalonXsgXaml)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">
     <PackageReference Include="OpenAvalon.Wpf" Version="$(OpenAvalonVersion)" />
@@ -23,6 +53,39 @@
   <ItemGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
     <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.cs" Link="OpenAvalon.Wpf.Bootstrap.cs" Visible="false" />
   </ItemGroup>
+
+  <!-- Visual Basic and F#: the old LibreWPF SDK's startup file, which starts WPF and, with UseWindowsForms, Windows Forms
+       first (WindowsFormsHost interop on), selected by these constants. Neither language has a module initializer: the
+       module initializers of PresentationFramework and System.Windows.Forms call the file's type by name. -->
+  <PropertyGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' != '.csproj'">
+    <DefineConstants>$(DefineConstants);PROGPU_WPF_BOOTSTRAP_WPF</DefineConstants>
+    <DefineConstants Condition="'$(_OpenAvalonUseWindowsForms)' == 'true'">$(DefineConstants);PROGPU_WPF_USE_LIBREWINFORMS;PROGPU_WPF_USE_CANONICAL_LIBREWINFORMS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.vbproj'">
+    <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.vb" Link="OpenAvalon.Wpf.Bootstrap.vb" Visible="false" />
+  </ItemGroup>
+  <!-- The Visual Basic compiler gets FinalDefineConstants, which is made from DefineConstants before this file adds to it. -->
+  <Target Name="_OpenAvalonWpfVisualBasicConstants" BeforeTargets="CoreCompile"
+          Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.vbproj'">
+    <ItemGroup>
+      <_OpenAvalonDefined Include="$(DefineConstants)" />
+      <_OpenAvalonConstant Include="@(_OpenAvalonDefined)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('PROGPU_WPF_'))" />
+    </ItemGroup>
+    <PropertyGroup Condition="'@(_OpenAvalonConstant)' != ''">
+      <FinalDefineConstants>$(FinalDefineConstants),@(_OpenAvalonConstant->'%(Identity)=-1', ',')</FinalDefineConstants>
+    </PropertyGroup>
+  </Target>
+  <!-- F# compiles in order: the file goes first, so generated classes (which call its ensure ()) can see it. -->
+  <Target Name="_OpenAvalonWpfFSharpBootstrap" BeforeTargets="CoreCompile"
+          Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.fsproj'">
+    <ItemGroup>
+      <_OpenAvalonUserCompile Include="@(Compile)" />
+      <Compile Remove="@(Compile)" />
+      <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.fs" Link="OpenAvalon.Wpf.Bootstrap.fs" Visible="false" />
+      <!-- Not twice when the XSG F# target (which also orders the bootstrap first) ran before this one. -->
+      <Compile Include="@(_OpenAvalonUserCompile)" Exclude="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.fs" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="_OpenAvalonCheckSdkVersion" BeforeTargets="CollectPackageReferences">
     <Error Condition="'$(MSBuildRuntimeType)' != 'Core'"

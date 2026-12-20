@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The XAML source generator (XSG) for C# and Visual Basic, compiled from the pinned LibreWPF sources. The assembly keeps
+    its LibreWPF name in this first stage, as the other compatibility assemblies do; it ships in the
+    OpenAvalon.Xaml.SourceGenerator package, which OpenAvalon.Sdk references when a project turns XSG on.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsAotCompatible>false</IsAotCompatible>
+    <AssemblyName>LibreWPF.Xaml.SourceGenerator</AssemblyName>
+    <RootNamespace>LibreWPF.Xaml.SourceGenerator</RootNamespace>
+    <!-- RS1035 fires inside the vendored ANTLR runtime (error messages only), as in LibreWPF's own project. -->
+    <NoWarn>$(NoWarn);RS1035</NoWarn>
+    <_XsgSrc>$(LibreWpfRoot)src/LibreWPF.Xaml.SourceGenerator/</_XsgSrc>
+    <WinUiCompilerDir>$(ProGpuRoot)external/microsoft-ui-xaml/src/src/XamlCompiler/BuildTasks/</WinUiCompilerDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(_XsgSrc)**/*.cs" Exclude="$(_XsgSrc)obj/**;$(_XsgSrc)bin/**" />
+    <!-- Microsoft's WinUI BindingPath grammar (ANTLR 4.5.1), for {x:Bind}, as LibreWPF's project compiles it. -->
+    <Compile Include="$(WinUiCompilerDir)Antlr4.Runtime/**/*.cs" LinkBase="ThirdParty/Antlr4.Runtime"
+             Exclude="$(WinUiCompilerDir)Antlr4.Runtime/Sharpen/Compat/**;$(WinUiCompilerDir)Antlr4.Runtime/Properties/**;$(WinUiCompilerDir)Antlr4.Runtime/AntlrFileStream.cs" />
+    <Compile Include="$(WinUiCompilerDir)BindingPath/BindingPath*.cs" LinkBase="ThirdParty/BindingPath" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Roslyn version the generator is built against is the oldest compiler that can load it: kept at LibreWPF's. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.12.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" VersionOverride="3.3.4" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

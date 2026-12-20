@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The tool that runs XSG for F# projects (F# has no source generators), compiled from the pinned LibreWPF sources under
+    its LibreWPF name; OpenAvalon.Sdk ships it in tools/xsg-fsharp and runs it before an F# project compiles.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>false</IsAotCompatible>
+    <SignAssembly>false</SignAssembly>
+    <RollForward>LatestMajor</RollForward>
+    <AssemblyName>LibreWPF.Xaml.FSharp.Tool</AssemblyName>
+    <RootNamespace>LibreWPF.Xaml.FSharp</RootNamespace>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <_ToolSrc>$(LibreWpfRoot)src/LibreWPF.Xaml.FSharp.Tool/</_ToolSrc>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(_ToolSrc)**/*.cs" Exclude="$(_ToolSrc)obj/**;$(_ToolSrc)bin/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.12.0" />
+    <ProjectReference Include="../OpenAvalon.Xaml.SourceGenerator/OpenAvalon.Xaml.SourceGenerator.csproj" />
+  </ItemGroup>
+</Project>
