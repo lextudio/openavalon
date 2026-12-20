@@ -31,6 +31,10 @@
   <ItemGroup Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(PublishAot)' == 'true'">
     <RdXmlFile Include="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.NativeAotRoots.rd.xml" />
   </ItemGroup>
+  <!-- WindowsFormsHost and ElementHost read their mapped properties by reflection (see the file). -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true' And '$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true'">
+    <RdXmlFile Include="$(MSBuildThisFileDirectory)OpenAvalon.WindowsFormsIntegration.NativeAotRoots.rd.xml" />
+  </ItemGroup>
 
   <Target Name="_LibreWpfXsgRootProjectReferences"
           BeforeTargets="WriteIlcRspFileForCompilation"

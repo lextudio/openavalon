@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
     <OpenAvalonVersion Condition="'$(OpenAvalonVersion)' == ''">$(OpenAvalonSdkVersion)</OpenAvalonVersion>
+    <!-- The .NET SDK refuses Windows Forms with trimming (NETSDK1175): that check is about Microsoft's Windows Forms. -->
+    <_SuppressWinFormsTrimError Condition="'$(_SuppressWinFormsTrimError)' == '' And ('$(PublishAot)' == 'true' Or '$(PublishTrimmed)' == 'true')">true</_SuppressWinFormsTrimError>
     <!-- The startup code below is linked into the entry assembly of an executable. -->
     <_OpenAvalonWinFormsBootstrap Condition="'$(OpenAvalonWinFormsBootstrap)' != 'false' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</_OpenAvalonWinFormsBootstrap>
   </PropertyGroup>

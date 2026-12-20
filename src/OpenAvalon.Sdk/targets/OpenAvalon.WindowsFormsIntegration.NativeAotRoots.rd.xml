@@ -1,0 +1,25 @@
+<!--
+  NativeAOT roots for WindowsFormsHost and ElementHost (UseWPF with UseWindowsForms). Their property maps
+  (WindowsFormsIntegration PropertyMap) check and read each mapped property with GetType().GetProperty(name) on the host:
+  WPF properties (Background, FontSize, IsEnabled, FlowDirection, ...) declared on Control, FrameworkElement and UIElement,
+  and Windows Forms properties (BackColor, Font, Enabled, RightToLeft, ...) declared on the Forms Control. ILC reads
+  Dynamic="Required All" only.
+-->
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <Assembly Name="WindowsFormsIntegration">
+      <Type Name="System.Windows.Forms.Integration.WindowsFormsHost" Dynamic="Required All" />
+      <Type Name="System.Windows.Forms.Integration.ElementHost" Dynamic="Required All" />
+    </Assembly>
+    <Assembly Name="PresentationFramework">
+      <Type Name="System.Windows.Controls.Control" Dynamic="Required All" />
+      <Type Name="System.Windows.FrameworkElement" Dynamic="Required All" />
+    </Assembly>
+    <Assembly Name="PresentationCore">
+      <Type Name="System.Windows.UIElement" Dynamic="Required All" />
+    </Assembly>
+    <Assembly Name="System.Windows.Forms">
+      <Type Name="System.Windows.Forms.Control" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>
