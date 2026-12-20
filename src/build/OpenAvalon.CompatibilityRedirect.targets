@@ -9,7 +9,7 @@
     <_OpenAvalonSrc>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</_OpenAvalonSrc>
     <!-- The global properties the compatibility builds drive LibreWPF and LibreWinForms with; the OpenAvalon assemblies
          are built without them, so every caller shares one build of each. -->
-    <_OpenAvalonDriveProperties>ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets;NetCurrent;LibreWinFormsReferenceMode;LibreWinFormsUseProGpuSystemDrawing;LibreWinFormsPortableSupportPackageVersion;SystemCodeDomPackageVersion</_OpenAvalonDriveProperties>
+    <_OpenAvalonDriveProperties>ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets;NetCurrent;LibreWinFormsReferenceMode;LibreWinFormsUseProGpuSystemDrawing;LibreWinFormsPortableSupportPackageVersion;SystemCodeDomPackageVersion;ProGpuWpfCanonicalWinFormsAssemblyRoot;ProGpuWpfCanonicalProGpuAssemblyRoot</_OpenAvalonDriveProperties>
   </PropertyGroup>
 
   <ItemGroup>
@@ -58,6 +58,28 @@
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Cups'))" />
     <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Printing/OpenAvalon.Printing.csproj" Condition="'@(_OpenAvalonUsesPrinting)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
+
+  <!-- WindowsFormsIntegration references the old assemblies by file (Reference with a HintPath under
+       ProGpuWpfCanonicalWinFormsAssemblyRoot) instead of as projects: those references go to the OpenAvalon projects
+       holding the same sources. -->
+  <ItemGroup>
+    <_OpenAvalonFileRefRendering Include="1" Condition="'@(Reference->WithMetadataValue('Identity','ProGPU.Backend'))' != '' Or '@(Reference->WithMetadataValue('Identity','ProGPU.Scene'))' != '' Or '@(Reference->WithMetadataValue('Identity','ProGPU.Text'))' != ''" />
+    <_OpenAvalonFileRefAbstractions Include="1" Condition="'@(Reference->WithMetadataValue('Identity','ProGPU.Wpf.Interop'))' != ''" />
+    <Reference Remove="ProGPU.Backend;ProGPU.Scene;ProGPU.Text;ProGPU.Wpf.Interop" />
+    <!-- The project does not see references transitively: the assemblies under Rendering are named too. -->
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Rendering/OpenAvalon.Rendering.csproj;$(_OpenAvalonSrc)OpenAvalon.Text/OpenAvalon.Text.csproj;$(_OpenAvalonSrc)OpenAvalon.Graphics/OpenAvalon.Graphics.csproj" Condition="'@(_OpenAvalonFileRefRendering)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" Condition="'@(_OpenAvalonFileRefAbstractions)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
+  </ItemGroup>
+  <!-- Its WPF references are built by OpenAvalon.Wpf.Compatibility.proj without the Forms folder properties; passing them
+       on would build every WPF assembly a second time. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'WindowsFormsIntegration' Or '$(MSBuildProjectName)' == 'WindowsFormsIntegration-ref'">
+    <ProjectReference Update="@(ProjectReference)" GlobalPropertiesToRemove="%(ProjectReference.GlobalPropertiesToRemove);ProGpuWpfCanonicalWinFormsAssemblyRoot;ProGpuWpfCanonicalProGpuAssemblyRoot" />
+    <!-- Except the reference assembly of WindowsFormsIntegration itself, which compiles against the Forms folder. -->
+    <ProjectReference Update="@(ProjectReference->WithMetadataValue('Filename','WindowsFormsIntegration-ref'))" GlobalPropertiesToRemove="" />
+  </ItemGroup>
+  <!-- Its check that every assembly is in that folder names the old ProGPU files; the Forms ones are checked by the
+       references themselves. Defined after the project's own target, so this definition wins. -->
+  <Target Name="_ValidateCanonicalWinFormsAssemblyClosure" Condition="'$(MSBuildProjectName)' == 'WindowsFormsIntegration'" />
 
   <!-- Friend grants that named an old host assembly now name the OpenAvalon assembly holding it. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'PresentationCore' And $(MSBuildProjectDirectory.Replace('\', '/').Contains('/Microsoft.DotNet.Wpf/src/PresentationCore'))">

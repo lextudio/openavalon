@@ -7,11 +7,14 @@
          dotnet msbuild src/OpenAvalon.Wpf.Compatibility/OpenAvalon.Wpf.Compatibility.proj -t:Build
          dotnet msbuild src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj -t:Restore
          dotnet msbuild src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj -t:Build
+         dotnet msbuild src/OpenAvalon.WindowsFormsIntegration.Compatibility/OpenAvalon.WindowsFormsIntegration.Compatibility.proj -t:Restore
+         dotnet msbuild src/OpenAvalon.WindowsFormsIntegration.Compatibility/OpenAvalon.WindowsFormsIntegration.Compatibility.proj -t:Build
          dotnet msbuild src/OpenAvalon.Packages/OpenAvalon.Packages.proj -restore -t:Pack -p:Configuration=Release -->
   <ItemGroup>
     <ProjectReference Include="OpenAvalon.Runtime/OpenAvalon.Runtime.csproj" />
     <ProjectReference Include="OpenAvalon.Wpf.Package/OpenAvalon.Wpf.Package.csproj" />
     <ProjectReference Include="OpenAvalon.WinForms.Package/OpenAvalon.WinForms.Package.csproj" />
+    <ProjectReference Include="OpenAvalon.WindowsFormsIntegration.Package/OpenAvalon.WindowsFormsIntegration.Package.csproj" />
     <ProjectReference Include="OpenAvalon.Sdk/OpenAvalon.Sdk.csproj" />
   </ItemGroup>
 </Project>

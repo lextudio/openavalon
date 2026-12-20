@@ -1,4 +1,6 @@
 // Linked into a UseWPF executable by OpenAvalon.Sdk. It registers the portable window host before any WPF code runs.
+// With UseWindowsForms as well (OPENAVALON_BOOTSTRAP_WINFORMS) it first registers the Windows Forms host, through the
+// Forms startup file, and afterwards turns on WindowsFormsHost interop, in the order the old LibreWPF SDK used.
 namespace OpenAvalon.Sdk;
 
 internal static class OpenAvalonWpfBootstrap
@@ -17,11 +19,30 @@ internal static class OpenAvalonWpfBootstrap
         if (global::System.OperatingSystem.IsWindows())
         {
             RegisterGlyphOutlines();
+#if OPENAVALON_BOOTSTRAP_WINFORMS
+            InitializeWindowsForms();
+#endif
             return;
         }
 
+#if OPENAVALON_BOOTSTRAP_WINFORMS
+        InitializeWindowsForms();
+#endif
         InitializeWpf();
     }
+
+#if OPENAVALON_BOOTSTRAP_WINFORMS
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void InitializeWindowsForms()
+    {
+        OpenAvalonWinFormsBootstrap.Initialize();
+        EnableWindowsFormsInterop();
+    }
+
+    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void EnableWindowsFormsInterop()
+        => global::System.Windows.Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
+#endif
 
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void RegisterGlyphOutlines()

@@ -1,0 +1,11 @@
+<Window x:Class="WpfWinFormsHello.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
+        Title="OpenAvalon WPF and Windows Forms" Width="480" Height="320">
+  <StackPanel Margin="24">
+    <TextBlock FontSize="20" Text="WPF and Windows Forms" />
+    <Button x:Name="OpenForm" Content="Open a Forms window" Width="180" HorizontalAlignment="Left" Margin="0,12,0,12" Click="OnOpenForm" />
+    <wfi:WindowsFormsHost x:Name="Host" Height="40" />
+  </StackPanel>
+</Window>

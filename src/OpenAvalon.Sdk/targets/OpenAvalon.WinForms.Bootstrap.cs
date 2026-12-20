@@ -1,10 +1,14 @@
 // Linked into a UseWindowsForms executable by OpenAvalon.Sdk. It registers the OpenAvalon Windows Forms host before any
 // Windows Forms code runs. Visual Basic and F# get OpenAvalon.WinForms.Bootstrap.vb and .fs instead (keep them in step).
+// With UseWPF as well (OPENAVALON_BOOTSTRAP_WPF), OpenAvalon.Wpf.Bootstrap.cs calls Initialize itself, first, so the Forms
+// host is registered before the WPF one and only once.
 namespace OpenAvalon.Sdk;
 
 internal static class OpenAvalonWinFormsBootstrap
 {
+#if !OPENAVALON_BOOTSTRAP_WPF
     [global::System.Runtime.CompilerServices.ModuleInitializer]
+#endif
     internal static void Initialize()
     {
         try

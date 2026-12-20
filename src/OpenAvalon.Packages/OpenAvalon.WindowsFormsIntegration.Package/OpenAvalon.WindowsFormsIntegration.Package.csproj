@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.WindowsFormsIntegration: WindowsFormsHost and ElementHost, built from LibreWPF's sources by
+       OpenAvalon.WindowsFormsIntegration.Compatibility.proj against the WPF and Windows Forms builds. The SDK adds it
+       when a project sets both UseWPF and UseWindowsForms. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.WindowsFormsIntegration</PackageId>
+    <Description>OpenAvalon WindowsFormsIntegration: WindowsFormsHost and ElementHost between OpenAvalon WPF and Windows Forms. Use it through OpenAvalon.Sdk with UseWPF and UseWindowsForms.</Description>
+    <_Wfi>$(OpenAvalonWpfArtifactsDir)bin/WindowsFormsIntegration/$(OpenAvalonConfiguration)/net10.0/</_Wfi>
+    <_WfiRef>$(OpenAvalonWpfArtifactsDir)bin/WindowsFormsIntegration-ref/$(OpenAvalonConfiguration)/net10.0/</_WfiRef>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(_Wfi)WindowsFormsIntegration.dll" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="$(_Wfi)WindowsFormsIntegration.pdb" Pack="true" PackagePath="lib/net10.0/" Condition="Exists('$(_Wfi)WindowsFormsIntegration.pdb')" />
+    <None Include="$(_WfiRef)WindowsFormsIntegration.dll" Pack="true" PackagePath="ref/net10.0/" />
+  </ItemGroup>
+
+  <Target Name="_OpenAvalonPackWfiSatellites" BeforeTargets="_GetPackageFiles">
+    <Error Condition="!Exists('$(_Wfi)WindowsFormsIntegration.dll') Or !Exists('$(_WfiRef)WindowsFormsIntegration.dll')"
+           Text="OpenAvalon.WindowsFormsIntegration: build src/OpenAvalon.WindowsFormsIntegration.Compatibility/OpenAvalon.WindowsFormsIntegration.Compatibility.proj first." />
+    <ItemGroup>
+      <_WfiSatellite Include="$(_Wfi)**/WindowsFormsIntegration.resources.dll" />
+      <None Include="@(_WfiSatellite)" Pack="true" PackagePath="lib/net10.0/" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <!-- Both sides, at this version. -->
+    <ProjectReference Include="../OpenAvalon.Wpf.Package/OpenAvalon.Wpf.Package.csproj" />
+    <ProjectReference Include="../OpenAvalon.WinForms.Package/OpenAvalon.WinForms.Package.csproj" />
+  </ItemGroup>
+</Project>

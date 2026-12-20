@@ -295,8 +295,27 @@ Windows Forms builds and runs on macOS (arm64) from the same kind of local feed,
   what the form draws (label, button, text). `samples/WpfHello` still renders with the moved assemblies.
 - Restore of `OpenAvalon.Runtime` needs `ProGPU.Backend.Native` from the lextudio GitHub Packages feed; locally,
   download it and pass the folder as `-p:RestoreAdditionalProjectSources=...`.
-- Not done yet in stage 3: both flags with `OpenAvalon.WindowsFormsIntegration`, the Windows Forms analyzers, the
-  drawing identity checks of the old SDK, and the phone and browser hosts.
+- Both flags: `src/OpenAvalon.WindowsFormsIntegration.Compatibility` builds LibreWPF's WindowsFormsIntegration and its
+  reference assembly against the two builds, passing the Forms output folder as `ProGpuWpfCanonicalWinFormsAssemblyRoot`
+  (the property LibreWPF's canonical build uses). The redirect targets turn its file references to ProGPU assemblies
+  into OpenAvalon project references, drop its check that those files exist, and keep the Forms folder properties off
+  its WPF references, so the WPF assemblies are not built a second time. The `OpenAvalon.WindowsFormsIntegration`
+  package depends on `OpenAvalon.Wpf` and `OpenAvalon.WinForms`; the SDK adds it when a project sets `UseWPF` and
+  `UseWindowsForms`. In such a C# executable the WPF startup code registers the Forms host first, then turns on
+  WindowsFormsHost interop, then registers the WPF host, the old SDK's order; the Forms startup code is then not a
+  module initializer of its own, so the Forms host is registered once.
+- The sample `samples/WpfWinFormsHello` builds from a package folder holding only the four OpenAvalon runtime packages,
+  renders its WPF window, and creates and shows a Windows Forms window (visible, with a handle) and a WindowsFormsHost
+  child. The Forms window's `Shown` event, which Windows Forms posts to its own message queue, is not raised while
+  WPF's dispatcher runs the loop; that is LibreWPF and LibreWinForms behavior, not packaging, and is left for a
+  LibreWPF change.
+- Satellite assemblies: NuGet appends the culture folder of a wildcard item itself, so the package projects give
+  `lib/net10.0/` as the path (an earlier `%(RecursiveDir)` doubled it, `lib/net10.0/cs/cs/`).
+- An MSBuild SDK is extracted into the global packages folder, not `--packages`, and a reused MSBuild node keeps the
+  SDK it loaded: after repacking `OpenAvalon.Sdk` at the same version, remove its folder from the global packages
+  folder and build with `-nodeReuse:false` (or shut the build server down).
+- Not done yet in stage 3: the Windows Forms analyzers, the drawing identity checks of the old SDK, and the phone and
+  browser hosts.
 
 ## Consumers to move
 

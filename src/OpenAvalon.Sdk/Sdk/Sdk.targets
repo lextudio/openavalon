@@ -12,6 +12,18 @@
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.targets" Condition="'$(UseWPF)' == 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.WinForms.targets" Condition="'$(_OpenAvalonUseWindowsForms)' == 'true'" />
+  <!-- Both startup files in one C# executable: the WPF one registers the Forms host first and enables WindowsFormsHost
+       interop; the Forms one is then not a module initializer of its own. -->
+  <PropertyGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(_OpenAvalonWinFormsBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
+    <DefineConstants>$(DefineConstants);OPENAVALON_BOOTSTRAP_WPF;OPENAVALON_BOOTSTRAP_WINFORMS</DefineConstants>
+  </PropertyGroup>
+  <!-- Both: WindowsFormsHost and ElementHost, at the SDK's version. -->
+  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true' And '$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Include="OpenAvalon.WindowsFormsIntegration" Version="$(OpenAvalonVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(_OpenAvalonUseWindowsForms)' == 'true' And '$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="OpenAvalon.WindowsFormsIntegration" VersionOverride="$(OpenAvalonVersion)" />
+  </ItemGroup>
 
   <!-- The base SDK rejects UseWPF and UseWindowsForms outside a Windows target framework; OpenAvalon's frameworks run on
        every OS. Defined after the base SDK's targets, so this definition wins. -->

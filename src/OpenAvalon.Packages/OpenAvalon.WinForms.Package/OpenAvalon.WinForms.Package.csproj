@@ -43,7 +43,7 @@
       <_FormsSatellite Include="$(_FormsOut)**/System.Windows.Forms.resources.dll;$(_FormsOut)**/System.Windows.Forms.Primitives.resources.dll" />
       <_FormsSatellite Include="$(_Forms)bin/System.Windows.Forms.Design/$(_FormsC)**/System.Windows.Forms.Design.resources.dll" />
       <_FormsSatellite Include="$(_Forms)bin/Microsoft.VisualBasic.Forms/$(_FormsC)**/Microsoft.VisualBasic.Forms.resources.dll" />
-      <None Include="@(_FormsSatellite)" Pack="true" PackagePath="lib/net10.0/%(RecursiveDir)" />
+      <None Include="@(_FormsSatellite)" Pack="true" PackagePath="lib/net10.0/" />
     </ItemGroup>
     <Error Condition="!Exists('$(_FormsOut)System.Windows.Forms.dll')"
            Text="OpenAvalon.WinForms: build src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj first." />

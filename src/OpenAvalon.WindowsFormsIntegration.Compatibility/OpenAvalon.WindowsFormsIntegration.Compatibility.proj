@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    Builds WindowsFormsIntegration (WindowsFormsHost, ElementHost) from the pinned LibreWPF sources against both
+    compatibility builds: its WPF references resolve to the WPF build (the same global properties as
+    OpenAvalon.Wpf.Compatibility.proj, so nothing there is built again) and its Forms references to the Forms build
+    (ProGpuWpfCanonicalWinFormsAssemblyRoot, the property LibreWPF's own canonical build uses). Run both of those first.
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <_OpenAvalonRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))</_OpenAvalonRoot>
+    <_WpfSrc>$(_OpenAvalonRoot)LibreWPF/src/Microsoft.DotNet.Wpf/src/</_WpfSrc>
+    <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(_OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
+    <OpenAvalonWinFormsArtifactsDir Condition="'$(OpenAvalonWinFormsArtifactsDir)' == ''">$(_OpenAvalonRoot)artifacts/winforms/</OpenAvalonWinFormsArtifactsDir>
+    <_FormsOut>$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(Configuration)/net10.0/</_FormsOut>
+    <_DriveProperties>Configuration=$(Configuration);ArtifactsDir=$(OpenAvalonWpfArtifactsDir);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../build/OpenAvalon.CompatibilityRedirect.targets</_DriveProperties>
+    <_WfiProperties>$(_DriveProperties);ProGpuWpfCanonicalWinFormsAssemblyRoot=$(_FormsOut);ProGpuWpfCanonicalProGpuAssemblyRoot=$(_FormsOut)</_WfiProperties>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <WfiProject Include="$(_WpfSrc)WindowsFormsIntegration/ref/WindowsFormsIntegration-ref.csproj;$(_WpfSrc)WindowsFormsIntegration/WindowsFormsIntegration.csproj" />
+  </ItemGroup>
+
+  <Target Name="Restore">
+    <MSBuild Projects="@(WfiProject)" Targets="Restore" BuildInParallel="false" UnloadProjectsOnCompletion="true" Properties="$(_WfiProperties)" />
+  </Target>
+
+  <Target Name="Build">
+    <Error Condition="!Exists('$(_FormsOut)System.Windows.Forms.dll')"
+           Text="Build src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj first." />
+    <MSBuild Projects="@(WfiProject)" Targets="Build" BuildInParallel="false" Properties="$(_WfiProperties)" />
+  </Target>
+</Project>
