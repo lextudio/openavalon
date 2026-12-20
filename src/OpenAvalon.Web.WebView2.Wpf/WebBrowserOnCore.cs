@@ -31,7 +31,7 @@ public static class WebBrowserOnCore
         private CoreWebView2Controller? _controller;
         private bool _creating, _disposed, _hasNavigated;
         private string? _requested; // the address of a navigation that waits
-        private (nint Parent, Rect Bounds, System.Windows.Size Client)? _place;
+        private (nint Parent, Rect Bounds, Rect Visible, System.Windows.Size Client)? _place;
         private ulong _starting, _shown;
         private string _startingUri = string.Empty;
 
@@ -94,9 +94,13 @@ public static class WebBrowserOnCore
                 : throw new InvalidOperationException("The script failed or did not return a string.");
         }
 
-        public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight)
+        public void Show(nint parent, in PortableRect bounds, double clientWidth, double clientHeight) => Show(parent, bounds, bounds, clientWidth, clientHeight);
+
+        // The control passes what its containers leave to be seen of it.
+        public void Show(nint parent, in PortableRect bounds, in PortableRect visible, double clientWidth, double clientHeight)
         {
-            _place = (parent, new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), new System.Windows.Size(clientWidth, clientHeight));
+            _place = (parent, new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), new Rect(visible.X, visible.Y, visible.Width, visible.Height),
+                new System.Windows.Size(clientWidth, clientHeight));
             if (_controller != null)
             {
                 Place();
@@ -139,14 +143,16 @@ public static class WebBrowserOnCore
 
         private void Place()
         {
-            if (_place is not var (parent, bounds, client))
+            if (_place is not var (parent, bounds, visible, client))
             {
                 _controller!.IsVisible = false;
                 return;
             }
 
             _controller!.ParentWindow = parent;
-            _controller.Bounds = WebViewPlacement.ToParent(bounds, client, _controller.GetParentSize());
+            System.Drawing.Size parentSize = _controller.GetParentSize();
+            _controller.Bounds = WebViewPlacement.ToParent(bounds, client, parentSize);
+            _controller.SetClip(WebViewPlacement.ToParent(visible, client, parentSize));
             _controller.IsVisible = true;
         }
 

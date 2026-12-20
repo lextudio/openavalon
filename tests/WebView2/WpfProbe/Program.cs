@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using LeXtudio.DevFlow.Agent.Core;
 using LeXtudio.DevFlow.Agent.Wpf;
@@ -245,6 +246,15 @@ internal static class Program
             await Until(() => log.Any(e => e.StartsWith("completed")));
             Check("back", browser.Source?.AbsolutePath == "/echo" && browser.CanGoForward, browser.Source + " | " + string.Join("; ", log));
 
+            // ---- Both controls in a ScrollViewer: what is scrolled out of its viewport is not there, as a child window of
+            // Windows is clipped by the windows of its containers.
+            if (OperatingSystem.IsMacOS())
+            {
+                webView.ZoomFactor = 1; // the page measures its size in CSS pixels
+                await RunScrolled("WebView2", grid, webView, 0, async script => await webView.ExecuteScriptAsync(script));
+                await RunScrolled("WebBrowser", grid, browser, 1, script => Task.FromResult("\"" + browser.InvokeScript("eval", script) + "\""));
+            }
+
             if (Environment.GetEnvironmentVariable("WPFPROBE_HOLD") is { Length: > 0 } hold)
             {
                 await Task.Delay(int.Parse(hold) * 1000); // for a look at the window
@@ -260,6 +270,49 @@ internal static class Program
         }
 
         application.Shutdown();
+    }
+
+    // The control moves into a ScrollViewer in its cell, below 150 units of other content, with 300 units of height.
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private static async Task RunScrolled(string name, Grid grid, FrameworkElement control, int column, Func<string, Task<string>> eval)
+    {
+        grid.Children.Remove(control);
+        control.Margin = new Thickness(0);
+        control.Height = 300;
+        var viewer = new ScrollViewer
+        {
+            Margin = new Thickness(10),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Content = new StackPanel { Children = { new Border { Height = 150 }, control, new Border { Height = 600 } } },
+        };
+        Grid.SetRow(viewer, 1);
+        Grid.SetColumn(viewer, column);
+        grid.Children.Add(viewer);
+        await Task.Delay(500);
+
+        var root = (Visual)PresentationSource.FromVisual(viewer)!.RootVisual;
+        Rect port = viewer.TransformToAncestor(root).TransformBounds(new Rect(viewer.RenderSize));
+        double x = port.X + port.Width / 2;
+        var above = new Point(x, port.Y - 5); // the caption row
+        var inside = new Point(x, port.Y + 100);
+        viewer.ScrollToVerticalOffset(250); // the control lies from 100 above the viewport to 200 inside it
+        await Task.Delay(500);
+        Check(name + ": clipped by the viewport of a ScrollViewer", NativeHit.HitsWebView(control, inside) && !NativeHit.HitsWebView(control, above),
+            $"inside {NativeHit.HitsWebView(control, inside)}, above {NativeHit.HitsWebView(control, above)}, viewport {port}");
+        string height = await eval("String(window.innerHeight)");
+        Check(name + ": keeps its size when clipped", Math.Abs(double.Parse(height.Trim('"'), System.Globalization.CultureInfo.InvariantCulture) - control.ActualHeight) <= 1,
+            $"{height} / {control.ActualHeight}");
+
+        viewer.ScrollToVerticalOffset(460); // all of it above the viewport, its bottom 10 units behind the caption row
+        await Task.Delay(500);
+        var behindCaption = new Point(x, port.Y - 20);
+        string visibility = await eval("document.visibilityState");
+        Check(name + ": hidden when scrolled out", !NativeHit.HitsWebView(control, behindCaption) && visibility == "\"hidden\"", visibility);
+
+        viewer.ScrollToVerticalOffset(0);
+        await Task.Delay(500);
+        visibility = await eval("document.visibilityState");
+        Check(name + ": shown when scrolled back", NativeHit.HitsWebView(control, new Point(x, port.Y + 200)) && visibility == "\"visible\"", visibility);
     }
 
     private static async Task Until(Func<bool> condition, int seconds = 15)

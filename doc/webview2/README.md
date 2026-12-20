@@ -39,8 +39,12 @@ on the same machine and prints one line per check.
 control (`Source`, `CoreWebView2`, `EnsureCoreWebView2Async`, the navigation events, `ExecuteScriptAsync`, zoom and
 history), and `WebBrowserOnCore.Register()`, which puts WPF's own `WebBrowser` control on the same engine. It builds
 against the LibreWPF packages on lextudio's GitHub Packages (see `NuGet.config` for the credential), and needs a
-LibreWPF whose windows tell an element the native view they draw into (later than 0.1.0-preview.69.173.1).
-`samples/WpfProbe` checks both controls in a real window. Not packed yet.
+LibreWPF whose windows tell an element the native view they draw into and what its containers leave to be seen of it
+(`IPortableNativeViewHost.TryGetNativeChildPlacement`, LibreWPF commit 6dd382c04 and later). Both controls behave as the
+child window they would be on Windows: their containers clip the web view (a scrolled `ScrollViewer`, `ClipToBounds`,
+the layout clip of a panel), and it is hidden when they hide all of it. `samples/WpfProbe` checks both controls in a
+real window, including a `ScrollViewer` scrolled so that the control lies partly and then wholly outside its viewport,
+through AppKit hit tests. Not packed yet.
 
 To look inside the probe while it runs, start it with `WPFPROBE_DEVFLOW=<port>` (the DevFlow agent: the visual tree at
 `/api/v1/ui/tree`, and the actions `probe.state`, `probe.navigate` and `probe.script`) and `WPFPROBE_HOLD=<seconds>`,

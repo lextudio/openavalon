@@ -194,7 +194,8 @@ public class WebView2 : FrameworkElement, IDisposable
             return;
         }
 
-        bool isPlaced = WebViewPlacement.TryGet(this, out nint parent, out Rect bounds, out Size client);
+        bool isPlaced = WebViewPlacement.TryGet(this, out nint parent, out Rect bounds, out Rect visible, out Size client);
+        bool isSeen = isPlaced && !visible.IsEmpty;
         if (_controller == null)
         {
             if (isPlaced && _requested && !_creating)
@@ -209,12 +210,15 @@ public class WebView2 : FrameworkElement, IDisposable
         if (isPlaced)
         {
             _controller.ParentWindow = parent;
-            _controller.Bounds = WebViewPlacement.ToParent(bounds, client, _controller.GetParentSize());
+            System.Drawing.Size parentSize = _controller.GetParentSize();
+            _controller.Bounds = WebViewPlacement.ToParent(bounds, client, parentSize);
+            // The containers clip the view, as the windows they would be on Windows clip a child window.
+            _controller.SetClip(WebViewPlacement.ToParent(visible, client, parentSize));
         }
 
-        if (_controller.IsVisible != isPlaced)
+        if (_controller.IsVisible != isSeen)
         {
-            _controller.IsVisible = isPlaced;
+            _controller.IsVisible = isSeen;
         }
     }
 
