@@ -31,7 +31,9 @@
        they come from the ProGPU native package that openavalon's publish run 180 built from the pinned ProGPU (81b649432). OpenAvalonNativeRuntimeRoot points elsewhere, for example
        at a local ProGPU native build (artifacts/progpu-native/package/runtimes/). -->
   <PropertyGroup>
-    <_OpenAvalonNativePackageVersion>0.1.0-preview.70.180.1</_OpenAvalonNativePackageVersion>
+    <!-- The publish workflow passes the native package its own run published (OpenAvalonNativePackageVersion). -->
+    <_OpenAvalonNativePackageVersion>$(OpenAvalonNativePackageVersion)</_OpenAvalonNativePackageVersion>
+    <_OpenAvalonNativePackageVersion Condition="'$(_OpenAvalonNativePackageVersion)' == ''">0.1.0-preview.70.180.1</_OpenAvalonNativePackageVersion>
     <_OpenAvalonUseNativePackage Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">true</_OpenAvalonUseNativePackage>
     <OpenAvalonNativeRuntimeRoot Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">$(NuGetPackageRoot)progpu.backend.native/$(_OpenAvalonNativePackageVersion)/runtimes/</OpenAvalonNativeRuntimeRoot>
     <OpenAvalonWin32ShimRoot Condition="'$(OpenAvalonWin32ShimRoot)' == ''">$(OpenAvalonRoot)artifacts/win32-shim/</OpenAvalonWin32ShimRoot>
@@ -80,6 +82,17 @@
     <Copy SourceFiles="@(_OpenAvalonShimCopy->'$(_OpenAvalonShimFile)')" DestinationFiles="@(_OpenAvalonShimCopy)" SkipUnchangedFiles="true" />
     <ItemGroup>
       <None Include="@(_OpenAvalonShimCopy)" Pack="true" PackagePath="runtimes/$(_OpenAvalonShimRid)/native/" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Shims built on other machines for their RIDs (the publish workflow's Linux jobs) and copied into
+       $(OpenAvalonWin32ShimRoot)<rid>/names/, packed as they are. The build machine's own RID is packed above. -->
+  <Target Name="_OpenAvalonPackForeignWin32Shims" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_OpenAvalonForeignShim Include="$(OpenAvalonWin32ShimRoot)linux-x64/names/*" Condition="'$(_OpenAvalonShimRid)' != 'linux-x64'" Rid="linux-x64" />
+      <_OpenAvalonForeignShim Include="$(OpenAvalonWin32ShimRoot)linux-arm64/names/*" Condition="'$(_OpenAvalonShimRid)' != 'linux-arm64'" Rid="linux-arm64" />
+      <_OpenAvalonForeignShim Include="$(OpenAvalonWin32ShimRoot)osx-arm64/names/*" Condition="'$(_OpenAvalonShimRid)' != 'osx-arm64'" Rid="osx-arm64" />
+      <None Include="@(_OpenAvalonForeignShim)" Pack="true" PackagePath="runtimes/%(_OpenAvalonForeignShim.Rid)/native/" />
     </ItemGroup>
   </Target>
 

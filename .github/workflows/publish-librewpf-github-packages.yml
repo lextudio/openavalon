@@ -12,6 +12,9 @@ on:
       - .gitmodules
       - dist.local.sh
       - LibreWPF
+      - src/**
+      - tools/build-win32-shim.sh
+      - tools/publish-openavalon-packages.sh
   workflow_dispatch:
 
 # Two closures publishing the same versions would race on upload; queue them.
@@ -1330,3 +1333,97 @@ jobs:
               exit 1
             fi
           done
+
+  # OpenAvalon's Win32 compatibility shim for the Linux RIDs. The packing job builds the macOS one itself.
+  build-openavalon-linux-shims:
+    name: Build the ${{ matrix.rid }} OpenAvalon Win32 shim
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-24.04
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out LibreWPF (the shim source)
+        run: git submodule update --init LibreWPF
+      - name: Build the shim
+        run: ./tools/build-win32-shim.sh ${{ matrix.rid }} "${{ runner.temp }}/win32-shim"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-win32-shim-${{ matrix.rid }}
+          path: ${{ runner.temp }}/win32-shim
+
+  # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
+  # the same pinned sources. OpenAvalon.Runtime carries the native libraries of the ProGPU.Backend.Native package the
+  # publish job above has just pushed for this run. The packages target net10.0.
+  publish-openavalon:
+    name: OpenAvalon packages
+    runs-on: macos-latest
+    needs:
+      - publish
+      - build-openavalon-linux-shims
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Initialize nested submodules
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive
+          git config --global --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.x
+          architecture: arm64
+      - name: Download the Linux shims
+        uses: actions/download-artifact@v4
+        with:
+          pattern: openavalon-win32-shim-*
+          merge-multiple: true
+          path: artifacts/win32-shim
+      - name: Pack the OpenAvalon packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          progpu_version="$(./dist.local.sh --print-progpu-version)"
+          dotnet nuget add source https://nuget.pkg.github.com/lextudio/index.json --name lextudio \
+            --username lextudio --password "${GITHUB_TOKEN}" --store-password-in-clear-text
+          dotnet msbuild src/OpenAvalon.Packages/OpenAvalon.Packages.proj -restore -t:Pack -p:Configuration=Release \
+            -p:VersionSuffix=preview.${{ github.run_number }} -p:OpenAvalonNativePackageVersion="${progpu_version}" \
+            -nodeReuse:false -v:m
+          ls artifacts/openavalon-feed
+      - name: Check that a WPF sample builds from the packages
+        shell: bash
+        run: |
+          version=12.0.0-preview.${{ github.run_number }}
+          work="${{ runner.temp }}/oa-sample"; cp -R samples/WpfHello "${work}"; rm -rf "${work}"/{obj,bin}
+          sed -i '' "s#OpenAvalon.Sdk/[^\"]*\"#OpenAvalon.Sdk/${version}\"#" "${work}/WpfHello.csproj"
+          cat > "${work}/nuget.config" <<XML
+          <configuration><packageSources><clear />
+            <add key="local" value="${GITHUB_WORKSPACE}/artifacts/openavalon-feed" />
+            <add key="lextudio" value="https://nuget.pkg.github.com/lextudio/index.json" />
+            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+          </packageSources></configuration>
+          XML
+          cd "${work}"
+          # Restore and build only: hosted runners may have no GPU window session. The run is checked on a workstation.
+          dotnet build --packages "${{ runner.temp }}/oa-packages" -v:m
+          test -f bin/Debug/net10.0/WpfHello.dll
+      - name: Publish the OpenAvalon packages to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/publish-openavalon-packages.sh artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }}

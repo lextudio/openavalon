@@ -4,7 +4,9 @@
 
 GitHub Actions builds and publishes the whole LibreWPF / LibreWinForms / ProGPU closure to lextudio
 GitHub Packages (`publish-librewpf-github-packages.yml`, triggered by a push that touches
-`LibreWPF`, `dist.local.sh`, `.gitmodules` or the workflow). Consumers download it; nobody compiles
+`LibreWPF`, `dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the two `tools/` scripts it runs, or the workflow).
+Its last job, `publish-openavalon`, packs the `OpenAvalon.*` packages (`OpenAvalon.Sdk` and what it references) at
+`12.0.0-preview.<run>` with that run's native package and pushes them to the same feed. Consumers download it; nobody compiles
 the closure locally to use it, which is what made the old local-feed route slow.
 
 - **Use the published packages.** OpenDevelop's `sync-openavalon-feed.ps1` downloads the versions it
@@ -25,8 +27,8 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
 ## Rules that always apply
 
 - Do not start publish runs, do not push (only when the user explicitly instructs it), do not bump a pointer to an unpushed commit (the publish preflight
-  then fails on a missing commit). A change to `LibreWPF`, `dist.local.sh`, `.gitmodules` or the publish
-  workflow starts a 1.5-2 hour run once pushed.
+  then fails on a missing commit). A change to `LibreWPF`, `dist.local.sh`, `.gitmodules`, `src/**` or
+  the publish workflow starts a 1.5-2 hour run once pushed.
 - Pointer chain `openavalon -> LibreWPF -> external/ProGPU` and `external/LibreWinForms -> its nested external/ProGPU`:
   the two ProGPU pins must be the same commit. Run `./tools/preflight-publish.sh` before pushing a bump.
 - Every fork (ProGPU, LibreWinForms, LibreWPF, PrintingTools, all under lextudio) syncs and publishes only from its

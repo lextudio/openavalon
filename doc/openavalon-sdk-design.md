@@ -357,6 +357,10 @@ Windows Forms builds and runs on macOS (arm64) from the same kind of local feed,
    assets of `OpenAvalon.Media`.
 4. WebView2 moves in (`OpenAvalon.Web.WebView2.*` assemblies, backends in `OpenAvalon.Desktop`), with its Core tests
    and the WPF and Windows Forms probes as samples.
-5. The publish workflow switches; one publish run.
+5. The publish workflow switches; one publish run. (2026-12-20: job `publish-openavalon` added after the closure's
+   `publish` job: it packs every `OpenAvalon.*` package at `12.0.0-preview.<run>` with `OpenAvalonNativePackageVersion`
+   set to the run's `ProGPU.Backend.Native`, the Linux Win32 shims built by `build-openavalon-linux-shims`, checks that
+   a WPF sample builds from them, and pushes them with `tools/publish-openavalon-packages.sh`. The LibreXXX packages
+   keep publishing until stage 6 is done.)
 6. Consumers move their pins (OpenDevelop first), each through its own review and commit.
 7. README and docs describe OpenAvalon as the product; the LibreXXX names appear only as the source repositories.
