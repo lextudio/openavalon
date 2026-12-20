@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Printing services under System.Printing: queue discovery, capabilities and job submission over CUPS/IPP (Linux,
+       macOS) and the Win32 spooler. Merges PrintingTools.Core, .Windows and .Cups. Their AssemblyInfo files only grant
+       internals to each other and to their tests, which one assembly does not need. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Printing</AssemblyName>
+    <RootNamespace>PrintingTools</RootNamespace>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(PrintingToolsRoot)src/PrintingTools.Core/**/*.cs;$(PrintingToolsRoot)src/PrintingTools.Windows/**/*.cs;$(PrintingToolsRoot)src/PrintingTools.Cups/**/*.cs"
+             Exclude="$(PrintingToolsRoot)src/*/obj/**;$(PrintingToolsRoot)src/*/bin/**;$(PrintingToolsRoot)src/*/Properties/AssemblyInfo.cs" />
+  </ItemGroup>
+</Project>

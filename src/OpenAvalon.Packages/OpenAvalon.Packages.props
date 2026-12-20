@@ -1,0 +1,18 @@
+<Project>
+  <!-- Common settings of the projects that only pack: they compile nothing and ship files built elsewhere. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <SignAssembly>false</SignAssembly>
+    <IsAotCompatible>false</IsAotCompatible>
+    <NoWarn>$(NoWarn);NU5100;NU5128;NU5131</NoWarn>
+    <PackageOutputPath>$(OpenAvalonRoot)artifacts/openavalon-feed/</PackageOutputPath>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/lextudio/openavalon</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lextudio/openavalon</RepositoryUrl>
+    <!-- The configuration of the assemblies packed: the one the referenced projects are built in. -->
+    <OpenAvalonConfiguration Condition="'$(OpenAvalonConfiguration)' == ''">$(Configuration)</OpenAvalonConfiguration>
+    <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
+  </PropertyGroup>
+</Project>

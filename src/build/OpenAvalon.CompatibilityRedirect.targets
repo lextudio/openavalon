@@ -48,6 +48,13 @@
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Wpf.Interop'))" />
     <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" Condition="'@(_OpenAvalonUsesAbstractions)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
   </ItemGroup>
+  <ItemGroup>
+    <_OpenAvalonUsesPrinting Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Core'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Windows'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Cups'))' != ''" />
+    <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Core'))" />
+    <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Windows'))" />
+    <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Cups'))" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Printing/OpenAvalon.Printing.csproj" Condition="'@(_OpenAvalonUsesPrinting)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+  </ItemGroup>
 
   <!-- Friend grants that named an old host assembly now name the OpenAvalon assembly holding it. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'PresentationCore' And $(MSBuildProjectDirectory.Replace('\', '/').Contains('/Microsoft.DotNet.Wpf/src/PresentationCore'))">

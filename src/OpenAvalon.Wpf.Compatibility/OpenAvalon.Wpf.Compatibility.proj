@@ -33,6 +33,8 @@
     <CompatibilityProject Include="$(_WpfSrc)PresentationFramework/PresentationFramework.csproj" />
     <CompatibilityProject Include="$(_WpfSrc)PresentationUI/PresentationUI.csproj" />
     <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemCore/PresentationFramework-SystemCore.csproj" />
+    <!-- Not in the WPF solution: the managed System.Printing over PrintingTools (LibreWPF builds it for its package). -->
+    <CompatibilityProject Include="$(_WpfSrc)System.Printing/managed/System.Printing.Managed.csproj" />
 
     <!--
       Compile-time only, never shipped: the ProGPU.Compatibility WindowsBase and PresentationCore. The old ProGPU.Wpf

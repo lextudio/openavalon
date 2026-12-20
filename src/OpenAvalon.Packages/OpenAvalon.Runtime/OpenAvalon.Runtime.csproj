@@ -1,0 +1,93 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.Runtime: the renderer, text, desktop services and their native libraries; no UI framework. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.Runtime</PackageId>
+    <Description>OpenAvalon runtime: GPU rendering, text, desktop platform services and native libraries shared by OpenAvalon WPF and Windows Forms.</Description>
+  </PropertyGroup>
+
+  <!-- Build what is packed, in this configuration, first; not a reference and not a package dependency. -->
+  <ItemGroup>
+    <ProjectReference Include="../../OpenAvalon.Desktop/OpenAvalon.Desktop.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <_OpenAvalonRuntimeAssembly Include="OpenAvalon.Abstractions;OpenAvalon.Graphics;OpenAvalon.Graphics.Dawn;OpenAvalon.Graphics.Native;OpenAvalon.Text;OpenAvalon.Rendering;OpenAvalon.Desktop" />
+    <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
+  </ItemGroup>
+
+  <!-- Native libraries per RID: progpu_native (renderer, text) and its Dawn build. Until OpenAvalon builds them itself,
+       they come from the ProGPU native package published for the pinned ProGPU sources (ProGPU.Backend.Native
+       0.1.0-preview.70.173.1 was built from ProGPU b83e82dd; nothing under src/ProGPU.Native, .Backend.Native or
+       .Backend.Dawn changed between that commit and the pin). OpenAvalonNativeRuntimeRoot points elsewhere, for example
+       at a local ProGPU native build (artifacts/progpu-native/package/runtimes/). -->
+  <PropertyGroup>
+    <_OpenAvalonNativePackageVersion>0.1.0-preview.70.173.1</_OpenAvalonNativePackageVersion>
+    <_OpenAvalonUseNativePackage Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">true</_OpenAvalonUseNativePackage>
+    <OpenAvalonNativeRuntimeRoot Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">$(NuGetPackageRoot)progpu.backend.native/$(_OpenAvalonNativePackageVersion)/runtimes/</OpenAvalonNativeRuntimeRoot>
+    <OpenAvalonWin32ShimRoot Condition="'$(OpenAvalonWin32ShimRoot)' == ''">$(OpenAvalonRoot)artifacts/win32-shim/</OpenAvalonWin32ShimRoot>
+  </PropertyGroup>
+  <!-- Restored without becoming a dependency; it is on the lextudio GitHub Packages feed, which restore must reach. -->
+  <ItemGroup Condition="'$(_OpenAvalonUseNativePackage)' == 'true'">
+    <PackageDownload Include="ProGPU.Backend.Native" Version="[$(_OpenAvalonNativePackageVersion)]" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(OpenAvalonNativeRuntimeRoot)*/native/*.dylib;$(OpenAvalonNativeRuntimeRoot)*/native/*.so;$(OpenAvalonNativeRuntimeRoot)*/native/*.dll"
+          Pack="true" PackagePath="runtimes/" />
+  </ItemGroup>
+  <Target Name="_OpenAvalonPackNativeLicenses" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_OpenAvalonNativeLicense Include="$(OpenAvalonNativeRuntimeRoot)**/licenses/**/*" />
+      <None Include="@(_OpenAvalonNativeLicense)" Pack="true" PackagePath="runtimes/" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(OpenAvalonNativeRuntimeRoot)')" Text="OpenAvalon.Runtime: no native libraries at '$(OpenAvalonNativeRuntimeRoot)'." />
+  </Target>
+
+  <!-- The Win32 compatibility shim: one native library shipped under each Windows name that P/Invoke callers bind to
+       (see the design document); Windows itself has the real ones. Built here for the build machine's RID; the other
+       Unix RIDs join when their build machines pack. -->
+  <PropertyGroup>
+    <_OpenAvalonShimSource>$(LibreWpfRoot)packaging/ProGPU.Wpf.Sdk/targets/ProGPU.Wpf.Sdk.Win32Compat.c</_OpenAvalonShimSource>
+    <_OpenAvalonShimRid>$(NETCoreSdkRuntimeIdentifier)</_OpenAvalonShimRid>
+    <_OpenAvalonShimDir>$(OpenAvalonWin32ShimRoot)$(_OpenAvalonShimRid)/</_OpenAvalonShimDir>
+    <_OpenAvalonShimFile Condition="$([MSBuild]::IsOSPlatform('OSX'))">$(_OpenAvalonShimDir)libopenavalon_win32.dylib</_OpenAvalonShimFile>
+    <_OpenAvalonShimFile Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(_OpenAvalonShimDir)libopenavalon_win32.so</_OpenAvalonShimFile>
+    <_OpenAvalonShimCommand Condition="$([MSBuild]::IsOSPlatform('OSX'))">cc -dynamiclib -O2 -fvisibility=hidden -o &quot;$(_OpenAvalonShimFile)&quot; &quot;$(_OpenAvalonShimSource)&quot;</_OpenAvalonShimCommand>
+    <_OpenAvalonShimCommand Condition="$([MSBuild]::IsOSPlatform('Linux'))">cc -shared -fPIC -O2 -fvisibility=hidden -o &quot;$(_OpenAvalonShimFile)&quot; &quot;$(_OpenAvalonShimSource)&quot;</_OpenAvalonShimCommand>
+  </PropertyGroup>
+  <ItemGroup>
+    <_OpenAvalonShimName Include="kernel32.dll;user32.dll;gdi32.dll;dwmapi.dll;uxtheme.dll;shell32.dll;gdiplus.dll;comdlg32.dll;PresentationNative_cor3.dll" />
+  </ItemGroup>
+  <Target Name="_OpenAvalonPackWin32Shim" BeforeTargets="_GetPackageFiles" Condition="'$(_OpenAvalonShimFile)' != ''">
+    <MakeDir Directories="$(_OpenAvalonShimDir)" />
+    <Exec Command="$(_OpenAvalonShimCommand)" Condition="!Exists('$(_OpenAvalonShimFile)') Or $([System.IO.File]::GetLastWriteTime('$(_OpenAvalonShimSource)').Ticks) &gt; $([System.IO.File]::GetLastWriteTime('$(_OpenAvalonShimFile)').Ticks)" />
+    <!-- One copy per name (macOS probes the exact name; Linux probes name.so and libname.so): a package path names a
+         folder, not a file, so each copy already carries its final name. -->
+    <ItemGroup>
+      <_OpenAvalonShimCopy Include="@(_OpenAvalonShimName->'$(_OpenAvalonShimDir)names/%(Identity)')" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+      <_OpenAvalonShimCopy Include="@(_OpenAvalonShimName->'$(_OpenAvalonShimDir)names/%(Identity).so')" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+      <_OpenAvalonShimCopy Include="@(_OpenAvalonShimName->'$(_OpenAvalonShimDir)names/lib%(Identity).so')" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_OpenAvalonShimCopy->'$(_OpenAvalonShimFile)')" DestinationFiles="@(_OpenAvalonShimCopy)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <None Include="@(_OpenAvalonShimCopy)" Pack="true" PackagePath="runtimes/$(_OpenAvalonShimRid)/native/" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="LeXtudio.UI.Text.Core" />
+    <PackageReference Include="NWayland" />
+    <PackageReference Include="OpenFontSharp" />
+    <PackageReference Include="Silk.NET.GLFW" />
+    <PackageReference Include="Silk.NET.Input" />
+    <PackageReference Include="Silk.NET.Input.Glfw" />
+    <PackageReference Include="Silk.NET.WebGPU" />
+    <PackageReference Include="Silk.NET.WebGPU.Native.WGPU" />
+    <PackageReference Include="Silk.NET.Windowing" />
+    <PackageReference Include="Silk.NET.Windowing.Common" />
+    <PackageReference Include="Silk.NET.Windowing.Glfw" />
+    <PackageReference Include="StbImageSharp" />
+    <PackageReference Include="WebGPUSharp" />
+  </ItemGroup>
+</Project>

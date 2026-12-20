@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional bundled fonts: Inter (all static faces and the variable fonts) and Noto Sans CJK JP / Symbols 2.
+       Merges ProGPU.Fonts.Inter and ProGPU.Fonts.Noto. The font resources keep their literal names, which the
+       font-family classes look up. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Fonts</AssemblyName>
+    <RootNamespace>ProGPU.Fonts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ProGpuSrc)ProGPU.Fonts.Inter/*.cs;$(ProGpuSrc)ProGPU.Fonts.Noto/*.cs" />
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Fonts.Inter/Fonts/Inter*.ttf"
+                      LogicalName="ProGPU.Fonts.Inter.Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Fonts.Noto/Fonts/NotoSansCJKjp-Regular.otf"
+                      LogicalName="ProGPU.Fonts.Noto.Fonts.NotoSansCJKjp-Regular.otf" />
+    <EmbeddedResource Include="$(ProGpuSrc)ProGPU.Fonts.Noto/Fonts/NotoSansSymbols2-Regular.ttf"
+                      LogicalName="ProGPU.Fonts.Noto.Fonts.NotoSansSymbols2-Regular.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Text/OpenAvalon.Text.csproj" />
+  </ItemGroup>
+</Project>

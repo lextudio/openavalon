@@ -196,7 +196,8 @@ what users see in code once the packaging has settled.
 
 ## Stage 2 progress (2026-12-20)
 
-Built on macOS from the pinned sources, nothing packed yet:
+A WPF application builds and runs on macOS (arm64) from a local feed that holds only `OpenAvalon.*` packages; all
+other packages come from nuget.org. Built from the pinned sources:
 
 - `src/OpenAvalon.Graphics`, `.Graphics.Dawn`, `.Graphics.Native`, `.Text`, `.Rendering`, `.Abstractions`,
   `.Desktop`, `.Wpf`: each compiles the source folders of the projects it replaces. What the merges needed:
@@ -222,9 +223,36 @@ Built on macOS from the pinned sources, nothing packed yet:
   (reference only, built into `artifacts/wpf-standin`). Against the real ones about 120 call sites in 7 files fail
   (`GlyphRun.Position`, `FormattedText.Font`, `new DrawingContext`, ...): a second rendering lane for the stand-in
   object model lives inside the host. Removing that lane, and with it the stand-in, is later work.
-- Next: `OpenAvalon.Sdk`. LibreWPF.Sdk's targets name the old packages and their folders throughout
-  (`PkgLibreWPF_Transport`, `librewpf.transport/<version>/lib`, `LibreWPF.ProGPU`, ...), so `OpenAvalon.Sdk` gets its
-  own targets for the new package layout rather than reusing them; then packing and the macOS sample.
+- `OpenAvalon.Printing` merges PrintingTools.Core, .Windows and .Cups; System.Printing (LibreWPF's managed one, added to
+  the compatibility build) references it and no PrintingTools assembly. `OpenAvalon.Fonts` merges ProGPU.Fonts.Inter and
+  .Noto; nothing in the WPF path uses it, and no package ships it yet.
+- Packages (`src/OpenAvalon.Packages/OpenAvalon.Packages.proj` packs all three into `artifacts/openavalon-feed`; each
+  pack project builds the assemblies it ships first, and restores the packages it takes files from with
+  `PackageDownload`, so restore must reach the lextudio GitHub Packages feed for `ProGPU.Backend.Native`):
+  - `OpenAvalon.Runtime`: the seven runtime assemblies, the native renderer for every RID, and the Win32 shim for the
+    build machine's RID (macOS arm64 here) under its nine names. LibreWPF.Sdk's
+    `ProGPU.Wpf.Sdk.Win32Compat.c` is the source, compiled with `cc` once when packing instead of in every app build.
+  - `OpenAvalon.Wpf`: the WPF assemblies, themes and satellites, System.Printing, `OpenAvalon.Wpf`,
+    `OpenAvalon.Printing`; `ref/` holds the WPF reference assemblies (the old transport's set) plus `OpenAvalon.Wpf`, so
+    Accessibility, PresentationFramework-SystemCore and the rest stay runtime-only; the symbol font as a content file at
+    `LibreWPF/Fonts`, where PresentationCore looks for it.
+  - `OpenAvalon.Sdk`: `Sdk/Sdk.props` and `Sdk.targets` over `Microsoft.NET.Sdk`. With `UseWPF` it skips the Windows
+    Desktop targets and their Windows-only target-platform check, imports `Microsoft.WinFX.targets` with the
+    PresentationBuildTasks it ships, adds the `OpenAvalon.Wpf` package at its own version, the default XAML and
+    resource items, and links a startup file into executables that registers the portable window host (the old SDK's
+    bootstrap, C# only for now).
+- Taken from elsewhere for now, each to be replaced: the native renderer comes from the published
+  `ProGPU.Backend.Native` 0.1.0-preview.70.173.1 (built from ProGPU `b83e82dd`; no native or binding source changed
+  between it and the pin) until OpenAvalon builds `libopenavalon` itself; Accessibility.dll and
+  System.Private.Windows.Core.dll come from Microsoft's Accessibility and System.Drawing.Common packages, as in the old
+  transport (stage 3 builds System.Private.Windows.Core from LibreWinForms).
+- The sample: `samples/WpfHello` (`<Project Sdk="OpenAvalon.Sdk/1.0.0-preview.0">`, `UseWPF`, `net10.0`) restores
+  with a package folder of its own, builds, opens its window, renders it at 480x320 and closes cleanly. The process
+  loads the OpenAvalon assemblies, the real WPF assemblies and `libprogpu_native.dylib`, and no ProGPU or LibreWPF
+  package is in its package folder.
+- Not done in stage 2: Visual Basic and F# startup code, XSG and NativeAOT, Linux and Windows runs, a publish workflow
+  for the new packages, and .NET Framework MSBuild (Visual Studio): the SDK ships PresentationBuildTasks for net10.0 only
+  and fails with that message under the other MSBuild.
 
 ## Consumers to move
 

@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.Wpf: the WPF assemblies built from LibreWPF's sources by OpenAvalon.Wpf.Compatibility.proj, the WPF host
+       OpenAvalon.Wpf, OpenAvalon.Printing, and what they load at run time. ref/ holds the public WPF surface an app
+       compiles against; everything else is runtime-only. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.Wpf</PackageId>
+    <Description>OpenAvalon WPF: Windows Presentation Foundation for Windows, macOS and Linux on the OpenAvalon runtime. Use it through OpenAvalon.Sdk with UseWPF.</Description>
+    <_Wpf>$(OpenAvalonWpfArtifactsDir)bin/</_Wpf>
+    <_WpfC>$(OpenAvalonConfiguration)/net10.0/</_WpfC>
+    <_Own>$(OpenAvalonRoot)src/</_Own>
+    <_OwnC>bin/$(OpenAvalonConfiguration)/net10.0/</_OwnC>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Project folder name under artifacts/wpf/bin and the assembly it builds. -->
+    <_WpfImpl Include="WindowsBase;System.Xaml;System.Windows.Primitives;Microsoft.Win32.SystemEvents;UIAutomationTypes;UIAutomationProvider;System.Windows.Input.Manipulations;System.Windows.Presentation;PresentationCore;ReachFramework;PresentationFramework;PresentationUI;PresentationFramework-SystemCore;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;System.Windows.Controls.Ribbon" Assembly="%(Identity)" />
+    <_WpfImpl Include="System.Printing.Managed" Assembly="System.Printing" />
+    <None Include="@(_WpfImpl->'$(_Wpf)%(Identity)/$(_WpfC)%(Assembly).dll')" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="@(_WpfImpl->'$(_Wpf)%(Identity)/$(_WpfC)%(Assembly).pdb')" Pack="true" PackagePath="lib/net10.0/" />
+
+    <_OwnAssembly Include="OpenAvalon.Wpf;OpenAvalon.Printing" />
+    <None Include="@(_OwnAssembly->'$(_Own)%(Identity)/$(_OwnC)%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="@(_OwnAssembly->'$(_Own)%(Identity)/$(_OwnC)%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
+
+    <!-- Microsoft-signed, so not rebuilt here: PresentationFramework loads Accessibility for popup UI Automation (shipped
+         runtime-only, as its namespace would shadow consumer types), and the WPF assemblies use System.Private.Windows.Core
+         (built from LibreWinForms' sources with stage 3). -->
+    <None Include="$(NuGetPackageRoot)accessibility/4.6.0-preview3-27504-2/lib/netcoreapp3.0/Accessibility.dll" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="$(NuGetPackageRoot)system.drawing.common/10.0.11/lib/net10.0/System.Private.Windows.Core.dll" Pack="true" PackagePath="lib/net10.0/" />
+    <PackageDownload Include="Accessibility" Version="[4.6.0-preview3-27504-2]" />
+    <PackageDownload Include="System.Drawing.Common" Version="[10.0.11]" />
+
+    <!-- The compile surface: the reference assemblies of the public WPF assemblies, and the host for the SDK's startup code. -->
+    <_WpfRef Include="WindowsBase;System.Xaml;System.Windows.Primitives;UIAutomationTypes;UIAutomationProvider;System.Windows.Input.Manipulations;System.Windows.Presentation;PresentationCore;ReachFramework;PresentationFramework;PresentationUI;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;System.Windows.Controls.Ribbon;System.Printing" />
+    <None Include="@(_WpfRef->'$(_Wpf)%(Identity)-ref/$(_WpfC)%(Identity).dll')" Pack="true" PackagePath="ref/net10.0/" />
+    <None Include="$(_Wpf)Microsoft.Win32.SystemEvents/$(_WpfC)Microsoft.Win32.SystemEvents.dll" Pack="true" PackagePath="ref/net10.0/" />
+    <None Include="$(_Own)OpenAvalon.Wpf/$(_OwnC)OpenAvalon.Wpf.dll" Pack="true" PackagePath="ref/net10.0/" />
+
+    <!-- PresentationCore finds its symbol font at LibreWPF/Fonts under the application folder. -->
+    <None Include="$(LibreWpfRoot)src/Microsoft.DotNet.Wpf/src/PresentationCore/Fonts/LibreWPF.FluentSymbols/LibreWPF.FluentSymbols.ttf" Pack="true" PackagePath="contentFiles/any/any/LibreWPF/Fonts/" PackageCopyToOutput="true" PackageFlatten="false" />
+  </ItemGroup>
+
+  <!-- Satellite resources, by culture folder (batching and wildcards need a target). -->
+  <Target Name="_OpenAvalonPackWpfSatellites" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_WpfSatellite Include="$(_Wpf)%(_WpfImpl.Identity)/$(_WpfC)**/%(_WpfImpl.Assembly).resources.dll" />
+      <None Include="@(_WpfSatellite)" Pack="true" PackagePath="lib/net10.0/" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Runtime/OpenAvalon.Runtime.csproj" />
+    <!-- Built first, in this configuration; not references and not package dependencies. -->
+    <ProjectReference Include="../../OpenAvalon.Wpf/OpenAvalon.Wpf.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../OpenAvalon.Printing/OpenAvalon.Printing.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <PackageReference Include="System.Formats.Nrbf" />
+    <PackageReference Include="System.IO.Packaging" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+    <PackageReference Include="System.Security.Permissions" />
+    <PackageReference Include="System.Windows.Extensions" />
+  </ItemGroup>
+</Project>

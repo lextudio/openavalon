@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup Condition="'$(UseWPF)' == 'true'">
+    <!-- The base SDK would import the Windows Desktop targets for a Windows target framework; OpenAvalon brings its own WPF. -->
+    <ImportWindowsDesktopTargets>false</ImportWindowsDesktopTargets>
+    <EnableWindowsTargeting Condition="'$(EnableWindowsTargeting)' == ''">true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.targets" Condition="'$(UseWPF)' == 'true'" />
+</Project>

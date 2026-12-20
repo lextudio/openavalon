@@ -1,0 +1,40 @@
+<Project>
+  <!-- WPF markup items for UseWPF projects. Item conditions are evaluated after the project's own properties, so UseWPF
+       set in the project body applies here. -->
+  <ItemDefinitionGroup>
+    <ApplicationDefinition>
+      <Generator>MSBuild:Compile</Generator>
+      <XamlRuntime>Wpf</XamlRuntime>
+      <SubType>Designer</SubType>
+    </ApplicationDefinition>
+    <Page>
+      <Generator>MSBuild:Compile</Generator>
+      <XamlRuntime>Wpf</XamlRuntime>
+      <SubType>Designer</SubType>
+    </Page>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(EnableDefaultItems)' != 'false'">
+    <ApplicationDefinition Include="App.xaml"
+                           Condition="'$(EnableDefaultApplicationDefinition)' != 'false' And Exists('$(MSBuildProjectDirectory)/App.xaml') And '$(MSBuildProjectExtension)' == '.csproj'" />
+    <ApplicationDefinition Include="Application.xaml"
+                           Condition="'$(EnableDefaultApplicationDefinition)' != 'false' And Exists('$(MSBuildProjectDirectory)/Application.xaml') And '$(MSBuildProjectExtension)' == '.vbproj'" />
+    <Page Include="**/*.xaml"
+          Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);@(ApplicationDefinition)"
+          Condition="'$(EnableDefaultPageItems)' != 'false'" />
+    <None Remove="**/*.xaml" Condition="'$(EnableDefaultPageItems)' != 'false'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(EnableDefaultItems)' != 'false' And '$(EnableDefaultResourceItems)' != 'false'">
+    <_OpenAvalonDefaultResource Include="**/*.bmp;**/*.cur;**/*.gif;**/*.ico;**/*.jpg;**/*.jpeg;**/*.png;**/*.tif;**/*.tiff;**/*.wdp;**/*.webp"
+                                Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+    <Resource Include="@(_OpenAvalonDefaultResource)" />
+    <None Remove="@(_OpenAvalonDefaultResource)" />
+  </ItemGroup>
+
+  <!-- As the Windows Desktop SDK does for WPF: these namespaces collide with WPF types. -->
+  <ItemGroup Condition="'$(UseWPF)' == 'true' And ('$(ImplicitUsings)' == 'true' Or '$(ImplicitUsings)' == 'enable')">
+    <Using Remove="System.IO" />
+    <Using Remove="System.Net.Http" />
+  </ItemGroup>
+</Project>

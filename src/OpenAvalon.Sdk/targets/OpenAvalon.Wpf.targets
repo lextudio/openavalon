@@ -1,0 +1,37 @@
+<Project>
+  <PropertyGroup>
+    <OpenAvalonVersion Condition="'$(OpenAvalonVersion)' == ''">$(OpenAvalonSdkVersion)</OpenAvalonVersion>
+    <!-- The markup compiler built from the same WPF sources as the runtime, in this package. -->
+    <_OpenAvalonPresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' == 'Core'">net10.0</_OpenAvalonPresentationBuildTasksTfm>
+    <_OpenAvalonPresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' != 'Core'">net472</_OpenAvalonPresentationBuildTasksTfm>
+    <_PresentationBuildTasksAssembly Condition="'$(_PresentationBuildTasksAssembly)' == ''">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'tools', '$(_OpenAvalonPresentationBuildTasksTfm)', 'PresentationBuildTasks.dll'))</_PresentationBuildTasksAssembly>
+    <InternalMarkupCompilation Condition="'$(InternalMarkupCompilation)' == ''">true</InternalMarkupCompilation>
+    <AlwaysCompileMarkupFilesInSeparateDomain Condition="'$(AlwaysCompileMarkupFilesInSeparateDomain)' == ''">false</AlwaysCompileMarkupFilesInSeparateDomain>
+    <!-- The startup code below is linked into the entry assembly of an executable. -->
+    <_OpenAvalonWpfBootstrap Condition="'$(OpenAvalonWpfBootstrap)' != 'false' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</_OpenAvalonWpfBootstrap>
+  </PropertyGroup>
+
+  <Import Sdk="Microsoft.NET.Sdk.WindowsDesktop" Project="../targets/Microsoft.WinFX.targets" />
+
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Include="OpenAvalon.Wpf" Version="$(OpenAvalonVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="OpenAvalon.Wpf" VersionOverride="$(OpenAvalonVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
+    <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.cs" Link="OpenAvalon.Wpf.Bootstrap.cs" Visible="false" />
+  </ItemGroup>
+
+  <!-- The base SDK rejects UseWPF outside a Windows target framework; OpenAvalon's WPF runs on every OS. Defined after the
+       base SDK's targets, so this definition wins. -->
+  <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />
+
+  <Target Name="_OpenAvalonCheckSdkVersion" BeforeTargets="CollectPackageReferences">
+    <Error Condition="'$(MSBuildRuntimeType)' != 'Core'"
+           Text="OpenAvalon.Sdk ships its WPF markup compiler for the .NET MSBuild only: build with the dotnet CLI (dotnet build), not .NET Framework MSBuild." />
+    <Error Condition="'$(OpenAvalonVersion)' == ''"
+           Text="OpenAvalon.Sdk has no version: reference it as Sdk=&quot;OpenAvalon.Sdk/&lt;version&gt;&quot;, or set OpenAvalonVersion." />
+  </Target>
+</Project>

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.Sdk: the MSBuild project SDK (<Project Sdk="OpenAvalon.Sdk/<version>">), with the WPF markup compiler. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.Sdk</PackageId>
+    <PackageType>MSBuildSdk</PackageType>
+    <Description>The OpenAvalon project SDK: build WPF applications for Windows, macOS and Linux with UseWPF.</Description>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <_Pbt>$(OpenAvalonWpfArtifactsDir)bin/PresentationBuildTasks/$(OpenAvalonConfiguration)/net10.0/</_Pbt>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(OpenAvalonRoot)src/OpenAvalon.Sdk/Sdk/*" Pack="true" PackagePath="Sdk/" />
+    <None Include="$(OpenAvalonRoot)src/OpenAvalon.Sdk/targets/*" Pack="true" PackagePath="targets/" />
+    <None Include="$(_Pbt)PresentationBuildTasks.dll;$(_Pbt)PresentationBuildTasks.deps.json;$(_Pbt)PresentationBuildTasks.dll.config"
+          Pack="true" PackagePath="tools/net10.0/" />
+  </ItemGroup>
+
+  <!-- The SDK knows its own version, so a project names it once, in Sdk="OpenAvalon.Sdk/<version>". -->
+  <Target Name="_OpenAvalonWriteSdkVersion" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_SdkVersionProps>$(ProjectDir)$(IntermediateOutputPath)OpenAvalon.Sdk.Version.props</_SdkVersionProps>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_SdkVersionProps)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;;  &lt;PropertyGroup&gt;;    &lt;OpenAvalonSdkVersion&gt;$(PackageVersion)&lt;/OpenAvalonSdkVersion&gt;;  &lt;/PropertyGroup&gt;;&lt;/Project&gt;" />
+    <ItemGroup>
+      <None Include="$(_SdkVersionProps)" Pack="true" PackagePath="Sdk/" />
+      <_PbtSatellite Include="$(_Pbt)**/PresentationBuildTasks.resources.dll" />
+      <None Include="@(_PbtSatellite)" Pack="true" PackagePath="tools/net10.0/" />
+    </ItemGroup>
+  </Target>
+</Project>
