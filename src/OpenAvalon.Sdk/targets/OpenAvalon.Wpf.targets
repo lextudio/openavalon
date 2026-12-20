@@ -24,10 +24,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.cs" Link="OpenAvalon.Wpf.Bootstrap.cs" Visible="false" />
   </ItemGroup>
 
-  <!-- The base SDK rejects UseWPF outside a Windows target framework; OpenAvalon's WPF runs on every OS. Defined after the
-       base SDK's targets, so this definition wins. -->
-  <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />
-
   <Target Name="_OpenAvalonCheckSdkVersion" BeforeTargets="CollectPackageReferences">
     <Error Condition="'$(MSBuildRuntimeType)' != 'Core'"
            Text="OpenAvalon.Sdk ships its WPF markup compiler for the .NET MSBuild only: build with the dotnet CLI (dotnet build), not .NET Framework MSBuild." />

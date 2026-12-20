@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.WinForms: the Windows Forms assemblies built from LibreWinForms' sources by
+       OpenAvalon.WinForms.Compatibility.proj (with ProGPU's System.Drawing.Common and SkiaSharp), the Forms host
+       OpenAvalon.WinForms, and what they load at run time. ref/ holds the public surface an app compiles against. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.WinForms</PackageId>
+    <Description>OpenAvalon Windows Forms: Windows Forms for Windows, macOS and Linux on the OpenAvalon runtime. Use it through OpenAvalon.Sdk with UseWindowsForms.</Description>
+    <_Forms>$(OpenAvalonWinFormsArtifactsDir)</_Forms>
+    <_FormsC>$(OpenAvalonConfiguration)/net10.0/</_FormsC>
+    <!-- System.Windows.Forms' output folder holds the assemblies of its whole graph. -->
+    <_FormsOut>$(_Forms)bin/System.Windows.Forms/$(_FormsC)</_FormsOut>
+    <_Own>$(OpenAvalonRoot)src/OpenAvalon.WinForms/bin/$(OpenAvalonConfiguration)/net10.0/</_Own>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <_FormsImpl Include="System.Windows.Forms;System.Windows.Forms.Primitives;System.Private.Windows.GdiPlus;LibreWinForms.Platform;System.Drawing.Common;SkiaSharp" Dir="$(_FormsOut)" />
+    <_FormsImpl Include="System.Windows.Forms.Design" Dir="$(_Forms)bin/System.Windows.Forms.Design/$(_FormsC)" />
+    <_FormsImpl Include="Microsoft.VisualBasic.Forms" Dir="$(_Forms)bin/Microsoft.VisualBasic.Forms/$(_FormsC)" />
+    <_FormsImpl Include="Microsoft.VisualBasic" Dir="$(_Forms)bin/Microsoft.VisualBasic.Facade/$(_FormsC)" />
+    <None Include="@(_FormsImpl->'%(Dir)%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="$(_Own)OpenAvalon.WinForms.dll;$(_Own)OpenAvalon.WinForms.pdb" Pack="true" PackagePath="lib/net10.0/" />
+
+    <!-- The compile surface: the public Forms and drawing assemblies, and the host for the SDK's startup code.
+         System.Drawing.Common and SkiaSharp have no separate reference assembly. -->
+    <_FormsRef Include="System.Windows.Forms" Ref="$(_Forms)obj/System.Windows.Forms/$(_FormsC)ref/" />
+    <_FormsRef Include="System.Windows.Forms.Primitives" Ref="$(_Forms)obj/System.Windows.Forms.Primitives/$(_FormsC)ref/" />
+    <_FormsRef Include="System.Windows.Forms.Design" Ref="$(_Forms)obj/System.Windows.Forms.Design/$(_FormsC)ref/" />
+    <_FormsRef Include="Microsoft.VisualBasic.Forms" Ref="$(_Forms)obj/Microsoft.VisualBasic.Forms/$(_FormsC)ref/" />
+    <_FormsRef Include="LibreWinForms.Platform" Ref="$(_Forms)obj/LibreWinForms.Platform/$(_FormsC)ref/" />
+    <!-- In the Forms public API (AccessibleObject, the shared core types); System.Private.Windows.Core and Accessibility
+         ship in OpenAvalon.Runtime's lib/, which keeps them out of its own ref/. -->
+    <_FormsRef Include="System.Private.Windows.Core" Ref="$(_Forms)obj/System.Private.Windows.Core/$(_FormsC)ref/" />
+    <_FormsRef Include="System.Private.Windows.GdiPlus" Ref="$(_Forms)obj/System.Private.Windows.GdiPlus/$(_FormsC)ref/" />
+    <None Include="@(_FormsRef->'%(Ref)%(Identity).dll')" Pack="true" PackagePath="ref/net10.0/" />
+    <None Include="$(_Forms)bin/Microsoft.VisualBasic.Facade/$(_FormsC)Microsoft.VisualBasic.dll;$(_FormsOut)System.Drawing.Common.dll;$(_FormsOut)SkiaSharp.dll;$(_FormsOut)Accessibility.dll;$(_Own)OpenAvalon.WinForms.dll"
+          Pack="true" PackagePath="ref/net10.0/" />
+  </ItemGroup>
+
+  <!-- Satellite resources, by culture folder (batching and wildcards need a target). -->
+  <Target Name="_OpenAvalonPackFormsSatellites" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_FormsSatellite Include="$(_FormsOut)**/System.Windows.Forms.resources.dll;$(_FormsOut)**/System.Windows.Forms.Primitives.resources.dll" />
+      <_FormsSatellite Include="$(_Forms)bin/System.Windows.Forms.Design/$(_FormsC)**/System.Windows.Forms.Design.resources.dll" />
+      <_FormsSatellite Include="$(_Forms)bin/Microsoft.VisualBasic.Forms/$(_FormsC)**/Microsoft.VisualBasic.Forms.resources.dll" />
+      <None Include="@(_FormsSatellite)" Pack="true" PackagePath="lib/net10.0/%(RecursiveDir)" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_FormsOut)System.Windows.Forms.dll')"
+           Text="OpenAvalon.WinForms: build src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj first." />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenAvalon.Runtime/OpenAvalon.Runtime.csproj" />
+    <!-- Built first, in this configuration; not a reference and not a package dependency. -->
+    <ProjectReference Include="../../OpenAvalon.WinForms/OpenAvalon.WinForms.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" />
+    <PackageReference Include="StbImageWriteSharp" />
+    <PackageReference Include="System.CodeDom" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <PackageReference Include="System.Formats.Nrbf" />
+    <PackageReference Include="System.Resources.Extensions" />
+    <PackageReference Include="System.Windows.Extensions" />
+    <PackageReference Include="Tmds.DBus.Protocol" />
+  </ItemGroup>
+</Project>

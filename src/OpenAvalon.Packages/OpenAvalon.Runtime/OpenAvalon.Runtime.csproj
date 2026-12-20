@@ -15,15 +15,23 @@
     <_OpenAvalonRuntimeAssembly Include="OpenAvalon.Abstractions;OpenAvalon.Graphics;OpenAvalon.Graphics.Dawn;OpenAvalon.Graphics.Native;OpenAvalon.Text;OpenAvalon.Rendering;OpenAvalon.Desktop" />
     <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
+    <!-- The compile surface: the OpenAvalon assemblies only (with a ref/ folder, NuGet offers nothing else in lib/ to
+         the compiler). -->
+    <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).dll')" Pack="true" PackagePath="ref/net10.0/" />
+
+    <!-- Shared by WPF and Windows Forms, built from LibreWinForms' sources by OpenAvalon.WinForms.Compatibility.proj (run it
+         first). System.Private.Windows.Core is 11.0.0.0 there, which satisfies the 10.0.0.0 the WPF assemblies ask for;
+         both stay out of this package's ref/ folder, so a WPF app does not compile against them (Accessibility's namespace
+         would shadow consumer types); OpenAvalon.WinForms lists them for Forms apps, whose public API uses them. -->
+    <None Include="$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/System.Private.Windows.Core.dll;$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/Accessibility.dll"
+          Pack="true" PackagePath="lib/net10.0/" />
   </ItemGroup>
 
   <!-- Native libraries per RID: progpu_native (renderer, text) and its Dawn build. Until OpenAvalon builds them itself,
-       they come from the ProGPU native package published for the pinned ProGPU sources (ProGPU.Backend.Native
-       0.1.0-preview.70.173.1 was built from ProGPU b83e82dd; nothing under src/ProGPU.Native, .Backend.Native or
-       .Backend.Dawn changed between that commit and the pin). OpenAvalonNativeRuntimeRoot points elsewhere, for example
+       they come from the ProGPU native package that openavalon's publish run 180 built from the pinned ProGPU (81b649432). OpenAvalonNativeRuntimeRoot points elsewhere, for example
        at a local ProGPU native build (artifacts/progpu-native/package/runtimes/). -->
   <PropertyGroup>
-    <_OpenAvalonNativePackageVersion>0.1.0-preview.70.173.1</_OpenAvalonNativePackageVersion>
+    <_OpenAvalonNativePackageVersion>0.1.0-preview.70.180.1</_OpenAvalonNativePackageVersion>
     <_OpenAvalonUseNativePackage Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">true</_OpenAvalonUseNativePackage>
     <OpenAvalonNativeRuntimeRoot Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">$(NuGetPackageRoot)progpu.backend.native/$(_OpenAvalonNativePackageVersion)/runtimes/</OpenAvalonNativeRuntimeRoot>
     <OpenAvalonWin32ShimRoot Condition="'$(OpenAvalonWin32ShimRoot)' == ''">$(OpenAvalonRoot)artifacts/win32-shim/</OpenAvalonWin32ShimRoot>

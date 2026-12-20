@@ -14,5 +14,6 @@
     <!-- The configuration of the assemblies packed: the one the referenced projects are built in. -->
     <OpenAvalonConfiguration Condition="'$(OpenAvalonConfiguration)' == ''">$(Configuration)</OpenAvalonConfiguration>
     <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
+    <OpenAvalonWinFormsArtifactsDir Condition="'$(OpenAvalonWinFormsArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/winforms/</OpenAvalonWinFormsArtifactsDir>
   </PropertyGroup>
 </Project>

@@ -1,0 +1,41 @@
+<Project>
+  <!--
+    Builds the Windows Forms compatibility assemblies (System.Windows.Forms, .Primitives, .Design,
+    System.Private.Windows.Core, System.Private.Windows.GdiPlus, Accessibility, Microsoft.VisualBasic(.Forms),
+    LibreWinForms.Platform, and ProGPU's System.Drawing.Common and SkiaSharp) from the pinned LibreWinForms sources
+    against the OpenAvalon assemblies, the way OpenAvalon.Wpf.Compatibility builds WPF: LibreWinForms' projects are not
+    edited, only driven with global properties. They are the properties LibreWinForms' own package build uses for its
+    canonical payload (packaging/LibreWinForms.System.Windows.Forms), plus ArtifactsDir and the redirect targets.
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <_OpenAvalonRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))</_OpenAvalonRoot>
+    <_FormsRoot>$(_OpenAvalonRoot)LibreWPF/external/LibreWinForms/</_FormsRoot>
+    <OpenAvalonWinFormsArtifactsDir Condition="'$(OpenAvalonWinFormsArtifactsDir)' == ''">$(_OpenAvalonRoot)artifacts/winforms/</OpenAvalonWinFormsArtifactsDir>
+    <_DriveProperties>Configuration=$(Configuration);NetCurrent=net10.0;LibreWinFormsPortableSupportPackageVersion=10.0.11;SystemCodeDomPackageVersion=10.0.11;LibreWinFormsReferenceMode=Project;LibreWinFormsUseProGpuSystemDrawing=true;ArtifactsDir=$(OpenAvalonWinFormsArtifactsDir);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../build/OpenAvalon.CompatibilityRedirect.targets</_DriveProperties>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- System.Windows.Forms.Design pulls in the whole Forms graph; Visual Basic builds on its outputs. -->
+    <CompatibilityProject Include="$(_FormsRoot)src/System.Windows.Forms.Design/src/System.Windows.Forms.Design.csproj" />
+    <CompatibilityProject Include="$(_FormsRoot)src/Microsoft.VisualBasic.Forms/src/Microsoft.VisualBasic.Forms.vbproj" />
+    <!-- The Microsoft.VisualBasic facade (not in the Forms graph). -->
+    <CompatibilityProject Include="$(_FormsRoot)src/Microsoft.VisualBasic/src/Microsoft.VisualBasic.Facade.csproj" />
+  </ItemGroup>
+
+  <Target Name="Restore">
+    <MSBuild Projects="@(CompatibilityProject)" Targets="Restore" BuildInParallel="false" UnloadProjectsOnCompletion="true"
+             Properties="$(_DriveProperties)" />
+  </Target>
+
+  <ItemGroup>
+    <!-- Built once, before the Forms graph: several Forms projects reference them, and building them from inside that
+         graph raced two builds of the same project. -->
+    <OpenAvalonProject Include="../OpenAvalon.Rendering/OpenAvalon.Rendering.csproj;../OpenAvalon.Graphics.Native/OpenAvalon.Graphics.Native.csproj" />
+  </ItemGroup>
+
+  <Target Name="Build">
+    <MSBuild Projects="@(OpenAvalonProject)" Targets="Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="@(CompatibilityProject)" Targets="Build" BuildInParallel="false" Properties="$(_DriveProperties)" />
+  </Target>
+</Project>

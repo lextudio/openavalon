@@ -1,0 +1,54 @@
+<Project>
+  <PropertyGroup>
+    <OpenAvalonVersion Condition="'$(OpenAvalonVersion)' == ''">$(OpenAvalonSdkVersion)</OpenAvalonVersion>
+    <!-- The startup code below is linked into the entry assembly of an executable. -->
+    <_OpenAvalonWinFormsBootstrap Condition="'$(OpenAvalonWinFormsBootstrap)' != 'false' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</_OpenAvalonWinFormsBootstrap>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Include="OpenAvalon.WinForms" Version="$(OpenAvalonVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="OpenAvalon.WinForms" VersionOverride="$(OpenAvalonVersion)" />
+  </ItemGroup>
+
+  <!-- C# runs a module initializer. Visual Basic and F# have none: the module initializer of System.Windows.Forms looks
+       for the type in these files in the entry assembly. F# compiles in order, and the file comes first. -->
+  <ItemGroup Condition="'$(_OpenAvalonWinFormsBootstrap)' == 'true'">
+    <Compile Condition="'$(MSBuildProjectExtension)' == '.csproj'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.cs" Link="OpenAvalon.WinForms.Bootstrap.cs" Visible="false" />
+    <Compile Condition="'$(MSBuildProjectExtension)' == '.vbproj'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.vb" Link="OpenAvalon.WinForms.Bootstrap.vb" Visible="false" />
+    <CompileBefore Condition="'$(MSBuildProjectExtension)' == '.fsproj'" Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.Bootstrap.fs" Link="OpenAvalon.WinForms.Bootstrap.fs" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="_OpenAvalonCheckWinFormsSdkVersion" BeforeTargets="CollectPackageReferences">
+    <Error Condition="'$(OpenAvalonVersion)' == ''"
+           Text="OpenAvalon.Sdk has no version: reference it as Sdk=&quot;OpenAvalon.Sdk/&lt;version&gt;&quot;, or set OpenAvalonVersion." />
+  </Target>
+
+  <!-- ApplicationConfiguration.Initialize(), which the Windows Forms templates call; C# only, as in Microsoft's SDK. -->
+  <Target Name="_OpenAvalonGenerateApplicationConfiguration" BeforeTargets="CoreCompile"
+          Condition="'$(OpenAvalonGenerateApplicationConfiguration)' != 'false' And '$(MSBuildProjectExtension)' == '.csproj'">
+    <PropertyGroup>
+      <_OpenAvalonApplicationConfigurationFile>$(IntermediateOutputPath)OpenAvalon.ApplicationConfiguration.g.cs</_OpenAvalonApplicationConfigurationFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_OpenAvalonApplicationConfigurationLine Include="internal static partial class ApplicationConfiguration" />
+      <_OpenAvalonApplicationConfigurationLine Include="{" />
+      <_OpenAvalonApplicationConfigurationLine Include="    internal static void Initialize()" />
+      <_OpenAvalonApplicationConfigurationLine Include="    {" />
+      <_OpenAvalonApplicationConfigurationLine Include="        global::System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false)%3B" />
+      <_OpenAvalonApplicationConfigurationLine Include="        ConfigureHighDpiMode()%3B" />
+      <_OpenAvalonApplicationConfigurationLine Include="        ConfigureDefaultFont()%3B" />
+      <_OpenAvalonApplicationConfigurationLine Include="    }" />
+      <_OpenAvalonApplicationConfigurationLine Include="    static partial void ConfigureHighDpiMode()%3B" />
+      <_OpenAvalonApplicationConfigurationLine Include="    static partial void ConfigureDefaultFont()%3B" />
+      <_OpenAvalonApplicationConfigurationLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_OpenAvalonApplicationConfigurationFile)" Lines="@(_OpenAvalonApplicationConfigurationLine)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_OpenAvalonApplicationConfigurationFile)" AutoGen="true" DesignTime="true" Visible="false" />
+      <FileWrites Include="$(_OpenAvalonApplicationConfigurationFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

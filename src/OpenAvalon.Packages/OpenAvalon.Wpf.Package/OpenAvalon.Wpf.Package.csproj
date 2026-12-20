@@ -23,13 +23,7 @@
     <None Include="@(_OwnAssembly->'$(_Own)%(Identity)/$(_OwnC)%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="@(_OwnAssembly->'$(_Own)%(Identity)/$(_OwnC)%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
 
-    <!-- Microsoft-signed, so not rebuilt here: PresentationFramework loads Accessibility for popup UI Automation (shipped
-         runtime-only, as its namespace would shadow consumer types), and the WPF assemblies use System.Private.Windows.Core
-         (built from LibreWinForms' sources with stage 3). -->
-    <None Include="$(NuGetPackageRoot)accessibility/4.6.0-preview3-27504-2/lib/netcoreapp3.0/Accessibility.dll" Pack="true" PackagePath="lib/net10.0/" />
-    <None Include="$(NuGetPackageRoot)system.drawing.common/10.0.11/lib/net10.0/System.Private.Windows.Core.dll" Pack="true" PackagePath="lib/net10.0/" />
-    <PackageDownload Include="Accessibility" Version="[4.6.0-preview3-27504-2]" />
-    <PackageDownload Include="System.Drawing.Common" Version="[10.0.11]" />
+    <!-- Accessibility and System.Private.Windows.Core, which the WPF assemblies load too, are in OpenAvalon.Runtime. -->
 
     <!-- The compile surface: the reference assemblies of the public WPF assemblies, and the host for the SDK's startup code. -->
     <_WpfRef Include="WindowsBase;System.Xaml;System.Windows.Primitives;UIAutomationTypes;UIAutomationProvider;System.Windows.Input.Manipulations;System.Windows.Presentation;PresentationCore;ReachFramework;PresentationFramework;PresentationUI;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;System.Windows.Controls.Ribbon;System.Printing" />

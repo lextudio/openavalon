@@ -7,6 +7,9 @@
   -->
   <PropertyGroup>
     <_OpenAvalonSrc>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</_OpenAvalonSrc>
+    <!-- The global properties the compatibility builds drive LibreWPF and LibreWinForms with; the OpenAvalon assemblies
+         are built without them, so every caller shares one build of each. -->
+    <_OpenAvalonDriveProperties>ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets;NetCurrent;LibreWinFormsReferenceMode;LibreWinFormsUseProGpuSystemDrawing;LibreWinFormsPortableSupportPackageVersion;SystemCodeDomPackageVersion</_OpenAvalonDriveProperties>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,17 +18,17 @@
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Vector'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Transpiler'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.WinRT'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Graphics/OpenAvalon.Graphics.csproj" Condition="'@(_OpenAvalonUsesGraphics)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Graphics/OpenAvalon.Graphics.csproj" Condition="'@(_OpenAvalonUsesGraphics)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
   <ItemGroup>
     <_OpenAvalonUsesGraphicsNative Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','ProGPU.Backend.Native'))' != ''" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Backend.Native'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Graphics.Native/OpenAvalon.Graphics.Native.csproj" Condition="'@(_OpenAvalonUsesGraphicsNative)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Graphics.Native/OpenAvalon.Graphics.Native.csproj" Condition="'@(_OpenAvalonUsesGraphicsNative)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
   <ItemGroup>
     <_OpenAvalonUsesGraphicsDawn Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','ProGPU.Backend.Dawn'))' != ''" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Backend.Dawn'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Graphics.Dawn/OpenAvalon.Graphics.Dawn.csproj" Condition="'@(_OpenAvalonUsesGraphicsDawn)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Graphics.Dawn/OpenAvalon.Graphics.Dawn.csproj" Condition="'@(_OpenAvalonUsesGraphicsDawn)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
   <ItemGroup>
     <_OpenAvalonUsesText Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','ProGPU.Text'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','ProGPU.Text.Shaping'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','ProGPU.RichText'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','ProGPU.RichText.Native'))' != ''" />
@@ -33,7 +36,7 @@
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Text.Shaping'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.RichText'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.RichText.Native'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Text/OpenAvalon.Text.csproj" Condition="'@(_OpenAvalonUsesText)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Text/OpenAvalon.Text.csproj" Condition="'@(_OpenAvalonUsesText)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
   <ItemGroup>
     <_OpenAvalonUsesRendering Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','ProGPU.Scene'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','ProGPU.Scene.Native'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','ProGPU.Compute'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','ProGPU.DirectX'))' != ''" />
@@ -41,19 +44,19 @@
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Scene.Native'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Compute'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.DirectX'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Rendering/OpenAvalon.Rendering.csproj" Condition="'@(_OpenAvalonUsesRendering)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Rendering/OpenAvalon.Rendering.csproj" Condition="'@(_OpenAvalonUsesRendering)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
   <ItemGroup>
     <_OpenAvalonUsesAbstractions Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','ProGPU.Wpf.Interop'))' != ''" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','ProGPU.Wpf.Interop'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" Condition="'@(_OpenAvalonUsesAbstractions)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" Condition="'@(_OpenAvalonUsesAbstractions)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
   <ItemGroup>
     <_OpenAvalonUsesPrinting Include="1" Condition="'@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Core'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Windows'))' != '' Or '@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Cups'))' != ''" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Core'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Windows'))" />
     <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PrintingTools.Cups'))" />
-    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Printing/OpenAvalon.Printing.csproj" Condition="'@(_OpenAvalonUsesPrinting)' != ''" GlobalPropertiesToRemove="ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets" />
+    <ProjectReference Include="$(_OpenAvalonSrc)OpenAvalon.Printing/OpenAvalon.Printing.csproj" Condition="'@(_OpenAvalonUsesPrinting)' != ''" GlobalPropertiesToRemove="$(_OpenAvalonDriveProperties)" />
   </ItemGroup>
 
   <!-- Friend grants that named an old host assembly now name the OpenAvalon assembly holding it. -->

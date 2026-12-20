@@ -243,11 +243,10 @@ other packages come from nuget.org. Built from the pinned sources:
     PresentationBuildTasks it ships, adds the `OpenAvalon.Wpf` package at its own version, the default XAML and
     resource items, and links a startup file into executables that registers the portable window host (the old SDK's
     bootstrap, C# only for now).
-- Taken from elsewhere for now, each to be replaced: the native renderer comes from the published
-  `ProGPU.Backend.Native` 0.1.0-preview.70.173.1 (built from ProGPU `b83e82dd`; no native or binding source changed
-  between it and the pin) until OpenAvalon builds `libopenavalon` itself; Accessibility.dll and
-  System.Private.Windows.Core.dll come from Microsoft's Accessibility and System.Drawing.Common packages, as in the old
-  transport (stage 3 builds System.Private.Windows.Core from LibreWinForms).
+- Taken from elsewhere for now, to be replaced: the native renderer comes from the published `ProGPU.Backend.Native`
+  until OpenAvalon builds `libopenavalon` itself (since stage 3 0.1.0-preview.70.180.1, which openavalon's publish run
+  180 built from the pinned ProGPU `81b649432`). Accessibility.dll and System.Private.Windows.Core.dll came from
+  Microsoft's packages in stage 2; stage 3 builds them from LibreWinForms.
 - The sample: `samples/WpfHello` (`<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">`, `UseWPF`, `net10.0`) restores
   with a package folder of its own, builds, opens its window, renders it at 480x320 and closes cleanly. The process
   loads the OpenAvalon assemblies, the real WPF assemblies and `libprogpu_native.dylib`, and no ProGPU or LibreWPF
@@ -255,6 +254,49 @@ other packages come from nuget.org. Built from the pinned sources:
 - Not done in stage 2: Visual Basic and F# startup code, XSG and NativeAOT, Linux and Windows runs, a publish workflow
   for the new packages, and .NET Framework MSBuild (Visual Studio): the SDK ships PresentationBuildTasks for net10.0 only
   and fails with that message under the other MSBuild.
+
+## Stage 3 progress (2026-12-20)
+
+Windows Forms builds and runs on macOS (arm64) from the same kind of local feed, `net10.0` only.
+
+- `src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj` drives LibreWinForms' own projects, as
+  the WPF one does: System.Windows.Forms.Design (which pulls in the whole Forms graph: System.Windows.Forms,
+  .Primitives, System.Private.Windows.Core, .GdiPlus, Accessibility, LibreWinForms.Platform, and ProGPU's
+  System.Drawing.Common and SkiaSharp), Microsoft.VisualBasic.Forms and the Microsoft.VisualBasic facade, with the
+  global properties LibreWinForms' own package build uses (`NetCurrent=net10.0`, `LibreWinFormsReferenceMode=Project`,
+  `LibreWinFormsUseProGpuSystemDrawing=true`) plus `ArtifactsDir` (outputs under `artifacts/winforms`) and the same
+  redirect targets. They build unchanged and reference `OpenAvalon.Graphics`, `.Text` and `.Rendering`, no ProGPU
+  assembly. Two things were needed: the support packages pinned to the 10.0 line
+  (`LibreWinFormsPortableSupportPackageVersion` and `SystemCodeDomPackageVersion` 10.0.11; LibreWinForms' own default
+  compiled System.Windows.Forms.Design against System.CodeDom 11.0.0.0, which a net10.0 app must not need), and the
+  OpenAvalon assemblies built once before the Forms graph, with every drive property removed from their references
+  (`_OpenAvalonDriveProperties` in the redirect targets): building them from inside the graph raced two builds of one
+  project.
+- `src/OpenAvalon.WinForms` compiles the sources of LibreWinForms.ProGPU (the Forms backend: windows, input and IME,
+  drawing, dialogs, the Linux file chooser portal) under its new name. Applications reach it only through the startup
+  code the SDK links in, which calls `LibreWinForms.ProGPU.ProGpuPlatform.Register()`, so its namespaces stay; no
+  assembly grants internals to it by its old name. Splitting it between `OpenAvalon.Desktop` and `.WinForms`, as
+  planned above, is later work.
+- Packages: `OpenAvalon.WinForms` ships System.Windows.Forms, .Primitives, .Design, System.Private.Windows.GdiPlus,
+  LibreWinForms.Platform, System.Drawing.Common, SkiaSharp, Microsoft.VisualBasic(.Forms) and `OpenAvalon.WinForms`,
+  with reference assemblies for the public ones and satellites. System.Private.Windows.Core (11.0.0.0 from the Forms
+  build, which satisfies the 10.0.0.0 the WPF assemblies ask for) and Accessibility (Microsoft's identity, 4.0.0.0)
+  move from `OpenAvalon.Wpf` into `OpenAvalon.Runtime`, so a project with both flags gets one copy of each.
+  `OpenAvalon.Runtime` now has a `ref/` folder with only the OpenAvalon assemblies, which keeps the two out of a WPF
+  app's compilation; `OpenAvalon.WinForms` lists them (and System.Private.Windows.GdiPlus) in its `ref/`, as the
+  Forms public API uses them.
+- `OpenAvalon.Sdk`: `UseWindowsForms` (or `UseWinForms`) skips the Windows Desktop targets and their target-platform
+  check as `UseWPF` does, adds the `OpenAvalon.WinForms` package, `System.Drawing` and `System.Windows.Forms` implicit
+  usings, `ApplicationConfiguration.Initialize()` for C#, and startup code that registers the Forms host for C#,
+  Visual Basic and F# (the old SDK's files; the VB and F# ones are found by the module initializer of
+  System.Windows.Forms).
+- The sample: `samples/WinFormsHello` (`UseWindowsForms`, `net10.0`) builds from a package folder holding only
+  `OpenAvalon.Runtime` and `OpenAvalon.WinForms`, shows its form (480x240) and closes; `WINFORMSHELLO_SNAPSHOT` saves
+  what the form draws (label, button, text). `samples/WpfHello` still renders with the moved assemblies.
+- Restore of `OpenAvalon.Runtime` needs `ProGPU.Backend.Native` from the lextudio GitHub Packages feed; locally,
+  download it and pass the folder as `-p:RestoreAdditionalProjectSources=...`.
+- Not done yet in stage 3: both flags with `OpenAvalon.WindowsFormsIntegration`, the Windows Forms analyzers, the
+  drawing identity checks of the old SDK, and the phone and browser hosts.
 
 ## Consumers to move
 

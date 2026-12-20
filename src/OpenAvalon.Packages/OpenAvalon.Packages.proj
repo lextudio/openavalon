@@ -1,14 +1,17 @@
 <Project Sdk="Microsoft.Build.Traversal/4.1.0">
-  <!-- Packs (each pack project builds the assemblies it ships first) OpenAvalon.Runtime, OpenAvalon.Wpf and OpenAvalon.Sdk into
-       artifacts/openavalon-feed. The WPF assemblies come from a previous run of
-       src/OpenAvalon.Wpf.Compatibility/OpenAvalon.Wpf.Compatibility.proj (about four minutes; run it first):
+  <!-- Packs (each pack project builds the assemblies it ships first) OpenAvalon.Runtime, OpenAvalon.Wpf, OpenAvalon.WinForms
+       and OpenAvalon.Sdk into artifacts/openavalon-feed. The WPF and Windows Forms assemblies come from previous runs of
+       the two compatibility projects (a few minutes each; run them first):
 
          dotnet msbuild src/OpenAvalon.Wpf.Compatibility/OpenAvalon.Wpf.Compatibility.proj -t:Restore
          dotnet msbuild src/OpenAvalon.Wpf.Compatibility/OpenAvalon.Wpf.Compatibility.proj -t:Build
+         dotnet msbuild src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj -t:Restore
+         dotnet msbuild src/OpenAvalon.WinForms.Compatibility/OpenAvalon.WinForms.Compatibility.proj -t:Build
          dotnet msbuild src/OpenAvalon.Packages/OpenAvalon.Packages.proj -restore -t:Pack -p:Configuration=Release -->
   <ItemGroup>
     <ProjectReference Include="OpenAvalon.Runtime/OpenAvalon.Runtime.csproj" />
     <ProjectReference Include="OpenAvalon.Wpf.Package/OpenAvalon.Wpf.Package.csproj" />
+    <ProjectReference Include="OpenAvalon.WinForms.Package/OpenAvalon.WinForms.Package.csproj" />
     <ProjectReference Include="OpenAvalon.Sdk/OpenAvalon.Sdk.csproj" />
   </ItemGroup>
 </Project>

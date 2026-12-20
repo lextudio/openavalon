@@ -1,0 +1,8 @@
+<Project>
+  <!-- UseWindowsForms (or its alias UseWinForms) for OpenAvalon.Sdk projects. Item conditions are evaluated after the
+       project's own properties, so a flag set in the project body applies here. -->
+  <ItemGroup Condition="'$(_OpenAvalonUseWindowsForms)' == 'true' And ('$(ImplicitUsings)' == 'true' Or '$(ImplicitUsings)' == 'enable')">
+    <Using Include="System.Drawing" />
+    <Using Include="System.Windows.Forms" />
+  </ItemGroup>
+</Project>

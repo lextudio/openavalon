@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows Forms on the OpenAvalon renderer: the old LibreWinForms.ProGPU backend (the typed backend, drawing, windows,
+    input and IME, dialogs), compiled under its new name. Applications reach it only through the startup code the SDK
+    generates (LibreWinForms.ProGPU.ProGpuPlatform.Register()), so its namespaces stay. It is built against the Forms
+    compatibility assemblies of OpenAvalon.WinForms.Compatibility.proj (LibreWinForms.Platform, ProGPU's
+    System.Drawing.Common), which must be built first.
+  -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.WinForms</AssemblyName>
+    <RootNamespace>LibreWinForms.ProGPU</RootNamespace>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OpenAvalonWinFormsCompatibilityOutput Condition="'$(OpenAvalonWinFormsCompatibilityOutput)' == ''">$(OpenAvalonRoot)artifacts/winforms/bin/System.Windows.Forms/$(Configuration)/net10.0/</OpenAvalonWinFormsCompatibilityOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(LibreWinFormsRoot)src/LibreWinForms.ProGPU/**/*.cs"
+             Exclude="$(LibreWinFormsRoot)src/LibreWinForms.ProGPU/tests/**;$(LibreWinFormsRoot)src/LibreWinForms.ProGPU/obj/**;$(LibreWinFormsRoot)src/LibreWinForms.ProGPU/bin/**;$(LibreWinFormsRoot)src/LibreWinForms.ProGPU/Properties/AssemblyInfo.cs" />
+    <Compile Include="$(LibreWinFormsRoot)src/Common/src/TextRendererMargins.cs" Link="Common/TextRendererMargins.cs" />
+    <AdditionalFiles Include="$(LibreWinFormsRoot)src/LibreWinForms.ProGPU/Portal/org.freedesktop.portal.FileChooser.xml"
+                     Namespace="LibreWinForms.ProGPU.Portal.Generated" DBusGeneratorMode="Proxy" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(OpenAvalonWinFormsCompatibilityOutput)LibreWinForms.Platform.dll" />
+    <Reference Include="$(OpenAvalonWinFormsCompatibilityOutput)System.Drawing.Common.dll" />
+    <ProjectReference Include="../OpenAvalon.Rendering/OpenAvalon.Rendering.csproj" />
+    <PackageReference Include="LeXtudio.UI.Text.Core" />
+    <PackageReference Include="Silk.NET.Input" />
+    <PackageReference Include="Silk.NET.Input.Glfw" />
+    <PackageReference Include="Silk.NET.GLFW" />
+    <PackageReference Include="Silk.NET.Windowing" />
+    <PackageReference Include="Silk.NET.Windowing.Glfw" />
+    <PackageReference Include="Tmds.DBus.Generator" PrivateAssets="all" />
+    <PackageReference Include="Tmds.DBus.Protocol" />
+  </ItemGroup>
+</Project>
