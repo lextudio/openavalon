@@ -101,6 +101,14 @@ and stops with "This emscripten-generated code requires Chrome v137"; the Androi
 Chrome would be new enough, never finish booting (the emulator's hang detector stops them). An Android 12 or later
 phone with a current Chrome can try touch and Gboard.
 
+Linux has no answer from a container on this Mac either (2026-12-20, Apple `container`, Debian 13 arm64, no GPU): the
+only WebGPU adapter there is SwiftShader (`--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader`), and Chromium 140
+(Playwright) and 156 (Debian) both lose the device on the first frame presented to a canvas ("A valid external Instance
+reference no longer exists"), headless or headed under Xvfb, with every ozone, ANGLE, Vulkan and Graphite switch tried.
+A plain WebGPU page without ProGPU does the same, while rendering into a texture works (120 frames), so it is
+Chromium's software presentation, not the sample: the sample starts (`[XsgBrowser] started ... adapter=google`) and
+then reloads on every loss. A Linux desktop with a GPU and a current Chrome is needed.
+
 The mouse cursor WPF asks for becomes the canvas's CSS cursor: `LibreWpfSurfaceHost.UsePlatformCursor` (LibreWPF.Sdk)
 hands over the name of the `Cursors` member, for the window and for every popup, and `setCursor` in `xsg-input.js` maps
 it (`IBeam` to `text`, `Hand` to `pointer`, the sizing cursors to the `*-resize` ones). Checked in Chromium: `text`
