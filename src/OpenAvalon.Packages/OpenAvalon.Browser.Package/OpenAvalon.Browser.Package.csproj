@@ -8,6 +8,7 @@
        ProGPU's artifacts/progpu-native/build-dotnet-wasm/, which tools/build-progpu-native-wasm.sh fills). -->
   <PropertyGroup>
     <PackageId>OpenAvalon.Browser</PackageId>
+    <PackageTags>$(PackageTags);webassembly;wasm;browser;webgpu</PackageTags>
     <Description>OpenAvalon for browser (WebAssembly) heads: WebGPU in the browser, ProGPU's engine for .NET WebAssembly and the page's shell.</Description>
     <OpenAvalonWasmNativeArchive Condition="'$(OpenAvalonWasmNativeArchive)' == ''">$(ProGpuRoot)artifacts/progpu-native/build-dotnet-wasm/progpu_native.a</OpenAvalonWasmNativeArchive>
     <_Assets>$(ProGpuSrc)ProGPU.Browser/BrowserAssets/</_Assets>
@@ -23,6 +24,7 @@
     <None Include="$(ProGpuSrc)ProGPU.Backend/Native/progpu-static-resolver-stub.c" Pack="true" PackagePath="browser/native/" />
     <None Include="$(_Assets)progpu-browser-host.js" Pack="true" PackagePath="browser/wwwroot/" />
     <None Include="$(ProGpuSrc)ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" Pack="true" PackagePath="browser/fonts/" />
+    <None Include="$(ProGpuSrc)ProGPU.Fonts.Inter/Fonts/LICENSE.txt" Pack="true" PackagePath="notices/Inter/" />
   </ItemGroup>
   <!--
     ProGPU's shell binds the [JSExport]s of ProGPU.Browser.dll (its WinUI input dispatcher and media callbacks), which

@@ -11,9 +11,35 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/lextudio/openavalon</PackageProjectUrl>
     <RepositoryUrl>https://github.com/lextudio/openavalon</RepositoryUrl>
+    <!-- What nuget.org asks for (tools/check-package-metadata.sh checks it). The icon is assets/openavalon.svg at 128x128:
+         rsvg-convert -w 128 -h 128 assets/openavalon.svg -o src/OpenAvalon.Packages/icon.png -->
+    <Copyright>Copyright (c) 2026 LeXtudio Inc.; portions copyright .NET Foundation and Contributors, and Wiesław Šoltés</Copyright>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/lextudio/openavalon/commits/main</PackageReleaseNotes>
+    <PackageTags>openavalon;wpf;winforms;xaml;ui;desktop;cross-platform;windows;macos;linux;dotnet</PackageTags>
     <!-- The configuration of the assemblies packed: the one the referenced projects are built in. -->
     <OpenAvalonConfiguration Condition="'$(OpenAvalonConfiguration)' == ''">$(Configuration)</OpenAvalonConfiguration>
     <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
     <OpenAvalonWinFormsArtifactsDir Condition="'$(OpenAvalonWinFormsArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/winforms/</OpenAvalonWinFormsArtifactsDir>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <!-- The licenses of the sources the packages are built from: MIT asks for them in every copy. -->
+    <None Include="$(OpenAvalonRoot)LibreWPF/LICENSE.TXT;$(OpenAvalonRoot)LibreWPF/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="notices/LibreWPF/" Visible="false" />
+    <None Include="$(OpenAvalonRoot)LibreWPF/external/LibreWinForms/LICENSE.TXT;$(OpenAvalonRoot)LibreWPF/external/LibreWinForms/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="notices/LibreWinForms/" Visible="false" />
+    <None Include="$(ProGpuRoot)LICENSE" Pack="true" PackagePath="notices/ProGPU/" Visible="false" />
+    <None Include="$(OpenAvalonRoot)LibreWPF/external/PrintingTools/LICENSE" Pack="true" PackagePath="notices/PrintingTools/" Visible="false" />
+  </ItemGroup>
+  <!-- readme/<package id>.md, with this version in place of {VERSION}. -->
+  <Target Name="_OpenAvalonPackReadme" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_OpenAvalonReadme>$(MSBuildThisFileDirectory)readme/$(PackageId).md</_OpenAvalonReadme>
+      <_OpenAvalonReadmeText>$([System.IO.File]::ReadAllText('$(_OpenAvalonReadme)').Replace('{VERSION}', '$(PackageVersion)'))</_OpenAvalonReadmeText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)README.md" Lines="$([MSBuild]::Escape('$(_OpenAvalonReadmeText)'))" Overwrite="true" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)README.md" Pack="true" PackagePath="/" />
+    </ItemGroup>
+  </Target>
 </Project>

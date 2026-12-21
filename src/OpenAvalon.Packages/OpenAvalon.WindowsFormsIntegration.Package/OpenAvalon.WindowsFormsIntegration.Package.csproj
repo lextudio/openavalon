@@ -5,6 +5,7 @@
        when a project sets both UseWPF and UseWindowsForms. -->
   <PropertyGroup>
     <PackageId>OpenAvalon.WindowsFormsIntegration</PackageId>
+    <PackageTags>$(PackageTags);windowsformshost;elementhost</PackageTags>
     <Description>OpenAvalon WindowsFormsIntegration: WindowsFormsHost and ElementHost between OpenAvalon WPF and Windows Forms. Use it through OpenAvalon.Sdk with UseWPF and UseWindowsForms.</Description>
     <_Wfi>$(OpenAvalonWpfArtifactsDir)bin/WindowsFormsIntegration/$(OpenAvalonConfiguration)/net10.0/</_Wfi>
     <_WfiRef>$(OpenAvalonWpfArtifactsDir)bin/WindowsFormsIntegration-ref/$(OpenAvalonConfiguration)/net10.0/</_WfiRef>

@@ -3,6 +3,7 @@
   <!-- OpenAvalon.Runtime: the renderer, text, desktop services and their native libraries; no UI framework. -->
   <PropertyGroup>
     <PackageId>OpenAvalon.Runtime</PackageId>
+    <PackageTags>$(PackageTags);webgpu;gpu;rendering</PackageTags>
     <Description>OpenAvalon runtime: GPU rendering, text, desktop platform services and native libraries shared by OpenAvalon WPF and Windows Forms.</Description>
   </PropertyGroup>
 

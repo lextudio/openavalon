@@ -17,6 +17,7 @@ on:
       - tools/build-win32-shim.sh
       - tools/publish-openavalon-packages.sh
       - tools/check-samples-linux.sh
+      - tools/check-package-metadata.sh
       - tools/startup-race/**
   workflow_dispatch:
 
@@ -1186,6 +1187,7 @@ jobs:
             -p:VersionSuffix=preview.${{ github.run_number }} -p:OpenAvalonNativePackageVersion="${progpu_version}" \
             -nodeReuse:false -v:m
           ls artifacts/openavalon-feed
+          ./tools/check-package-metadata.sh artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }}
       - name: Check that a WPF sample builds from the packages
         shell: bash
         run: |

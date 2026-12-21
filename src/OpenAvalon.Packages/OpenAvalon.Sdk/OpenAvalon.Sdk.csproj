@@ -3,6 +3,7 @@
   <!-- OpenAvalon.Sdk: the MSBuild project SDK (<Project Sdk="OpenAvalon.Sdk/<version>">), with the WPF markup compiler. -->
   <PropertyGroup>
     <PackageId>OpenAvalon.Sdk</PackageId>
+    <PackageTags>$(PackageTags);msbuild-sdk</PackageTags>
     <PackageType>MSBuildSdk</PackageType>
     <Description>The OpenAvalon project SDK: build WPF applications for Windows, macOS and Linux with UseWPF.</Description>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
