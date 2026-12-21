@@ -16,7 +16,7 @@ on:
       - tools/build-progpu-native-wasm.sh
       - tools/build-win32-shim.sh
       - tools/publish-openavalon-packages.sh
-      - tools/check-wpf-sample-linux.sh
+      - tools/check-samples-linux.sh
   workflow_dispatch:
 
 # Two runs publishing the same package ids would race on upload; queue them.
@@ -1263,9 +1263,10 @@ jobs:
           if ($app.ExitCode -ne 0) { throw "The sample exited with $($app.ExitCode)." }
           if (-not (Select-String -Path out.log -Pattern 'WPFHELLO rendered' -Quiet)) { throw 'The sample never rendered its window.' }
 
-  # The same on Linux, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the stock one.
+  # The same on Linux, with Windows Forms too, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the
+  # stock one, and a distribution's .NET must find the libraries under runtimes/linux-<arch>.
   check-openavalon-linux:
-    name: Run a WPF sample on ${{ matrix.rid }}
+    name: Run the samples on ${{ matrix.rid }}
     needs: pack-openavalon
     strategy:
       fail-fast: false
@@ -1294,19 +1295,25 @@ jobs:
         with:
           name: openavalon-feed
           path: ${{ runner.temp }}/openavalon-feed
-      - name: Build and run the sample
+      - name: Build and run the samples
         run: |
           set -euo pipefail
-          work="${RUNNER_TEMP}/oa-sample"; cp -R samples/WpfHello "${work}"
-          sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/WpfHello.csproj"
+          work="${RUNNER_TEMP}/oa-samples"; mkdir "${work}"
           cat > "${work}/nuget.config" <<XML
           <configuration><packageSources><clear />
             <add key="local" value="${RUNNER_TEMP}/openavalon-feed" />
             <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
           </packageSources></configuration>
           XML
-          (cd "${work}" && dotnet build -v:m)
-          ./tools/check-wpf-sample-linux.sh "${work}/bin/Debug/net10.0"
+          outputs=()
+          for sample in WpfHello WinFormsHello; do
+            cp -R "samples/${sample}" "${work}/${sample}"
+            cp "${work}/nuget.config" "${work}/${sample}/nuget.config"
+            sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/${sample}/${sample}.csproj"
+            dotnet build "${work}/${sample}/${sample}.csproj" -v:m
+            outputs+=("${work}/${sample}/bin/Debug/net10.0/${sample}.dll")
+          done
+          ./tools/check-samples-linux.sh "${outputs[@]}"
 
   publish-openavalon:
     name: Publish the OpenAvalon packages

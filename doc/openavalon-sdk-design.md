@@ -414,8 +414,8 @@ the packages yet.
    a WPF sample builds from them, and pushes them with `tools/publish-openavalon-packages.sh`. 2026-12-21: the
    LibreXXX packages are retired and no longer published; the closure is built and checked only, and its ProGPU native
    packages reach the packing job as a workflow artifact. The job is split: `pack-openavalon` packs,
-   `check-openavalon-windows` and `check-openavalon-linux` open the WPF sample's window from those packages (x64 and
-   arm64; Linux on Wayland and on X11), and
+   `check-openavalon-windows` and `check-openavalon-linux` open sample windows from those packages (x64 and arm64;
+   Linux also runs Windows Forms, on Wayland and on X11, and with a distribution's runtime identifier), and
    `publish-openavalon` pushes them only if that passes.)
 6. Consumers move their pins (OpenDevelop first), each through its own review and commit.
 7. README and docs describe OpenAvalon as the product; the LibreXXX names appear only as the source repositories.
