@@ -176,6 +176,18 @@ internal sealed partial class LibreWpfWindowActivity
                             Condition="$([System.String]::Copy('%(NativeCopyLocalItems.Identity)').Replace('\','/').Contains('/runtimes/linux-'))" />
     </ItemGroup>
   </Target>
+  <!--
+    Silk.NET.Windowing.Sdl brings libSDL2.so and libmain.so in an .aar. OpenAvalon opens its Android window itself and never
+    loads them, and they are not aligned for devices with 16 KB memory pages (warning XA0141; Google Play rejects such apps).
+    Only the native libraries go: the .aar's Java classes stay, because the package's C# activity derives from one.
+    OpenAvalonAndroidIncludeSdl=true keeps them, for an app that uses SDL itself.
+  -->
+  <Target Name="_OpenAvalonDropAndroidSdl" AfterTargets="_GetLibraryImports"
+          Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(OpenAvalonAndroidIncludeSdl)' != 'true'">
+    <ItemGroup>
+      <AndroidNativeLibrary Remove="@(AndroidNativeLibrary)" Condition="'%(AndroidNativeLibrary.NuGetPackageId)' == 'Silk.NET.Windowing.Sdl'" />
+    </ItemGroup>
+  </Target>
 
   <!--
     Fonts the app ships, one item for every platform: <LibreWpfFont Include="Fonts/Brand.ttf" />. LibreWPF looks for app fonts
