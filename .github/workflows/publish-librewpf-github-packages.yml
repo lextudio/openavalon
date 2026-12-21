@@ -709,7 +709,7 @@ jobs:
           for path in linux-arm64/native/libprogpu_native.so linux-arm64/native/libprogpu_native_dawn.so; do
             file "${native_root}/${path}" | grep -Eqi 'Aarch64|ARM64'
           done
-      # Only ProGPU.Backend.Native is consumed (by publish-openavalon); pack it alone, with the arguments
+      # Only ProGPU.Backend.Native is consumed (by pack-openavalon); pack it alone, with the arguments
       # eng/progpu-pack.sh uses, and with its every-desktop-RID runtime validation on.
       - name: Pack ProGPU.Backend.Native
         shell: bash
@@ -1066,11 +1066,11 @@ jobs:
   # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
   # packages stage-managed-closure and stage-mobile-native built for this run (artifacts; they are not published).
   # The packages target net10.0.
-  publish-openavalon:
+  pack-openavalon:
     name: OpenAvalon packages
     runs-on: macos-latest
     # The ProGPU native packages come straight from the staging jobs. LibreWinForms' lifecycle tests and the Windows
-    # native qualification gate the publish.
+    # native qualification gate the packing, and so the publish.
     needs:
       - test-librewinforms
       - stage-managed-closure
@@ -1174,6 +1174,85 @@ jobs:
           # Restore and build only: hosted runners may have no GPU window session. The run is checked on a workstation.
           dotnet build --packages "${{ runner.temp }}/oa-packages" -v:m
           test -f bin/Debug/net10.0/WpfHello.dll
+      - name: Hand the OpenAvalon packages to the check and publish jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-feed
+          path: artifacts/openavalon-feed/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  # The packages are built on macOS, so nothing before this job shows that they run on Windows. Open the sample's window
+  # there from this run's packages: a missing native library (WPF's own or ProGPU's) fails here, before publishing.
+  check-openavalon-windows:
+    name: Run a WPF sample on ${{ matrix.rid }}
+    needs: pack-openavalon
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2025
+          - rid: win-arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.x
+      - name: Download the OpenAvalon packages
+        uses: actions/download-artifact@v4
+        with:
+          name: openavalon-feed
+          path: ${{ runner.temp }}/openavalon-feed
+      - name: Build and run the sample
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'oa-sample'
+          Copy-Item samples/WpfHello $work -Recurse
+          $project = Join-Path $work 'WpfHello.csproj'
+          (Get-Content $project -Raw) -replace 'OpenAvalon\.Sdk/[^"]*"', 'OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"' | Set-Content $project
+          @"
+          <configuration><packageSources><clear />
+            <add key="local" value="$env:RUNNER_TEMP/openavalon-feed" />
+            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+          </packageSources></configuration>
+          "@ | Set-Content (Join-Path $work 'nuget.config')
+          Set-Location $work
+          dotnet build -v:m
+          if ($LASTEXITCODE -ne 0) { throw 'The sample did not build.' }
+          $env:WPFHELLO_EXIT_AFTER_MS = '1000'
+          $app = Start-Process (Join-Path $work 'bin/Debug/net10.0/WpfHello.exe') -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
+          $null = $app.Handle # keeps ExitCode readable after the process ends
+          $exited = $app.WaitForExit(90000)
+          if (-not $exited) { $app.Kill($true) }
+          Get-Content out.log, err.log
+          if (-not $exited) { throw 'The sample did not close within 90 seconds.' }
+          if ($app.ExitCode -ne 0) { throw "The sample exited with $($app.ExitCode)." }
+          if (-not (Select-String -Path out.log -Pattern 'WPFHELLO rendered' -Quiet)) { throw 'The sample never rendered its window.' }
+
+  publish-openavalon:
+    name: Publish the OpenAvalon packages
+    needs:
+      - pack-openavalon
+      - check-openavalon-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.101
+      - name: Download the OpenAvalon packages
+        uses: actions/download-artifact@v4
+        with:
+          name: openavalon-feed
+          path: artifacts/openavalon-feed
       - name: Publish the OpenAvalon packages to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ github.token }}

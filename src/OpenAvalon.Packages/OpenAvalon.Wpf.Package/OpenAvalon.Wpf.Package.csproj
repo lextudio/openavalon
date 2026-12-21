@@ -43,6 +43,31 @@
     </ItemGroup>
   </Target>
 
+  <!-- WPF's own Windows native libraries (PresentationNative, wpfgfx/MIL, PenImc, D3DCompiler, vcruntime). On Windows the
+       WPF assemblies P/Invoke them and MIL is the default renderer, and the SDK removes the Windows Desktop framework
+       that would bring them, so their unmodified files come from Microsoft's runtime packages (MIT). Only the native
+       files: the managed WPF assemblies are ours. Off Windows, OpenAvalon.Runtime's Win32 shim stands in. -->
+  <PropertyGroup>
+    <OpenAvalonWindowsDesktopRuntimeVersion Condition="'$(OpenAvalonWindowsDesktopRuntimeVersion)' == ''">10.0.16</OpenAvalonWindowsDesktopRuntimeVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <_WpfWindowsRid Include="win-x64;win-arm64" />
+    <PackageDownload Include="@(_WpfWindowsRid->'Microsoft.WindowsDesktop.App.Runtime.%(Identity)')" Version="[$(OpenAvalonWindowsDesktopRuntimeVersion)]" />
+  </ItemGroup>
+  <Target Name="_OpenAvalonPackWpfWindowsNatives" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_WpfWindowsRid Update="@(_WpfWindowsRid)" Dir="$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))microsoft.windowsdesktop.app.runtime.%(Identity)/$(OpenAvalonWindowsDesktopRuntimeVersion)/" />
+      <_WpfWindowsRequired Include="@(_WpfWindowsRid->'%(Dir)runtimes/%(Identity)/native/PresentationNative_cor3.dll')" />
+      <_WpfWindowsRequired Include="@(_WpfWindowsRid->'%(Dir)runtimes/%(Identity)/native/wpfgfx_cor3.dll')" />
+      <_WpfWindowsRequired Include="@(_WpfWindowsRid->'%(Dir)LICENSE')" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_WpfWindowsRequired.Identity)')" Text="OpenAvalon.Wpf: %(_WpfWindowsRequired.Identity) is missing." />
+    <ItemGroup>
+      <None Include="%(_WpfWindowsRid.Dir)runtimes/%(_WpfWindowsRid.Identity)/native/*.dll" Pack="true" PackagePath="runtimes/%(_WpfWindowsRid.Identity)/native/" />
+      <None Include="$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))microsoft.windowsdesktop.app.runtime.win-x64/$(OpenAvalonWindowsDesktopRuntimeVersion)/LICENSE" Pack="true" PackagePath="notices/Microsoft.WindowsDesktop.App.Runtime/" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="../OpenAvalon.Runtime/OpenAvalon.Runtime.csproj" />
     <!-- Built first, in this configuration; not references and not package dependencies. -->

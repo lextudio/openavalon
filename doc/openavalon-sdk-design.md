@@ -73,6 +73,7 @@ their references point at the OpenAvalon assemblies below.
 | `OpenAvalon.Web.WebView2.Core`, `.Wpf`, `.WinForms` | The WebView2 API in Microsoft's namespaces. The backends live in `OpenAvalon.Desktop`. | `WebView2Core` |
 | native `libopenavalon` | One native library per RID: renderer and text (today `libprogpu_native`, `libprogpu_native_dawn`). | `libprogpu_native`, `libprogpu_native_dawn` |
 | native Win32 compatibility shim | Stays a separate library under the Windows names (`user32.dll`, `gdi32.dll`, `kernel32.dll`, `shell32.dll`, `comdlg32.dll`, `dwmapi.dll`, `uxtheme.dll`, `gdiplus.dll`, `PresentationNative_cor3.dll`; `lib*.dll.so` variants on Linux), not on Windows RIDs. The WPF and Forms sources, and also third-party libraries and application code, P/Invoke these names, and only a file under the exact name reaches every caller without a resolver: a per-assembly `SetDllImportResolver` cannot cover code we do not build (and several merged sources already install their own resolver, which may be set only once per assembly), and NativeAOT binds by file name. What changes is the delivery: the shim is built once per RID in our build and shipped in `OpenAvalon.Runtime`, instead of being compiled with `cc` on every developer's machine at application build time as today. Collapsing the copies into one file through a process-wide `AssemblyLoadContext.ResolvingUnmanagedDll` fallback is possible later, after it is proven under NativeAOT and before any caller runs. | `ProGPU.Wpf.Sdk.Win32Compat.c` |
+| WPF's Windows native libraries | `PresentationNative_cor3.dll`, `wpfgfx_cor3.dll` (MIL, the default renderer on Windows), `PenImc_cor3.dll`, `vcruntime140_cor3.dll` and, on x64, `D3DCompiler_47_cor3.dll`: Microsoft's unmodified files from `Microsoft.WindowsDesktop.App.Runtime.win-*`, shipped in `OpenAvalon.Wpf`, because the SDK removes the Windows Desktop framework that would bring them. | the same files in `LibreWPF.Transport` |
 
 Not part of the product: `ProGPU.Layout`, `ProGPU.Virtualization`, `ProGPU.Avalonia`, `ProGPU.WinUI` and
 `ProGPU.WinUI.Themes.Fluent` are ProGPU's own UI frameworks, and `ProGPU.Direct2D`, `.Win2D`, `.Dxf`, `.Uno`,
@@ -411,6 +412,8 @@ the packages yet.
    set to the run's `ProGPU.Backend.Native`, the Linux Win32 shims built by `build-openavalon-linux-shims`, checks that
    a WPF sample builds from them, and pushes them with `tools/publish-openavalon-packages.sh`. 2026-12-21: the
    LibreXXX packages are retired and no longer published; the closure is built and checked only, and its ProGPU native
-   packages reach `publish-openavalon` as a workflow artifact.)
+   packages reach the packing job as a workflow artifact. The job is split: `pack-openavalon` packs,
+   `check-openavalon-windows` opens the WPF sample's window from those packages on win-x64 and win-arm64, and
+   `publish-openavalon` pushes them only if that passes.)
 6. Consumers move their pins (OpenDevelop first), each through its own review and commit.
 7. README and docs describe OpenAvalon as the product; the LibreXXX names appear only as the source repositories.
