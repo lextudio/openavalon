@@ -358,7 +358,11 @@ Measured on an M1 Pro with three displays, load average 4 to 6, windows of 1100 
 | Two animated windows on the 120 Hz display | 92 and 91 | 100 to 117 and 117 to 120 |
 | An animated modal dialog, 120 Hz display | 61 | 117 to 120 |
 | 600 text blocks arranged again in every frame | 18 to 20 | 18 to 22, not limited by timing |
+| A main window's animation under a modal dialog, 120 Hz display | 0 | 115 to 120 |
+| A window at rest while another one animates | 89 | 0 |
 | A window at rest | 0 | 0 |
+
+"Before" is the old timing in every row. Two windows woke each other then, so together they drew more often than the 62 of a single one.
 
 ### 9.1 What held it at 62
 
@@ -397,7 +401,6 @@ With two animated windows at 120 the median was 14 to 16 ms, against 11 before: 
 ### 9.4 What is left
 
 - Animation, layout and drawing share the UI thread. At 120 a frame has 8.3 ms; the rotating shape needs 3 to 5 ms of it, a layout storm about 30 ms.
-- A main window's animation stops while a modal dialog is open. It did so before this change too.
 - **Not checked:** changing a display's mode, sleep or unplugging while a window animates (unit tests with a simulated clock only), battery
   use, and whether the panel really showed every frame.
 
