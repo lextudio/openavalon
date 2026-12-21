@@ -378,13 +378,15 @@ sample): it fetches the served fonts into the virtual file system, starts WebGPU
 the input method through TextCore (1.3.1, from OpenAvalon.Runtime), and `heads/browser/openavalon-input.js` forwards the
 page's pointer, key, wheel, paste, focus, on-screen keyboard and color scheme events. A project without
 `wwwroot/index.html` gets `heads/browser/index.html` (a canvas and a loading line). Fonts: every `OpenAvalonFont`, the
-packages' `LibreWPF/Fonts` files and Inter are served under `wwwroot/fonts/`. The SDK lifts the .NET SDK's check against
+font files of `LeXtudio.Fonts.*` packages and the packages' `LibreWPF/Fonts` files are served under `wwwroot/fonts/` and
+registered at startup. OpenAvalon brings no text font: an app references a font package such as `LeXtudio.Fonts.Inter`, and
+the build warns (`OPENAVALON1001`) when it has none. The SDK lifts the .NET SDK's check against
 trimming WPF (`_SuppressWpfTrimError`, Microsoft's WPF) and trims partially: OpenAvalon's assemblies are not marked
 trimmable, so only the framework is trimmed.
 
 | Package | Contents |
 |---|---|
-| `OpenAvalon.Browser` | `lib/net10.0/OpenAvalon.Browser.dll`: the GPU part of `ProGPU.Browser` (runtime, command protocol, WebGPU API; its WinUI, storage and media parts stay out). `browser/native/progpu_native.a`: ProGPU's engine for the wasm link (`tools/build-progpu-native-wasm.sh`, with the workload's Emscripten; the publish job builds it). ProGPU's shell as `wwwroot/main.js` and `progpu-browser-host.js`; Inter; `buildTransitive/OpenAvalon.Browser.targets` (native build, the emdawnwebgpu port, a writable Emscripten cache, no runtime WindowsBase facade). |
+| `OpenAvalon.Browser` | `lib/net10.0/OpenAvalon.Browser.dll`: the GPU part of `ProGPU.Browser` (runtime, command protocol, WebGPU API; its WinUI, storage and media parts stay out). `browser/native/progpu_native.a`: ProGPU's engine for the wasm link (`tools/build-progpu-native-wasm.sh`, with the workload's Emscripten; the publish job builds it). ProGPU's shell as `wwwroot/main.js` and `progpu-browser-host.js`; `buildTransitive/OpenAvalon.Browser.targets` (native build, the emdawnwebgpu port, a writable Emscripten cache, no runtime WindowsBase facade). |
 
 The shell binds the `[JSExport]`s of `ProGPU.Browser.dll` (its WinUI input dispatcher and media callbacks). The packed
 copy replaces that one lookup with an empty stand-in (an inline task in the package project, which fails the pack when

@@ -24,6 +24,9 @@ The browser head is opt-in (it needs `dotnet workload install wasm-tools`, and l
 `bin/Debug/net11.0-browser/wwwroot`; `dotnet run -f net11.0-browser -p:PhoneHelloBrowser=true --no-build` serves it (see
 `samples/XsgApp/WASM.md` for serving a Debug build). It needs a browser with WebGPU.
 
+A browser has no system fonts and OpenAvalon brings none, so the browser head adds Inter. Your own application references a
+font package, such as `LeXtudio.Fonts.Inter`, or adds `OpenAvalonFont` items; the SDK serves both with the page.
+
 `PHONEHELLO_EXIT_AFTER_MS=<ms>` closes the desktop window after it rendered; every head prints `PHONEHELLO rendered`
 and `PHONEHELLO clicks=<n>` to its console (the simulator's or `adb logcat`).
 

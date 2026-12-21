@@ -38,4 +38,11 @@
     <AndroidLinkMode>None</AndroidLinkMode>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
+
+  <!-- A browser has no system fonts: the app brings its own. An application outside this repository references a font
+       package instead: <PackageReference Include="LeXtudio.Fonts.Inter" Version="4.1.0" />. The sample takes the same file
+       from the submodule, because the package needs a published OpenAvalon.Runtime and the sample builds with preview.0. -->
+  <ItemGroup Condition="'$(IsOpenAvalonBrowser)' == 'true'">
+    <OpenAvalonFont Include="../../LibreWPF/external/ProGPU/src/ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" />
+  </ItemGroup>
 </Project>

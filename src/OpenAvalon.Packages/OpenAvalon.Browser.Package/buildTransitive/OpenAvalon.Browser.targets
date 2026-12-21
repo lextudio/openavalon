@@ -6,8 +6,7 @@
       which Emscripten's emdawnwebgpu port supplies; a port unpacks into the Emscripten cache, and the workload's cache is
       read-only, so the build uses a writable copy (OpenAvalonWasmCachePath, default obj/emcache/ of the project).
     - progpu-static-resolver-stub.c: WgpuContext's iOS-only static-resolver import, which the wasm link otherwise misses.
-    - ProGPU's browser shell is the page's entry module (wwwroot/main.js, with progpu-browser-host.js), and Inter is
-      served under wwwroot/fonts/ (the SDK's entry registers every font there).
+    - ProGPU's browser shell is the page's entry module (wwwroot/main.js, with progpu-browser-host.js).
     - The browser runtime pack's WindowsBase facade would shadow OpenAvalon's WindowsBase: it is dropped.
   -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
@@ -25,7 +24,6 @@
     <NativeFileReference Include="$(_OpenAvalonBrowserRoot)native/progpu-static-resolver-stub.c" />
     <Content Include="$(_OpenAvalonBrowserRoot)wwwroot/progpu-browser.js" Link="wwwroot/main.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="$(_OpenAvalonBrowserRoot)wwwroot/progpu-browser-host.js" Link="wwwroot/progpu-browser-host.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <LibreWpfFont Include="$(_OpenAvalonBrowserRoot)fonts/Inter-Regular.ttf" />
   </ItemGroup>
   <Target Name="_OpenAvalonPrepareEmscriptenCache" BeforeTargets="Build"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm' And !Exists('$(OpenAvalonWasmCachePath)sysroot')">

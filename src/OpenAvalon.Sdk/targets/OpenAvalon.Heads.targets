@@ -29,8 +29,10 @@
     The browser head (net11.0-browser; SDK 11 builds net10.0 WebAssembly only with the wasm-tools-net10 workload). The SDK's
     entry point (heads/OpenAvalon.Entry.Browser.cs, LibreWPF.Hosting.LibreWpfBrowserEntry) runs the application on the page's
     canvas, with heads/OpenAvalon.BrowserTextInput.cs for the input method and heads/browser/openavalon-input.js for the
-    page's events. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont and the
-    packages' LibreWPF/Fonts files are served under wwwroot/fonts/ and registered at startup. OpenAvalon.Browser brings the
+    page's events. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont, the font
+    files of LeXtudio.Fonts.* packages (data/fonts/<Family>) and the packages' LibreWPF/Fonts files are served under
+    wwwroot/fonts/ and registered at startup. A browser has no system fonts and OpenAvalon brings no text font: the app
+    references a font package, or the build warns (OPENAVALON1001). OpenAvalon.Browser brings the
     rest (buildTransitive/OpenAvalon.Browser.targets). Building needs `dotnet workload install wasm-tools`.
   -->
   <PropertyGroup Condition="'$(IsLibreWpfBrowser)' == 'true'">
@@ -54,6 +56,22 @@
     <Content Remove="wwwroot/**" />
   </ItemGroup>
   <Target Name="_OpenAvalonServeBrowserFonts" AfterTargets="_LibreWpfCollectFonts" BeforeTargets="AssignTargetPaths" Condition="'$(IsLibreWpfBrowser)' == 'true'">
+    <PropertyGroup>
+      <_OpenAvalonFontsDirectory>$([System.String]::Copy('$(LeXtudioFontsDirectory)').Replace('\','/').TrimEnd('/'))</_OpenAvalonFontsDirectory>
+      <_OpenAvalonFontsDirectory Condition="'$(_OpenAvalonFontsDirectory)' == ''">data/fonts</_OpenAvalonFontsDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- A font package's files: the page can only fetch from wwwroot. Its license files go along, in the family's folder. -->
+      <_OpenAvalonFontPackageFile Include="@(None)" Condition="$([System.String]::Copy('%(None.Link)').Replace('\','/').StartsWith('$(_OpenAvalonFontsDirectory)/'))" />
+      <None Remove="@(_OpenAvalonFontPackageFile)" />
+      <LibreWpfFont Include="@(_OpenAvalonFontPackageFile)" Condition="'%(_OpenAvalonFontPackageFile.Extension)' == '.ttf' Or '%(_OpenAvalonFontPackageFile.Extension)' == '.otf' Or '%(_OpenAvalonFontPackageFile.Extension)' == '.ttc'" />
+      <_OpenAvalonFontPackageFile Remove="@(LibreWpfFont)" />
+      <_OpenAvalonFontPackageFile ServedPath="wwwroot/fonts/$([System.String]::Copy('%(Link)').Replace('\','/').Substring($([MSBuild]::Add($(_OpenAvalonFontsDirectory.Length), 1))))" />
+      <Content Include="@(_OpenAvalonFontPackageFile)" Link="%(_OpenAvalonFontPackageFile.ServedPath)" TargetPath="%(_OpenAvalonFontPackageFile.ServedPath)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Warning Condition="'@(LibreWpfFont)' == '' And '$(LibreWpfGenerateEntryPoint)' == 'true'" Code="OPENAVALON1001"
+             Text="$(MSBuildProjectName) has no text font for the browser, which has no system fonts: text will not show. Reference a font package, such as LeXtudio.Fonts.Inter, or add an OpenAvalonFont item." />
     <ItemGroup>
       <!-- OpenAvalon.Wpf ships its fonts as content files with buildAction None, which become None items. -->
       <_OpenAvalonPackageFont Include="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').Replace('\','/').StartsWith('LibreWPF/Fonts/'))" />

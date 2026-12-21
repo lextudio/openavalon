@@ -15,8 +15,15 @@ Do not reference this package directly: `OpenAvalon.Sdk` adds it for a browser t
     <TargetFramework>net11.0-browser</TargetFramework>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LeXtudio.Fonts.Inter" Version="4.1.0" />
+  </ItemGroup>
 </Project>
 ```
+
+A browser has no system fonts, and this package brings none: reference a font package such as `LeXtudio.Fonts.Inter`, or add
+your own files as `<OpenAvalonFont Include="Fonts/Brand.ttf" />`. The SDK serves them with the page and registers them at
+startup.
 
 The [PhoneHello sample](https://github.com/lextudio/openavalon/tree/main/samples/PhoneHello) shows a complete project.
 

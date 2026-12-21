@@ -3,8 +3,8 @@
   <!-- OpenAvalon.Browser: what an OpenAvalon -browser head needs besides OpenAvalon.Wpf (OpenAvalon.Sdk references it for a
        -browser target framework): the OpenAvalon.Browser assembly (the browser's WebGPU behind a WgpuContext), ProGPU's
        C++ engine built for .NET's WebAssembly (progpu_native.a, linked into dotnet.native.wasm), ProGPU's browser shell
-       (progpu-browser.js, the page's entry module) and the Inter font, with the build settings in
-       buildTransitive/OpenAvalon.Browser.targets. progpu_native.a comes from OpenAvalonWasmNativeArchive (default
+       (progpu-browser.js, the page's entry module), with the build settings in buildTransitive/OpenAvalon.Browser.targets.
+       No font: the app references one, such as LeXtudio.Fonts.Inter (OpenAvalon.Heads.targets serves it). progpu_native.a comes from OpenAvalonWasmNativeArchive (default
        ProGPU's artifacts/progpu-native/build-dotnet-wasm/, which tools/build-progpu-native-wasm.sh fills). -->
   <PropertyGroup>
     <PackageId>OpenAvalon.Browser</PackageId>
@@ -23,8 +23,6 @@
     <None Include="$(OpenAvalonWasmNativeArchive)" Pack="true" PackagePath="browser/native/" />
     <None Include="$(ProGpuSrc)ProGPU.Backend/Native/progpu-static-resolver-stub.c" Pack="true" PackagePath="browser/native/" />
     <None Include="$(_Assets)progpu-browser-host.js" Pack="true" PackagePath="browser/wwwroot/" />
-    <None Include="$(ProGpuSrc)ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" Pack="true" PackagePath="browser/fonts/" />
-    <None Include="$(ProGpuSrc)ProGPU.Fonts.Inter/Fonts/LICENSE.txt" Pack="true" PackagePath="notices/Inter/" />
   </ItemGroup>
   <!--
     ProGPU's shell binds the [JSExport]s of ProGPU.Browser.dll (its WinUI input dispatcher and media callbacks), which
