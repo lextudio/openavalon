@@ -25,13 +25,6 @@
     <None Remove="**/*.xaml" Condition="'$(EnableDefaultPageItems)' != 'false'" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(EnableDefaultItems)' != 'false' And '$(EnableDefaultResourceItems)' != 'false'">
-    <_OpenAvalonDefaultResource Include="**/*.bmp;**/*.cur;**/*.gif;**/*.ico;**/*.jpg;**/*.jpeg;**/*.png;**/*.tif;**/*.tiff;**/*.wdp;**/*.webp"
-                                Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
-    <Resource Include="@(_OpenAvalonDefaultResource)" />
-    <None Remove="@(_OpenAvalonDefaultResource)" />
-  </ItemGroup>
-
   <!-- As the Windows Desktop SDK does for WPF: these namespaces collide with WPF types. -->
   <ItemGroup Condition="'$(UseWPF)' == 'true' And ('$(ImplicitUsings)' == 'true' Or '$(ImplicitUsings)' == 'enable')">
     <Using Remove="System.IO" />

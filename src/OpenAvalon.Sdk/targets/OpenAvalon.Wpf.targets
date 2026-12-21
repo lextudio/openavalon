@@ -17,6 +17,18 @@
   <PropertyGroup>
     <UseLibreWpfXamlSourceGenerator Condition="'$(UseLibreWpfXamlSourceGenerator)' == '' And '$(UseOpenAvalonXamlSourceGenerator)' == '' And '$(PublishAot)' == 'true'">true</UseLibreWpfXamlSourceGenerator>
   </PropertyGroup>
+  <!-- Images become Resource items by default (as LibreWPF.Sdk did). Here, after the project body, so an image the
+       project already lists as Resource, Content, Page, ApplicationDefinition or EmbeddedResource is not added a second
+       time (the markup compiler fails on a duplicate with RG1000), and an image the project copies to the output or
+       publish folder as a None item stays a plain file (as a Resource as well, it would no longer be copied). The None
+       items are not removed: one without copy metadata does nothing. -->
+  <ItemGroup Condition="'$(UseWPF)' == 'true' And '$(EnableDefaultItems)' != 'false' And '$(EnableDefaultResourceItems)' != 'false'">
+    <_OpenAvalonCopiedNone Include="@(None->WithMetadataValue('CopyToOutputDirectory', 'Always'));@(None->WithMetadataValue('CopyToOutputDirectory', 'PreserveNewest'));@(None->WithMetadataValue('CopyToOutputDirectory', 'IfDifferent'));@(None->WithMetadataValue('CopyToPublishDirectory', 'Always'));@(None->WithMetadataValue('CopyToPublishDirectory', 'PreserveNewest'));@(None->WithMetadataValue('CopyToPublishDirectory', 'IfDifferent'))" />
+    <_OpenAvalonDefaultResource Include="**/*.bmp;**/*.cur;**/*.gif;**/*.ico;**/*.jpg;**/*.jpeg;**/*.png;**/*.tif;**/*.tiff;**/*.wdp;**/*.webp"
+                                Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);@(Resource);@(Content);@(ApplicationDefinition);@(Page);@(EmbeddedResource);@(_OpenAvalonCopiedNone)" />
+    <Resource Include="@(_OpenAvalonDefaultResource)" />
+  </ItemGroup>
+
   <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.Features.targets" />
   <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.FSharp.targets" />
   <Import Project="$(MSBuildThisFileDirectory)OpenAvalon.Xsg.Resources.targets" />
