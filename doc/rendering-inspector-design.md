@@ -345,21 +345,50 @@ bundled wgpu-native was not checked, and browsers
 
 ## 9. How high can the frame rate go?
 
-The first use of the inspector was to look for our own limit. Measured on an M1 Pro, with a load average of about 10 and the displays asleep. Each number
-comes from one short run:
+**120 frames per second is feasible on macOS.** An experiment reached a steady 120.0 with one change: when to schedule the next frame. The
+renderer needs no change for it. The experiment was not kept; the real change is described below.
 
-| Case | Work per frame | Today | Timers cut from 16 ms to 1 ms (experiment) |
+Measured on an M1 Pro, one run of about three seconds each, load average 4 to 9. The built-in display runs at 120 Hz.
+
+| Case | Today | Next frame on an 8.33 ms beat | Time between frames then (5%, median, 95%) |
 |---|---|---|---|
-| One rotating shape | 2.5 to 2.7 ms | 62 | 96 |
-| 600 text blocks arranged again in every frame | About 30 ms | 23 | 21 (no gain) |
+| One rotating shape | 62.5 | **120.0** | 7.3, 8.4, 9.3 ms |
+| One text change per frame | 62.5 | **120.0** | 7.1, 8.3, 9.4 ms |
+| 600 text blocks arranged again in every frame | 23 to 24 | 23.5 | Not limited by timing |
 
-- **Light scenes wait, they do not work.** `DispatcherWpfRenderScheduler.DefaultRenderInterval` and
-  `ProGpuWpfWindowHost.PortableNativeLoopIdleDelay` are fixed at 16 ms, so an application should
-  not exceed about 62 frames per second on any display. Measured on macOS only.
-- With both at 1 ms the interval was still 10.5 ms for 2.7 ms of work. Something else waits about 7 ms; it has not been found yet.
-- The work alone would allow about 370 frames per second, but a display cannot show more than its refresh rate. The useful target is
-  **the refresh rate of the window's display**: 120 on a ProMotion or 120 Hz display.
-- Heavy scenes gain nothing from this. They need less work per frame: arranging text took 22 ms of the 30.
+### 9.1 What holds it at 62
 
-A fixed shorter timer is not the fix, because it wastes power on a 60 Hz display. Frames should follow the display (`CVDisplayLink` on
-macOS, frame callbacks on Wayland, the present queue on Windows). The experiment was not kept.
+- After each animation tick, `MediaContext` waits a fixed 10 ms (`_timeDelay`). WPF meant this for hardware without display
+  synchronization. The portable path always takes it.
+- `DispatcherWpfRenderScheduler.DefaultRenderInterval` and `ProGpuWpfWindowHost.PortableNativeLoopIdleDelay` are fixed at 16 ms.
+
+Shortening both 16 ms waits to 1 ms gave 96. Replacing only the 10 ms wait gave 120. How the waits combine to exactly 16 ms today was not traced.
+
+### 9.2 What a real change needs
+
+1. **Use the refresh rate of the window's own display.** The surface does not do this for us. Asked for 250 or 500 frames per second it stopped
+   at 120, but it also ran at 120 with the window on a 60 Hz and on a 30 Hz display. A fixed 8.33 ms would draw four times too many
+   frames on the 30 Hz one.
+2. **Follow a beat, not a delay.** Each deadline is the previous one plus the period, so the work time and late timers do not add up. A frame
+   that is late starts a new beat.
+3. **Take the beat from the display.** The macOS display link gave 120.0, 60.0 and 30.0 ticks per second on the three displays; 90% of the
+   ticks came within 0.7 ms of the period. At 120 the experiment's timer ran slightly ahead of the surface, so the UI thread stood still for 5 to 6 ms of each 8.3 ms waiting for one
+   (`waitForSurface`). Input and other dispatcher work wait too. Starting the frame on the display's tick should avoid most of this; it was
+   not tried.
+4. **Leave idle windows alone.** Only a running animation or `CompositionTarget.Rendering` asks for the next frame, so a window at rest still draws nothing.
+
+The UI process used about 60% of one core at 62 frames per second and 73% at 120 for the rotating shape. That includes recording.
+
+| Platform | Source of the beat | State |
+|---|---|---|
+| macOS | `CVDisplayLink`, or `NSView.displayLink` from macOS 14, which follows the window's screen | Rates and ticks measured; not connected |
+| Linux (Wayland) | Surface frame callbacks; `wl_output` reports the rate | Both already arrive. Frame callbacks only guard presenting today, and the rate is ignored |
+| Windows | The composition clock of the desktop window manager | Not examined |
+| iOS, Android | `CADisplayLink` and `Choreographer` already drive the frames | Whether `MediaContext`'s 10 ms also limits them was not measured. iPhones need `CADisableMinimumFrameDurationOnPhone` for more than 60, and we do not set it |
+
+### 9.3 What 120 does not give
+
+- Each frame has 8.3 ms. The rotating shape and the text change need 2 to 3 ms, so they fit. A layout storm needs about 30 ms and stays at 23: arranging text takes 22 ms
+  of it.
+- **Not checked:** several animated windows at once, input delay, battery use, whether the panel really showed every frame, and every platform
+  except macOS.
