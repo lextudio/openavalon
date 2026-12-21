@@ -2,7 +2,7 @@
 
 Status, 2026-12-21: the desktop inspector is implemented (phases 1 to 4 in section 7) and tested on macOS. Applications get it with the
 next OpenAvalon package and the next DevFlow packages. Phones, the browser, overlays and GPU time are still a proposal. Section 9 says
-what limits the frame rate today.
+how high the frame rate goes and what sets it.
 
 The question: DevFlow makes an OpenAvalon application easy to drive, but does it help with poor drawing quality, or with an
 unstable or low "BPS"? "BPS" is read here as **frames per second**.
@@ -345,50 +345,65 @@ bundled wgpu-native was not checked, and browsers
 
 ## 9. How high can the frame rate go?
 
-**120 frames per second is feasible on macOS.** An experiment reached a steady 120.0 with one change: when to schedule the next frame. The
-renderer needs no change for it. The experiment was not kept; the real change is described below.
+**On macOS an animated window draws in step with the display it is on:** 120, 60 or 30 frames per second on displays with those rates. Before,
+it drew about 62 on every display. Other platforms keep the old timing.
 
-Measured on an M1 Pro, one run of about three seconds each, load average 4 to 9. The built-in display runs at 120 Hz.
+Measured on an M1 Pro with three displays, load average 4 to 6, windows of 1100 by 700:
 
-| Case | Today | Next frame on an 8.33 ms beat | Time between frames then (5%, median, 95%) |
-|---|---|---|---|
-| One rotating shape | 62.5 | **120.0** | 7.3, 8.4, 9.3 ms |
-| One text change per frame | 62.5 | **120.0** | 7.1, 8.3, 9.4 ms |
-| 600 text blocks arranged again in every frame | 23 to 24 | 23.5 | Not limited by timing |
+| Case | Before | Now |
+|---|---|---|
+| One rotating shape, 120 Hz display | 62 | 119 |
+| The same window moved to the 60 Hz display | 62 | 60 |
+| The same window moved to the 30 Hz display | 62 | 30 |
+| Two animated windows on the 120 Hz display | 92 and 91 | 100 to 117 and 117 to 120 |
+| An animated modal dialog, 120 Hz display | 61 | 117 to 120 |
+| 600 text blocks arranged again in every frame | 18 to 20 | 18 to 22, not limited by timing |
+| A window at rest | 0 | 0 |
 
-### 9.1 What holds it at 62
+### 9.1 What held it at 62
 
-- After each animation tick, `MediaContext` waits a fixed 10 ms (`_timeDelay`). WPF meant this for hardware without display
-  synchronization. The portable path always takes it.
+- After each animation tick, `MediaContext` waited a fixed 10 ms (`_timeDelay`). WPF meant this for hardware without display
+  synchronization. The portable path always took it, and still does where no display clock is available.
 - `DispatcherWpfRenderScheduler.DefaultRenderInterval` and `ProGpuWpfWindowHost.PortableNativeLoopIdleDelay` are fixed at 16 ms.
 
-Shortening both 16 ms waits to 1 ms gave 96. Replacing only the 10 ms wait gave 120. How the waits combine to exactly 16 ms today was not traced.
+The surface does not limit a window to its display's rate: asked for more, it ran at 120 on the 60 Hz and 30 Hz displays too. So the rate has to
+come from the display itself.
 
-### 9.2 What a real change needs
+### 9.2 How it works
 
-1. **Use the refresh rate of the window's own display.** The surface does not do this for us. Asked for 250 or 500 frames per second it stopped
-   at 120, but it also ran at 120 with the window on a 60 Hz and on a 30 Hz display. A fixed 8.33 ms would draw four times too many
-   frames on the 30 Hz one.
-2. **Follow a beat, not a delay.** Each deadline is the previous one plus the period, so the work time and late timers do not add up. A frame
-   that is late starts a new beat.
-3. **Take the beat from the display.** The macOS display link gave 120.0, 60.0 and 30.0 ticks per second on the three displays; 90% of the
-   ticks came within 0.7 ms of the period. At 120 the experiment's timer ran slightly ahead of the surface, so the UI thread stood still for 5 to 6 ms of each 8.3 ms waiting for one
-   (`waitForSurface`). Input and other dispatcher work wait too. Starting the frame on the display's tick should avoid most of this; it was
-   not tried.
-4. **Leave idle windows alone.** Only a running animation or `CompositionTarget.Rendering` asks for the next frame, so a window at rest still draws nothing.
+1. **A clock for each display.** `MacDisplayLink` wraps Core Video's display link. Every refresh reports the display's current period, so a
+   new display mode needs no extra handling. The clock stops half a second after the last frame.
+2. **Each window finds its display.** `WpfFramePacer` asks for the window's screen at most every 250 ms while the window draws.
+3. **One frame for each refresh.** A window that has already drawn in this refresh waits for the next one. The refresh wakes the window's loop, so
+   the UI thread no longer stands still in the surface: `waitForSurface` is 1.1 to 1.9 ms per frame at 120, against 5 to 6 ms with a timer.
+4. **The next animation step is at the next refresh.** All windows share one animation clock, which follows the fastest display that is
+   drawn on. Each window still limits its own frames.
+5. **A display that goes silent holds nothing back.** After four missing refreshes the old timing applies again.
 
-The UI process used about 60% of one core at 62 frames per second and 73% at 120 for the rotating shape. That includes recording.
+### 9.3 Input delay
+
+Time from a mouse move to the presented frame while one shape rotates, median and 95%, 40 moves for each case:
+
+| Display | Before | Now |
+|---|---|---|
+| 120 Hz | 11.6, 19.1 ms | 10.3, 15.5 ms |
+| 60 Hz | 12.1, 19.3 ms | 13.4, 22.9 ms |
+| 30 Hz | 12.3, 20.3 ms | 22.3, 38.3 ms |
+
+On a slow display an animated window now waits for the refresh before it draws the result of input. The old frames were presented sooner, but
+a 30 Hz display shows only every second one of them. The delay until the picture is on the glass was not measured.
+With two animated windows at 120 the median was 14 to 16 ms, against 11 before: the two together use most of the UI thread's time.
+
+### 9.4 What is left
+
+- Animation, layout and drawing share the UI thread. At 120 a frame has 8.3 ms; the rotating shape needs 3 to 5 ms of it, a layout storm about 30 ms.
+- A main window's animation stops while a modal dialog is open. It did so before this change too.
+- **Not checked:** changing a display's mode, sleep or unplugging while a window animates (unit tests with a simulated clock only), battery
+  use, and whether the panel really showed every frame.
 
 | Platform | Source of the beat | State |
 |---|---|---|
-| macOS | `CVDisplayLink`, or `NSView.displayLink` from macOS 14, which follows the window's screen | Rates and ticks measured; not connected |
+| macOS | `CVDisplayLink` | Done |
 | Linux (Wayland) | Surface frame callbacks; `wl_output` reports the rate | Both already arrive. Frame callbacks only guard presenting today, and the rate is ignored |
 | Windows | The composition clock of the desktop window manager | Not examined |
 | iOS, Android | `CADisplayLink` and `Choreographer` already drive the frames | Whether `MediaContext`'s 10 ms also limits them was not measured. iPhones need `CADisableMinimumFrameDurationOnPhone` for more than 60, and we do not set it |
-
-### 9.3 What 120 does not give
-
-- Each frame has 8.3 ms. The rotating shape and the text change need 2 to 3 ms, so they fit. A layout storm needs about 30 ms and stays at 23: arranging text takes 22 ms
-  of it.
-- **Not checked:** several animated windows at once, input delay, battery use, whether the panel really showed every frame, and every platform
-  except macOS.
