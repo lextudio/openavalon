@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" role="img" aria-labelledby="title">
+  <title id="title">OpenAvalon island mark</title>
+  <defs>
+    <linearGradient id="west" x1="43" y1="210" x2="160" y2="114" gradientUnits="userSpaceOnUse"><stop stop-color="#4767e5"/><stop offset="1" stop-color="#399fe7"/></linearGradient>
+    <linearGradient id="east" x1="132" y1="210" x2="260" y2="114" gradientUnits="userSpaceOnUse"><stop stop-color="#1589d4"/><stop offset="1" stop-color="#24d4c3"/></linearGradient>
+  </defs>
+  <rect width="300" height="300" rx="68" fill="#10243e"/>
+  <circle cx="222" cy="76" r="17" fill="#a7f2dd"/>
+  <path d="M43 210 110 133 132 158 164 114 260 210Z" fill="url(#west)"/>
+  <path d="M132 158 164 114 260 210 181 210Z" fill="url(#east)"/>
+  <path d="M132 158 181 210h-13Z" fill="#93ebdd" opacity=".6"/>
+  <path d="M44 212h212" fill="none" stroke="#d6fcf2" stroke-width="9" stroke-linecap="round"/>
+  <path d="M79 235h139" fill="none" stroke="#4baacb" stroke-width="7" stroke-linecap="round"/>
+</svg>

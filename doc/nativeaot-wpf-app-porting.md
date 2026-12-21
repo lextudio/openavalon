@@ -27,7 +27,7 @@ Treat the numbers as one data point, not a benchmark. Statements marked **(unver
 ## 2. Prerequisites
 
 * .NET SDK 11 (the `global.json` in this repo's samples pins `11.0.100`), with `LibreWPF.Sdk` in `msbuild-sdks`.
-* The OpenAvalon packages from lextudio GitHub Packages. Use a **recent** version: packages published before 2026-11-27
+* The historical LibreWPF package closure from lextudio GitHub Packages. This port predates the OpenAvalon NuGet.org packages; its commands and package names have not been verified against preview.188. At the time, a **recent** version was required: packages published before 2026-11-27
   still ship the C++/CLI `DirectWriteForwarder.dll`, and ILC stops on it (`C++/CLI is not supported`). Check that
   `LibreWPF.Transport` has no `runtimes/win-x64/lib/.../DirectWriteForwarder.dll`.
 * Windows, with Visual Studio Build Tools (the C++ workload) for the native linker. NativeAOT needs `link.exe`.

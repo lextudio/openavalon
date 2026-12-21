@@ -1,3 +1,5 @@
+> Historical design record: OpenAvalon 12.0.0-preview.188 is now also available on [nuget.org](https://www.nuget.org/packages/OpenAvalon.Sdk/12.0.0-preview.188). Feed and implementation notes below describe the decisions and state at the time they were written.
+
 # OpenAvalon.Sdk: one SDK in place of the LibreXXX packages
 
 Status: agreed design, 2026-12-20. Every decision below comes from the user.

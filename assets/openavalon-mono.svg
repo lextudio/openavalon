@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" role="img" aria-labelledby="title">
+  <title id="title">OpenAvalon island mark, one color</title>
+  <circle cx="222" cy="76" r="17" fill="currentColor"/>
+  <path d="M43 210 110 133 132 158 164 114 260 210Z" fill="currentColor"/>
+  <path d="M44 212h212M79 235h139" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+</svg>

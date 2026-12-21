@@ -1,3 +1,5 @@
+<img src="assets/openavalon.svg" alt="OpenAvalon island logo" width="112" align="right">
+
 # OpenAvalon
 
 OpenAvalon publishes the coordinated LibreWPF, LibreWinForms, and ProGPU NuGet
@@ -5,7 +7,7 @@ package closure used by OpenDevelop and other preview consumers.
 
 This is an integration and packaging repository. The framework source is pinned
 through the `LibreWPF` submodule; OpenAvalon builds, verifies, and publishes one
-version-aligned closure to lextudio GitHub Packages.
+version-aligned closure. Preview packages are available on nuget.org and lextudio GitHub Packages.
 
 ## Why XSG, NativeAOT, and F# matter
 
@@ -32,7 +34,7 @@ BAML remains the default. Opt in per project:
 
 ```xml
 <PropertyGroup>
-  <UseLibreWpfXamlSourceGenerator>true</UseLibreWpfXamlSourceGenerator>
+  <UseOpenAvalonXamlSourceGenerator>true</UseOpenAvalonXamlSourceGenerator>
 </PropertyGroup>
 ```
 
@@ -72,8 +74,8 @@ an ordinary `Window`. The phones are still a preview: see the [support matrix](d
 
 ![The OpenAvalon distribution of LibreWPF on a MacBook, an iPhone and a Pixel](samples/XsgApp/docs/poster.png)
 
-WebAssembly starts and lays out, but stops at the first native text call; see
-[samples/XsgApp/WASM.md](samples/XsgApp/WASM.md) for why.
+The browser head also runs the shared view with WebAssembly and WebGPU. Browser and device support depends on the
+WebGPU implementation and platform; see [samples/XsgApp/WASM.md](samples/XsgApp/WASM.md) for sample details.
 
 ### F#
 
@@ -87,7 +89,7 @@ the tree in its constructor. `PortableBootstrap.fs` replaces the C# module
 initializer, and `[<XsgComponent>]` registers resource paths.
 
 Enable it in a `.fsproj` with the same
-`UseLibreWpfXamlSourceGenerator=true`. C# expressions in XAML are not part of
+`UseOpenAvalonXamlSourceGenerator=true`. C# expressions in XAML are not part of
 the F# output; event handlers named in XAML are resolved by name on the run-time
 type, so write them in a subclass. Because it is the same XSG pipeline, F# gets
 the same trimming and NativeAOT direction, not a separate reflective shortcut.
@@ -117,14 +119,23 @@ graphics, accessibility, printing, NativeAOT, or mobile-rendering path.
 
 ## Consuming the packages
 
-Packages are published under the `lextudio` GitHub organization:
+The first public preview, [`12.0.0-preview.188`](https://www.nuget.org/packages/OpenAvalon.Sdk/12.0.0-preview.188),
+is available on nuget.org. Enable nuget.org in your NuGet configuration (it is normally enabled by default), then
+reference the SDK from your project:
 
 ```xml
-<add key="lextudio_github"
-     value="https://nuget.pkg.github.com/lextudio/index.json" />
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.188">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+</Project>
 ```
 
-Use one version for every `OpenAvalon.*` package; the SDK references the others at its own version.
+Use one version for every `OpenAvalon.*` package; the SDK references the others at its own version. See the
+[package page](https://www.nuget.org/packages/OpenAvalon.Sdk) for available releases. The public packages do not require
+a GitHub token.
 
 OpenDevelop CI restores from GitHub Packages. For local OpenDevelop work, use
 its synchronized project-local feed instead of adding a GitHub token to NuGet
