@@ -415,7 +415,8 @@ the packages yet.
    LibreXXX packages are retired and no longer published; the closure is built and checked only, and its ProGPU native
    packages reach the packing job as a workflow artifact. The job is split: `pack-openavalon` packs,
    `check-openavalon-windows` and `check-openavalon-linux` open sample windows from those packages (x64 and arm64;
-   Linux also runs Windows Forms, on Wayland and on X11, and with a distribution's runtime identifier), and
+   Linux also runs Windows Forms, on Wayland and on X11, and with a distribution's runtime identifier and with
+   another thread inside the framework's module initializer), and
    `publish-openavalon` pushes them only if that passes.)
 6. Consumers move their pins (OpenDevelop first), each through its own review and commit.
 7. README and docs describe OpenAvalon as the product; the LibreXXX names appear only as the source repositories.

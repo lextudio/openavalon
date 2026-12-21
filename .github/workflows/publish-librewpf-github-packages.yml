@@ -17,6 +17,7 @@ on:
       - tools/build-win32-shim.sh
       - tools/publish-openavalon-packages.sh
       - tools/check-samples-linux.sh
+      - tools/startup-race/**
   workflow_dispatch:
 
 # Two runs publishing the same package ids would race on upload; queue them.
@@ -1306,14 +1307,16 @@ jobs:
           </packageSources></configuration>
           XML
           outputs=()
-          for sample in WpfHello WinFormsHello; do
+          for sample in WpfHello WinFormsHello WpfWinFormsHello; do
             cp -R "samples/${sample}" "${work}/${sample}"
             cp "${work}/nuget.config" "${work}/${sample}/nuget.config"
             sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/${sample}/${sample}.csproj"
             dotnet build "${work}/${sample}/${sample}.csproj" -v:m
             outputs+=("${work}/${sample}/bin/Debug/net10.0/${sample}.dll")
           done
-          ./tools/check-samples-linux.sh "${outputs[@]}"
+          cp -R tools/startup-race "${work}/startup-race"
+          dotnet build "${work}/startup-race/StartupRaceHook.csproj" -v:m
+          ./tools/check-samples-linux.sh "${work}/startup-race/bin/Debug/net10.0/StartupRaceHook.dll" "${outputs[@]}"
 
   publish-openavalon:
     name: Publish the OpenAvalon packages

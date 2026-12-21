@@ -6,16 +6,15 @@ namespace OpenAvalon.Sdk
 
 internal static class OpenAvalonWpfBootstrap
 {
-    private static readonly global::System.Threading.Lock s_lock = new();
-    private static bool s_started;
-    private static bool s_starting;
-#if OPENAVALON_BOOTSTRAP_WINFORMS
-    private static bool s_windowsFormsStarted;
+#if OPENAVALON_BOOTSTRAP_NATIVEAOT
+    private static bool s_waitingForPresentationFramework;
 #endif
 
     [global::System.Runtime.CompilerServices.ModuleInitializer]
+#if OPENAVALON_BOOTSTRAP_NATIVEAOT
     // PresentationFramework's module initializer calls this type by name (see the end of this file).
     [global::System.Diagnostics.CodeAnalysis.DynamicDependency(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods, typeof(global::ProGPU.Wpf.Sdk.ProGpuWpfSdkPortableBootstrapVisualBasic))]
+#endif
     internal static void Initialize()
     {
         // An executable can also be loaded by a test or server host: only the entry assembly owns desktop startup.
@@ -27,49 +26,42 @@ internal static class OpenAvalonWpfBootstrap
         Start();
     }
 
-    // Under the JIT this module initializer runs first and starts everything (running PresentationFramework's module
-    // initializer itself). NativeAOT runs the module initializers in its own order, and this one can come before
-    // PresentationFramework's, whose window activation service the WPF host registers with: then the WPF part waits, and
-    // PresentationFramework's module initializer, once its services are registered, calls Start again through the type
-    // at the end of this file. Start does each part once.
-    internal static void Start()
+    // The start belongs to the thread that runs the program: the Windows Forms platform is bound to the thread that registers
+    // it. There is no lock, because a lock can deadlock: another thread (a startup hook's, for example) can be inside
+    // PresentationFramework's module initializer, which this start waits for.
+    private static void Start()
     {
-        lock (s_lock)
+        // On Windows the real MIL draws the window. MIL has no DirectWrite face for a portable font, so it draws glyph runs
+        // as outline geometry from this provider.
+        if (global::System.OperatingSystem.IsWindows())
         {
-            // starting: a part can run PresentationFramework's module initializer, which calls Start again.
-            if (s_started || s_starting)
-                return;
-
-            s_starting = true;
-            try
-            {
-                // On Windows the real MIL draws the window. MIL has no DirectWrite face for a portable font, so it draws
-                // glyph runs as outline geometry from this provider.
-                if (global::System.OperatingSystem.IsWindows())
-                {
-                    RegisterGlyphOutlines();
+            RegisterGlyphOutlines();
 #if OPENAVALON_BOOTSTRAP_WINFORMS
-                    InitializeWindowsForms();
+            InitializeWindowsForms();
 #endif
-                    s_started = true;
-                    return;
-                }
-
-#if OPENAVALON_BOOTSTRAP_WINFORMS
-                if (!s_windowsFormsStarted)
-                {
-                    InitializeWindowsForms();
-                    s_windowsFormsStarted = true;
-                }
-#endif
-                s_started = InitializeWpf();
-            }
-            finally
-            {
-                s_starting = false;
-            }
+            return;
         }
+
+#if OPENAVALON_BOOTSTRAP_WINFORMS
+        InitializeWindowsForms();
+#endif
+#if OPENAVALON_BOOTSTRAP_NATIVEAOT
+        s_waitingForPresentationFramework = !InitializeWpf();
+#else
+        InitializeWpf();
+#endif
     }
+
+#if OPENAVALON_BOOTSTRAP_NATIVEAOT
+    // NativeAOT runs the module initializers in its own order, and this one can come before PresentationFramework's, whose
+    // window activation service the WPF host registers with. Then the WPF part waits, and PresentationFramework's module
+    // initializer, once its services are registered, finishes it through the type at the end of this file.
+    internal static void FinishStart()
+    {
+        if (s_waitingForPresentationFramework)
+            s_waitingForPresentationFramework = !InitializeWpf();
+    }
+#endif
 
 #if OPENAVALON_BOOTSTRAP_WINFORMS
     [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -94,7 +86,7 @@ internal static class OpenAvalonWpfBootstrap
     {
         global::System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(
             typeof(global::System.Windows.Application).Module.ModuleHandle);
-        // Not registered yet (NativeAOT, see Start): PresentationFramework's module initializer calls Start again.
+        // Not registered yet: only under NativeAOT (see FinishStart).
         if (!global::ProGPU.Wpf.Interop.PortableWpfServiceRegistry.TryGetWindowActivationService(
                 global::ProGPU.Wpf.Interop.PortableWpfServiceKey.PresentationFramework, out _))
             return false;
@@ -130,6 +122,7 @@ internal static class OpenAvalonWpfBootstrap
 }
 }
 
+#if OPENAVALON_BOOTSTRAP_NATIVEAOT
 namespace ProGPU.Wpf.Sdk
 {
     /// <summary>
@@ -137,9 +130,11 @@ namespace ProGPU.Wpf.Sdk
     /// (made for Visual Basic, which has no module initializer). In C# it finishes the start when NativeAOT ran this
     /// assembly's module initializer before PresentationFramework's.
     /// </summary>
-    // Internal: the lookup uses GetType and GetMethod(Public | Static), and the app gets no public API.
+    // Only with PublishAot: under the JIT the call would run this assembly's module initializer on whichever thread uses WPF
+    // first. Internal: the lookup uses GetType and GetMethod(Public | Static), and the app gets no public API.
     internal static class ProGpuWpfSdkPortableBootstrapVisualBasic
     {
-        public static void Initialize() => global::OpenAvalon.Sdk.OpenAvalonWpfBootstrap.Start();
+        public static void Initialize() => global::OpenAvalon.Sdk.OpenAvalonWpfBootstrap.FinishStart();
     }
 }
+#endif

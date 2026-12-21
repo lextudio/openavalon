@@ -62,6 +62,9 @@
     <PackageReference Include="OpenAvalon.Wpf" VersionOverride="$(OpenAvalonVersion)" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(PublishAot)' == 'true'">
+    <DefineConstants>$(DefineConstants);OPENAVALON_BOOTSTRAP_NATIVEAOT</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
     <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.cs" Link="OpenAvalon.Wpf.Bootstrap.cs" Visible="false" />
   </ItemGroup>

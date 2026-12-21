@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Opens the window of built samples (WpfHello, WinFormsHello) on Linux and fails unless each run shows its window and
-# closes by itself: on Wayland (headless sway), on X11 (Xvfb), and on X11 again with the runtime identifier that a
-# distribution's own .NET reports. Needs sway, Xvfb, a software Vulkan driver and dotnet.
-# Usage: check-samples-linux.sh <output folder>/<sample>.dll...
+# Opens the window of built samples (WpfHello, WinFormsHello, WpfWinFormsHello) on Linux and fails unless each run shows
+# its window and closes by itself: on Wayland (headless sway), on X11 (Xvfb), on X11 with the runtime identifier that a
+# distribution's own .NET reports, and on X11 while another thread is inside the framework's module initializer
+# (tools/startup-race). Needs sway, Xvfb, a software Vulkan driver and dotnet.
+# Usage: check-samples-linux.sh <StartupRaceHook.dll, full path> <output folder>/<sample>.dll...
 set -euo pipefail
+race_hook="$1"; shift
 samples=("$@")
 work="$(mktemp -d)"
-export XDG_RUNTIME_DIR="${work}/runtime" WPFHELLO_EXIT_AFTER_MS=1000 WINFORMSHELLO_EXIT_AFTER_MS=1000
+export XDG_RUNTIME_DIR="${work}/runtime" WPFHELLO_EXIT_AFTER_MS=1000 WINFORMSHELLO_EXIT_AFTER_MS=1000 \
+  WPFWINFORMSHELLO_EXIT_AFTER_MS=1000
 mkdir -m 700 "${XDG_RUNTIME_DIR}"
 servers=()
 trap 'kill "${servers[@]}" 2>/dev/null || true' EXIT
@@ -19,12 +22,15 @@ wait_for() { # <what> <command...>: up to 20 seconds
 
 failed=0
 run_all() { # <name> <NAME=value>...
-  local name="$1" sample status log; shift
+  local name="$1" sample status log expected; shift
   for sample in "${samples[@]}"; do
     status=0; log="${work}/$(basename "${sample}" .dll)-${name}.out"
     timeout --kill-after=5 60 env -u DISPLAY -u WAYLAND_DISPLAY "$@" dotnet "${sample}" >"${log}" 2>&1 || status=$?
     cat "${log}"
-    if [[ "${status}" == 0 ]] && grep -qE "HELLO (rendered|shown)" "${log}"; then
+    expected="HELLO (rendered|shown)"
+    [[ "${sample}" != */WpfWinFormsHello.dll ]] || expected="WPFWINFORMSHELLO form shown"
+    if [[ "${status}" == 0 ]] && grep -qE "${expected}" "${log}" &&
+       { [[ "${name}" != race-* ]] || grep -q "^RACE .* is initializing" "${log}"; }; then
       echo "$(basename "${sample}") on ${name}: the window opened and closed."
     else
       echo "$(basename "${sample}") on ${name}: failed (exit ${status})." >&2; failed=1
@@ -47,4 +53,15 @@ wait_for Xvfb test -S /tmp/.X11-unix/X97
 run_all x11 DISPLAY=:97
 case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x64 ;; esac
 run_all distribution-rid DISPLAY=:97 "DOTNET_RUNTIME_ID=ubuntu.24.04-${arch}"
+for framework in PresentationFramework System.Windows.Forms; do
+  all=("${samples[@]}"); samples=()
+  for sample in "${all[@]}"; do # Each sample with the frameworks it uses.
+    case "${framework}/$(basename "${sample}")" in
+      PresentationFramework/WinFormsHello.dll | System.Windows.Forms/WpfHello.dll) ;;
+      *) samples+=("${sample}") ;;
+    esac
+  done
+  run_all "race-${framework}" DISPLAY=:97 "DOTNET_STARTUP_HOOKS=${race_hook}" "STARTUP_RACE_ASSEMBLY=${framework}"
+  samples=("${all[@]}")
+done
 exit "${failed}"

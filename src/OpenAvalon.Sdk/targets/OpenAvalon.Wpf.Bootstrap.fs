@@ -93,11 +93,27 @@ module PortableBootstrap =
     let mutable private starting = false
     let private startLock = obj ()
 
-    let private initialize () : unit =
+    // The module initializers of PresentationFramework and System.Windows.Forms call ensure. Another thread can be inside one of them, waiting for
+    // startLock, so finish them before taking the lock: the runtime resolves a cycle of module initializers, but it does not see the lock. On this
+    // thread they call ensure again, which then starts everything. (C# has its own module initializer and needs no lock.)
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+    let private runCallingModuleInitializers () : unit =
+#if PROGPU_WPF_BOOTSTRAP_WPF
+        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(typeof<System.Windows.Application>.Module.ModuleHandle)
+#endif
+#if PROGPU_WPF_USE_CANONICAL_LIBREWINFORMS
+        System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(typeof<System.Windows.Forms.Application>.Module.ModuleHandle)
+#endif
+        ()
+
+    let private isEntryAssembly () : bool =
         // An executable can also be a project reference of a server or test host: only the entry assembly owns automatic desktop startup.
         // NativeAOT has no entry assembly (GetEntryAssembly() is null): the one executable is the app.
         let entryAssembly = System.Reflection.Assembly.GetEntryAssembly()
-        if isNull entryAssembly || obj.ReferenceEquals(entryAssembly, typeof<Marker>.Assembly) then
+        isNull entryAssembly || obj.ReferenceEquals(entryAssembly, typeof<Marker>.Assembly)
+
+    let private initialize () : unit =
+        if isEntryAssembly () then
 #if PROGPU_WPF_BOOTSTRAP_WPF
             let enableNativeModalSessions = readWpfStartupOptions ()
 #if !PROGPU_WPF_NATIVE_MIL
@@ -120,6 +136,7 @@ module PortableBootstrap =
     /// Starts the LibreWPF desktop platform once, when this assembly is the entry assembly. Safe to call from anywhere, any number of times.
     let ensure () : unit =
         if not started then
+            if isEntryAssembly () then runCallingModuleInitializers ()
             // Under a lock, and the flag is set only once initialize () has succeeded: a failure is raised again on the next call, as the C# module initializer
             // raises it, instead of being swallowed; a second thread waits for the first instead of initializing twice.
             // (starting: initialize () may create a generated class, whose constructor calls ensure again on this thread.)
