@@ -108,8 +108,15 @@ at run time with `COM Interop requires ComWrapper instance registered for marsha
    }
    ```
 
-4. Casting a wrapped object to another generated interface (`(IFoo)obj`, `obj is IBar`) does a `QueryInterface`. It works.
-5. `Marshal.ReleaseComObject(x)` becomes `((ComObject)x).FinalRelease()`. `Marshal.GetObjectForIUnknown` becomes the wrapper call above.
+4. Casting a wrapped object to another generated interface (`(IFoo)obj`, `obj is IBar`) does a `QueryInterface`. It works, and the
+   resulting view holds its own native reference until it is finalized (see item 5).
+5. Releasing. `Marshal.ReleaseComObject(x)` does not work on a generated wrapper (it throws). `((ComObject)x).FinalRelease()` drops
+   the wrapper's reference at once, but use it only on a wrapper **you** created from a raw pointer. A wrapper the marshaller produces
+   for an interface-typed `out` parameter or a callback argument is cached per native object and can be handed to other callers, so
+   finishing it can break them. If the old code released such an object to close something (for example a compound-file storage, so
+   the file handle closes at `Dispose`), change that member to return `out IntPtr` and wrap the pointer yourself, so the wrapper is
+   yours and `FinalRelease` is safe; for a second interface of the same object, QueryInterface the raw pointer and wrap that, rather
+   than casting. `Marshal.GetObjectForIUnknown` becomes the wrapper call above.
 6. A managed class that **native code calls** (a callback sink, a drop target) becomes
    `[GeneratedComClass] partial class C : IFoo`. Hand it to native as a parameter of the generated interface type, or get
    a pointer in an `unsafe` context (it needs `AllowUnsafeBlocks`; `ConvertToUnmanaged` returns `void*`):
@@ -146,7 +153,9 @@ should disable runtime marshalling for the assembly.
 * A generated wrapper is bound to the thread's apartment less strictly than a classic RCW: it calls the raw pointer on
   whatever thread you use. Keep STA-bound objects on their thread. **(unverified for TSF, which releases some wrappers
   from the finalizer thread.)**
-* `ComObject.FinalRelease()` fully releases the wrapper. If the old code released an object and a cast alias of it, release once.
+* `ComObject.FinalRelease()` fully releases the wrapper (item 5 says which wrappers it is safe for). If the old code released an
+  object and a cast alias of it, release once. `ComWrappers.TryGetComInstance` hands back a pointer that has been AddRef'd for
+  you (measured on .NET 10: each call raised the reference count by one): release it.
 * Tests: a small console app that compiles your interop file and calls each interface against the real Windows service
   (Core Audio, shell wallpaper) is a fast check. For WinOrbit it published as a 2 MB AOT exe in about 30 seconds and ran
   identically under JIT and AOT, including a managed callback firing.
@@ -171,7 +180,8 @@ Found on WinOrbit, in order:
    Fixed with generated `IOleDropTarget`/`IOleDropSource`, a new native `IOleDataObject`, and an adapter that forwards to
    the managed `DataObject`.
 
-LibreWPF's COM migration status (as of this writing; the changes are in the LibreWPF working tree, not yet released):
+LibreWPF's COM migration status (as of this writing the conversions are committed in LibreWPF, each after an independent review,
+but not yet pushed or released; none of them has been exercised at run time, only compiled):
 
 | Area | Status |
 |---|---|
@@ -179,11 +189,16 @@ LibreWPF's COM migration status (as of this writing; the changes are in the Libr
 | OLE drag and drop, `IOleDataObject`; clipboard (already pointer-based) | converted |
 | Shell: taskbar, jump lists, file dialogs (`ShellProvider`) | converted |
 | Spell checking (`MsSpellCheckLib`, `NLGSpellerInterop`) | converted |
-| Compound file, attachment service, WIC metadata, PenIMC, InputPane, UISettings | converted |
-| UI Automation text object model (`Tom.cs`) | converted (property interfaces wrapped) |
-| XPS/print object model RCW (`ReachFramework`) | converted. The shipped `System.Printing` is the managed one (since `5ad647e34`, see `doc/managed-system-printing-design.md`); the C++/CLI `System.Printing` exists only behind `-p:LibreWpfUseCppCli=true` and cannot be used under AOT. Printing under NativeAOT was **not tested** |
+| Compound file (structured storage) and the attachment service | converted |
+| WIC metadata block writer and managed bitmap source | converted |
+| PenIMC (stylus and tablet) | converted |
+| WinRT: `UISettings` (accent colour), `InputPane` | converted |
+| UI Automation: RichEdit text object model (`Tom.cs`), embedded objects | converted (property interfaces wrapped) |
+| PresentationUI: the Active Directory people picker | converted |
+| XPS/print object model RCW (`ReachFramework`, about 70 files) | **not converted, on purpose**: printing is outside the AOT subset, the interfaces cannot be exercised here, and converting them would break the optional C++/CLI `System.Printing` build. The shipped `System.Printing` is the managed one (since `5ad647e34`, see `doc/managed-system-printing-design.md`). Printing under NativeAOT was **not tested** |
 | ActiveX / WebBrowser hosting (about 25 interfaces: `IOleObject`, `IOleClientSite`, `IWebBrowser2`, `IDispatch`...) | **not converted** (dual interfaces, `StringBuilder`, object arrays) |
-| IFilter / IndexingFilter (Windows Search over XPS) | **not converted** |
+| IFilter / IndexingFilter (Windows Search over XPS) | **not converted** (union-based `PROPSPEC`) |
+| DirectWrite interfaces used by the C++/CLI lane; the browser-hosted progress page (`INativeProgressPage`); `ByteStream`, `IByteRangeDownloaderService` (no callers); the older duplicate shell interfaces in the `Standard` namespace | left as `[ComImport]` on purpose: not part of an AOT build, unused, or not verifiable here |
 | Build-time tools (`PresentationBuildTasks`) | not applicable to AOT |
 
 Consequences for an app: WebBrowser and ActiveX-hosted controls (WinForms `AxHost`, so WinOrbit's classic Windows Media
