@@ -1,7 +1,8 @@
 # Rendering diagnostics: do we need an inspector?
 
-Status: design, 2026-12-21. Section 4 is implemented (LibreWPF `3cce4c057`) and reaches applications with the next package that
-contains it; everything else is a proposal.
+Status, 2026-12-21: the desktop inspector is implemented (phases 1 to 4 in section 7) and tested on macOS. Applications get it with the
+next OpenAvalon package and the next DevFlow packages. Phones, the browser, overlays and GPU time are still a proposal. Section 9 says
+what limits the frame rate today.
 
 The question: DevFlow makes an OpenAvalon application easy to drive, but does it help with poor drawing quality, or with an
 unstable or low "BPS"? "BPS" is read here as **frames per second**.
@@ -17,13 +18,13 @@ unstable or low "BPS"? "BPS" is read here as **frames per second**.
   Export to them; do not rebuild them.
 - A second application would have to repeat the connection, the tree and the element picker, and would leave agents out.
 
-Today, DevFlow cannot diagnose either problem, and for frame rate it is **misleading**: see 2.2.
+Before this work, DevFlow could not diagnose either problem, and for frame rate it was **misleading**: see 2.2.
 
-## 2. What exists today
+## 2. What existed before this work
 
 ### 2.1 What DevFlow can and cannot answer
 
-| Question | Today |
+| Question | Before |
 |---|---|
 | Which element is this, where is it, what are its properties? | Yes: tree, query, hit test |
 | What does the window look like? | Screenshot on Windows and macOS. None on Linux or phones |
@@ -33,7 +34,7 @@ Today, DevFlow cannot diagnose either problem, and for frame rate it is **mislea
 | Why is this text blurry? | No. Bounds only: no transform, DPI, snapping or text mode |
 | Is the GPU the bottleneck? | No. No GPU time is measured anywhere |
 
-The Linux and phone gap has a specific cause: the WPF agent looks for
+The Linux and phone screenshot gap has a specific cause, and is still open: the WPF agent looks for
 `System.Windows.Media.ProGPU.ProGpuWpfScreenshot.TryCapturePng` by reflection, and LibreWPF has no such type.
 
 ### 2.2 Measured: the frame rate DevFlow reports is not real
@@ -49,7 +50,7 @@ from `ProGpuWpfDiagnostics`. One complete run, load about 6 on 10 cores.
 | One text change per frame | 62.2 | 59.9 fps |
 | Panel width toggled (layout storm) | **16.9** | **60.0 fps, 0 janky frames** |
 
-The WPF agent does not supply a frame source, so the shared profiler estimates one from a 60 Hz assumption.
+The WPF agent did not supply a frame source, so the shared profiler estimated one from a 60 Hz assumption. It now counts presents.
 
 Rendering is on demand: **0 frames per second is healthy when nothing changes**. The useful measure is frames that were late while
 work was waiting.
@@ -104,18 +105,20 @@ Per-element events give the cause: arranging the 604 `TextBlock`s took 1,417 of 
 child elements). The answer is now direct: arranging the text on every toggle, not the GPU or the compositor. System load was high (about 28) and verbose tracing adds its own cost, so read these as proportions,
 not as performance figures.
 
-**Still missing:** what triggered the layout, GPU time, and a view that needs no trace viewer.
+**With the inspector (section 5).** The Rendering tab shows the same answer live, without a trace viewer.
+
+**Still missing:** what triggered the layout, and GPU time.
 
 ### 3.2 Blurry text or shapes
 
 Common causes: a fractional device position, a scale transform over cached content, a `BitmapCache` or image at the wrong scale,
 snapping turned off, or glyphs drawn at one scale and shown at another.
 
-**Today.** A screenshot shows the blur, not the cause. The tree reports a scaled `TextBlock` with its unscaled width and says
+**Before.** A screenshot shows the blur, not the cause. The tree reported a scaled `TextBlock` with its unscaled width and said
 nothing about the transform. A macOS screenshot is captured from the operating system, so it cannot separate "drawn blurry" from
 "scaled afterwards" by the window system.
 
-**Needed:** the `explain` answer in 5.5, and the renderer's own pixels next to the system's.
+**Now:** the `explain` answer in 5.5, and `capture`, which returns the renderer's own pixels to compare with the screenshot.
 
 **Not tested:** fractional DPI. The test Mac offers only scale 2.
 
@@ -126,11 +129,11 @@ them (`NullTraceProvider`). The change has three parts.
 
 | Part | Where | What |
 |---|---|---|
-| Managed events | `WindowsBase`: `EventSourceTraceProvider.cs` | Off Windows, publishes them as the .NET event source `OpenAvalon-WPF`. Windows still uses ETW |
+| Managed events | `WindowsBase`: `EventSourceTraceProvider.cs` | Publishes them as the .NET event source `OpenAvalon-WPF`. On Windows ETW gets them too |
 | Element IDs | `PresentationCore`: `SafeNativeMethodsMilCoreApi.cs` | `GetNextPerfElementId` called `wpfgfx`, which does not exist off Windows, so enabling events alone would have failed. It now uses the same process-wide atomic counter in managed code |
 | Composition events | `ProGPU.Wpf`: `WpfCompositionEventSource.cs` | The stages `wpfgfx` traced itself: process queue, precompute, render, present. Published as `OpenAvalon-WPF-Composition` on every platform, with the names and numbers from `wpf-etw.man` |
 
-Collect a trace on macOS or Linux (keywords: General, Perf, Animation, Layout, Graphics and Dispatcher; level 5 adds per-element events):
+Collect a trace (keywords: General, Perf, Animation, Layout, Graphics and Dispatcher; level 5 adds per-element events):
 
 ```bash
 dotnet-trace collect -p <pid> --providers "OpenAvalon-WPF:0x3183:5,OpenAvalon-WPF-Composition:0x1002:4"
@@ -143,8 +146,7 @@ Use level 4 for frame-level timing without per-element cost.
 
 **Limits**
 
-- **On Windows, the managed events still go only to ETW.** `OpenAvalon-WPF` does not exist there, so the command above records only the
-  composition events, and a listener inside the process cannot see layout.
+- **On Windows, `OpenAvalon-WPF` needs LibreWPF `20a40fcf2` or later.** With `3cce4c057` alone, the managed events go only to ETW there.
 - Element type names are written when an element first gets an ID. A second session in the same process does not repeat them.
 - `wpfgfx`'s detailed drawing events (`DWMDraw_*`, intermediate targets, software fallback) have no equivalent yet.
 - On phones and in the browser, replay, precompute and render events come from the shared composition target. Present does not:
@@ -176,8 +178,9 @@ WPF and renderer events  ->  recorder in the DevFlow agent  ->  extension routes
 The recorder is a .NET `EventListener` inside `LeXtudio.DevFlow.Agent.LibreWpf`. The events arrive in process, so on macOS and Linux the
 first version needs no further change in LibreWPF and no external tool. An application without DevFlow has no recorder, and its events stay off.
 
-**Windows needs one more LibreWPF change:** publish `OpenAvalon-WPF` there too, beside ETW. Until then the recorder sees only the
-composition stages on Windows, so it must report layout as "not available", never as zero.
+**On Windows**, LibreWPF `20a40fcf2` publishes `OpenAvalon-WPF` beside ETW. With an older OpenAvalon version the recorder sees only the
+composition stages there. The tab and the verdict then say that layout is not available. The routes set `hasWpfStages` to false and still
+carry zeros for those stages, which a client must ignore.
 
 | Mode | Event level | Used for |
 |---|---|---|
@@ -227,13 +230,18 @@ The recorder keeps the last 600 frames as fixed-size records in a preallocated r
 | Selected frame | Time per stage |
 | Most expensive elements | Grouped by type, then by element. Needs a details recording; until then it offers to make one |
 
-Selecting an element selects it in the existing tree and outlines it in the preview. Selecting an element in the tree marks the frames
-that touched it.
+Selecting an element selects it in the existing tree, outlines it in the preview and explains its drawing (5.5). Marking the frames that
+touched it was planned but is not built: it needs a details recording that runs all the time.
+
+The bars show six groups, because ten colours cannot be told apart; the table shows every stage. The table also gives the time **since
+the previous frame**. It is longer than the work when the application waited, so a slow frame and a late frame look different.
 
 **Element link.** Events carry WPF's internal element ID, and the tree has DevFlow's own ID. The agent joins them by asking
-`PerfService.GetPerfElementID` for an element it already holds. That method is internal, so the first version uses reflection. A small public
-method in LibreWPF should replace it, because trimming breaks reflection.
-The type name comes from the element itself, not from `PerfElementIDAssignment`, which is written only once for each element.
+`PerfService.GetPerfElementID` for an element it already holds. That method is internal, so the agent uses reflection. A trimmed
+application would have no links to single elements, and would name only the types of elements that got their ID during the recording. Not
+tested.
+The type name comes from the element itself when it can be found. `PerfElementIDAssignment`, which is written only once for each element, is
+the fallback.
 
 ### 5.4 Routes and tools
 
@@ -246,10 +254,10 @@ A DevFlow extension named `openavalon.rendering`, so there is no second server o
 | `details` start/stop | Per-element totals for one recording |
 | `trace` | A Chrome-format JSON trace that Perfetto opens |
 | `explain?element=…` | See 5.5 |
-| `capture` | The renderer's own pixels |
+| `capture` | The window's content as the renderer draws it, without the title bar (`ProGpuWpfDiagnostics.TryCaptureContentPng`) |
 
 - **The tab polls `frames` four times a second.** Extensions have no WebSocket, and this rate is enough for a bar chart.
-- **AI agents get three tools:** `rendering_summary`, `rendering_details` and `rendering_explain`. They return conclusions with numbers and
+- **AI agents get three tools:** `devflow_rendering_summary`, `devflow_rendering_details` and `devflow_rendering_explain`. They return conclusions with numbers and
   element IDs, not thousands of events.
 - **Trace format:** Chrome JSON first, because it is simple. Perfetto treats it as a legacy format and recommends
   [TrackEvent](https://perfetto.dev/docs/getting-started/other-formats), so move there if we outgrow it.
@@ -272,7 +280,7 @@ One answer for drawing quality, for a single element:
 - cache scale, or image pixels against device pixels;
 - a plain list of findings, such as "drawn at 1x, shown at 1.13x".
 
-This appears as a "Drawing" section for the element selected in the tree. It needs new code in LibreWPF.
+This appears as a "Drawing" section for the element selected in the tree. The agent computes it from WPF's public properties and transforms; LibreWPF needed no change.
 
 Overlays in the application's own window (repaint flashing, changed areas, cache pages) come later, and are off unless asked for.
 
@@ -281,7 +289,7 @@ Overlays in the application's own window (repaint flashing, changed areas, cache
 | Platform | Reaching the data | Extra work |
 |---|---|---|
 | macOS, Linux | Directly | Screenshots on Linux through `capture` |
-| Windows | Directly | Publish `OpenAvalon-WPF` beside ETW (5.1) |
+| Windows | Directly | None left; not tested there yet |
 | iOS simulator | `localhost` | Present event in the entry code; event sources kept in Release |
 | iOS device | Needs a tunnel | Same |
 | Android | `adb forward` | Same |
@@ -305,24 +313,25 @@ Overlays in the application's own window (repaint flashing, changed areas, cache
 | Repository | Part |
 |---|---|
 | ProGPU | Cache-miss reasons per visual, GPU timestamps, atlas image |
-| LibreWPF | Trace events (section 4), the same events on Windows, public element ID, `explain`, `capture` |
+| LibreWPF | Trace events (section 4), the same events on Windows, `capture` |
 | openavalon (`src/OpenAvalon.Sdk/targets/heads`) | Phones and browser |
-| wpf-labs | Recorder, extension routes, agent tools, command line |
+| wpf-labs | Recorder, extension routes, `explain`, agent tools |
 | maui-labs fork | Rendering tab; the two profiler faults |
 
 ## 7. Phases
 
-| Phase | Work | What it gives |
+| Phase | Work | State |
 |---|---|---|
-| Done | Section 4 | Real causes, with a trace viewer |
-| 1 | macOS and Linux: recorder, `summary`, `frames`, `rendering_summary`; DevFlow reports real frames instead of an estimate | Agents can diagnose a low frame rate |
-| 2 | The Rendering tab; managed events on Windows | People can too, on every desktop |
-| 3 | Details recording, element link, trace export | Which elements, and files for bug reports |
-| 4 | `explain` and `capture` | Drawing quality; screenshots on Linux |
-| 5 | Phones and browser; overlays; GPU time | Full coverage |
+| 0 | Section 4 | Done, LibreWPF `3cce4c057` |
+| 1 | Recorder, `summary`, `frames`, `devflow_rendering_summary`; DevFlow reports real frames instead of an estimate | Done, wpf-labs `1de591a` |
+| 2 | The Rendering tab; managed events on Windows | Done, maui-labs fork and LibreWPF `20a40fcf2` |
+| 3 | Details recording, element link, trace export | Done, wpf-labs `1de591a` |
+| 4 | `explain` and `capture` | Done, except for the native MIL renderer, which `capture` does not support |
+| 5 | Phones and browser; overlays; GPU time | Not started |
 
-Phase 1 needs a published package that contains section 4. **Test for phase 1:** the probe from 2.2 must report about 17 frames per
-second and "layout" in the storm mode, and "Idle" when nothing changes.
+**Checked on macOS** with the probe from 2.2: an animation shows 62.5 frames per second against 62.3 counted by the window itself, the layout
+storm shows 24 against 23.2 and blames layout, and a window at rest shows "Idle". The storm's 17 frames per second in 2.2 were measured
+under a different load. **Not checked:** Windows, Linux, trimmed or NativeAOT applications, and what live recording costs.
 
 GPU time is last because it is uncertain. ProGPU does not request WebGPU's optional `timestamp-query` feature today, support in the
 bundled wgpu-native was not checked, and browsers
@@ -330,7 +339,27 @@ bundled wgpu-native was not checked, and browsers
 
 ## 8. Questions for the user
 
-1. **Phases 1 to 3 are in wpf-labs and the maui-labs fork, which another session maintains.** Should that session build them?
-2. **Should Release builds for phones keep event sources?** It makes field diagnosis possible but adds size. Suggested: no, with a
+1. **Should Release builds for phones keep event sources?** It makes field diagnosis possible but adds size. Suggested: no, with a
    documented switch.
-3. **Is GPU time needed soon?** Suggested: wait until a real case points at the GPU.
+2. **Is GPU time needed soon?** Suggested: wait until a real case points at the GPU.
+
+## 9. How high can the frame rate go?
+
+The first use of the inspector was to look for our own limit. Measured on an M1 Pro, with a load average of about 10 and the displays asleep. Each number
+comes from one short run:
+
+| Case | Work per frame | Today | Timers cut from 16 ms to 1 ms (experiment) |
+|---|---|---|---|
+| One rotating shape | 2.5 to 2.7 ms | 62 | 96 |
+| 600 text blocks arranged again in every frame | About 30 ms | 23 | 21 (no gain) |
+
+- **Light scenes wait, they do not work.** `DispatcherWpfRenderScheduler.DefaultRenderInterval` and
+  `ProGpuWpfWindowHost.PortableNativeLoopIdleDelay` are fixed at 16 ms, so an application should
+  not exceed about 62 frames per second on any display. Measured on macOS only.
+- With both at 1 ms the interval was still 10.5 ms for 2.7 ms of work. Something else waits about 7 ms; it has not been found yet.
+- The work alone would allow about 370 frames per second, but a display cannot show more than its refresh rate. The useful target is
+  **the refresh rate of the window's display**: 120 on a ProMotion or 120 Hz display.
+- Heavy scenes gain nothing from this. They need less work per frame: arranging text took 22 ms of the 30.
+
+A fixed shorter timer is not the fix, because it wastes power on a 60 Hz display. Frames should follow the display (`CVDisplayLink` on
+macOS, frame callbacks on Wayland, the present queue on Windows). The experiment was not kept.
