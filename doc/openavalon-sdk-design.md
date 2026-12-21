@@ -14,8 +14,9 @@ the product from them with projects of its own.
 
 1. **(decided)** One SDK package, `OpenAvalon.Sdk`. There is no second SDK for Windows Forms.
 2. **(decided)** The project chooses the frameworks with SDK flags: `UseWPF` and `UseWindowsForms`. `UseWinForms`
-   is accepted as an alias of `UseWindowsForms`. Either, or both (WindowsFormsIntegration), may be set. A project
-   with neither flag gets the shared runtime only (ProGPU, interop).
+   is accepted as an alias of `UseWindowsForms`. Either, or both (WindowsFormsIntegration), may be set. `UseWPF`
+   defaults to `true` (2026-12-21, as LibreWPF.Sdk did): a Windows Forms-only project sets `<UseWPF>false</UseWPF>`,
+   and a project with both flags off gets the shared runtime only (ProGPU, interop).
 3. **(decided)** The existing projects in LibreWPF and LibreWinForms are not edited. OpenAvalon adds new projects
    (in this repository, under `src/`) that compile or repackage their outputs. A fix to framework code still goes
    into LibreWPF or LibreWinForms; only packaging and identity live here.

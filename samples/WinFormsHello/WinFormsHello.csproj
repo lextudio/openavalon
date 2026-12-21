@@ -4,6 +4,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- Windows Forms only: OpenAvalon.Sdk turns WPF on unless the project turns it off. -->
+    <UseWPF>false</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

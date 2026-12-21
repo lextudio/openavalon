@@ -53,4 +53,22 @@
   <!-- The base SDK rejects UseWPF and UseWindowsForms outside a Windows target framework; OpenAvalon's frameworks run on
        every OS. Defined after the base SDK's targets, so this definition wins. -->
   <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />
+
+  <!-- A package or project built for classic WPF or Windows Forms (a library on Microsoft.NET.Sdk with UseWPF, a NuGet
+       package such as a WPF-only agent) declares a FrameworkReference on Microsoft.WindowsDesktop.App, which reaches this
+       project through the assets file after its own items are evaluated. It would put the Windows Desktop reference
+       assemblies (System.Drawing.Common, PresentationFramework, ...) next to OpenAvalon's own, and the higher version
+       wins: the compiler then misses OpenAvalon's System.Drawing.Common and the markup compiler fails to load it.
+       OpenAvalon replaces that framework, so drop the transitive references before targeting-pack resolution, also in a
+       project that does not use WPF itself but references WPF libraries. -->
+  <Target Name="_OpenAvalonRemoveTransitiveWindowsDesktopFrameworkReferences"
+          AfterTargets="AddTransitiveFrameworkReferences"
+          BeforeTargets="ResolveFrameworkReferences"
+          Condition="'$(IsLibreWpfDesktop)' == 'true'">
+    <ItemGroup>
+      <FrameworkReference Remove="Microsoft.WindowsDesktop.App" />
+      <FrameworkReference Remove="Microsoft.WindowsDesktop.App.WPF" />
+      <FrameworkReference Remove="Microsoft.WindowsDesktop.App.WindowsForms" />
+    </ItemGroup>
+  </Target>
 </Project>

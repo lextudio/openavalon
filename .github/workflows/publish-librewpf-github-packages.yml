@@ -1,8 +1,8 @@
 name: Publish LibreWPF GitHub Packages
 
-# Build and check one Windows, Linux, and macOS LibreWPF / LibreWinForms / ProGPU closure at the nuget.org upstream
-# version plus this run's suffix, then pack and publish the OpenAvalon.* packages (12.0.0-preview.<run>) from the same
-# pinned sources and that closure's ProGPU native packages. The closure itself is not published.
+# Stage ProGPU's native payloads for every platform and the ProGPU packages that carry them, run LibreWinForms'
+# lifecycle tests, then pack and publish the OpenAvalon.* packages (12.0.0-preview.<run>) from the pinned sources and
+# this run's ProGPU native packages. Nothing but OpenAvalon.* is published.
 on:
   push:
     branches:
@@ -35,9 +35,8 @@ env:
   DIST_LOCAL_PACKAGE_VERSION_SUFFIX: ${{ github.run_number }}.1
 
 jobs:
-  # Checks the submodule pointers this push commits (tools/preflight-publish.sh) in a minute, because the
-  # canonical WinForms gate that enforces the same rule runs only at the end of the staging jobs, about 70
-  # minutes in. Every other job waits for this one, so a misaligned pointer fails here and costs nothing else.
+  # Checks the submodule pointers this push commits (tools/preflight-publish.sh) in a minute. Every other job
+  # waits for this one, so a misaligned pointer fails here and costs nothing else.
   preflight:
     name: Submodule pointer preflight
     runs-on: ubuntu-24.04
@@ -488,9 +487,8 @@ jobs:
           path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
           if-no-files-found: error
 
-  # These payloads have no dependency on the Windows/Linux artifacts.  Build
-  # them from the same preflighted source revision instead of leaving them on
-  # the final closure job's critical path.
+  # These payloads have no dependency on the Windows/Linux artifacts. Build
+  # them from the same preflighted source revision, in parallel with them.
   stage-macos-native:
     name: Stage macOS ARM64 native payload
     needs: preflight
@@ -516,7 +514,7 @@ jobs:
           git config --global --unset-all http.https://github.com/.extraheader
       # The FreeType producer verifies the release signature with gpg.  Cache
       # object files only; the staged payload is always transferred by artifact
-      # so the final closure sees the exact output this job verified.
+      # so the packing jobs see the exact output this job verified.
       - name: Install ccache
         run: brew install ccache
       - name: Read the ccache version
@@ -576,221 +574,8 @@ jobs:
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
           if-no-files-found: error
 
-  # Canonical WinForms and the LibreWinForms bundle always rebuild because every publish changes
-  # both package versions and the LibreWPF commit. Compile the canonical managed graph (~15m) here,
-  # while the long Windows native payloads are still building: only packing reads native payloads
-  # (ValidateProGpuNativePackageRuntimes runs before GenerateNuspec), and the export check needs
-  # just osx-arm64. It hands its compiled workspace to stage-librewinforms, which packs from it
-  # once every native payload exists, so the native wait is no longer followed by the compile.
-  build-librewinforms:
-    name: Build canonical WinForms managed graph
-    needs:
-      - preflight
-      - stage-macos-native
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Initialize nested submodules
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            11.0.101
-            10.0.x
-          architecture: arm64
-      - name: Show the pinned .NET 11 SDK
-        run: dotnet --info
-      - name: Expose the pinned SDK to LibreWPF canonical tools
-        shell: bash
-        run: |
-          ln -s "$(dirname "$(command -v dotnet)")" LibreWPF/.dotnet
-          test -e LibreWPF/.dotnet/dotnet || test -e LibreWPF/.dotnet/dotnet.exe
-      - name: Download the macOS native payload
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-native-macos-osx-arm64
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-      - name: Build the canonical WinForms managed graph
-        env:
-          DIST_LOCAL_TARGET_PLATFORM: macos
-          DIST_LOCAL_CLOSURE_STAGE: winforms-build
-          ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-        run: ./dist.local.sh
-      # Everything the build produced is untracked or ignored in the root checkout or one of its
-      # nested submodules (bin, obj, artifacts, generated sources). Tracked files come from the
-      # packing job's own checkout of the same commit, so only these need to travel. The staged
-      # native payloads are excluded: the packing job downloads the complete set itself.
-      - name: Capture the canonical build workspace
-        shell: bash
-        run: |
-          set -euo pipefail
-          list="${RUNNER_TEMP}/winforms-build-state.list"
-          {
-            git ls-files -o
-            git submodule foreach --recursive --quiet 'git ls-files -o | sed "s|^|$displaypath/|"'
-          } | grep -Ev '(^|/)progpu-(native|dx12)/|^LibreWPF/\.dotnet$' > "${list}"
-          wc -l "${list}"
-          mkdir -p "${RUNNER_TEMP}/winforms-build-state"
-          tar -cf - -T "${list}" | gzip -1 > "${RUNNER_TEMP}/winforms-build-state/workspace.tar.gz"
-          ls -lh "${RUNNER_TEMP}/winforms-build-state/workspace.tar.gz"
-      - name: Upload the canonical build workspace
-        uses: actions/upload-artifact@v4
-        with:
-          name: winforms-build-workspace
-          path: ${{ runner.temp }}/winforms-build-state/workspace.tar.gz
-          if-no-files-found: error
-          retention-days: 1
-          # Already gzip-compressed.
-          compression-level: 0
-
-  # Packs the canonical WinForms packages and the LibreWinForms bundle (~22m) from the workspace
-  # build-librewinforms compiled, in parallel with the closure's ProGPU/transport work.
-  stage-librewinforms:
-    name: Stage LibreWinForms package closure
-    needs:
-      - preflight
-      - build-librewinforms
-      - stage-windows-native
-      - stage-linux-native
-      - stage-macos-native
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Initialize nested submodules
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      - uses: actions/setup-dotnet@v6
-        with:
-          # Canonical WinForms and LibreWinForms pack with the same SDK family as the closure.
-          dotnet-version: |
-            11.0.101
-            10.0.x
-          architecture: arm64
-      - name: Show the pinned .NET 11 SDK
-        run: dotnet --info
-      - name: Expose the pinned SDK to LibreWPF canonical tools
-        shell: bash
-        run: |
-          ln -s "$(dirname "$(command -v dotnet)")" LibreWPF/.dotnet
-          test -e LibreWPF/.dotnet/dotnet || test -e LibreWPF/.dotnet/dotnet.exe
-      - name: Download the Windows native payloads
-        uses: actions/download-artifact@v4
-        with:
-          pattern: progpu-native-windows-*
-          merge-multiple: true
-          path: LibreWPF/external/ProGPU/artifacts
-      - name: Download the Linux wgpu runtimes
-        uses: actions/download-artifact@v4
-        with:
-          pattern: progpu-xlib-linux-*
-          merge-multiple: true
-          path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
-      - name: Download the Linux native payloads
-        uses: actions/download-artifact@v4
-        with:
-          pattern: progpu-native-linux-*
-          merge-multiple: true
-          # This artifact contains the contents of `package/` (unlike the Windows artifact, whose
-          # two upload roots retain `progpu-native/`). Restore it at its canonical package root.
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-      - name: Download the macOS native payload
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-native-macos-osx-arm64
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-      - name: Aggregate native package input diagnostics
-        run: python3 LibreWPF/external/ProGPU/eng/progpu-preflight-native-package.py --root LibreWPF/external/ProGPU/artifacts --rids win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-      - name: Download the canonical build workspace
-        uses: actions/download-artifact@v4
-        with:
-          name: winforms-build-workspace
-          path: ${{ runner.temp }}/winforms-build-state
-      # -m stamps the restored outputs with the extraction time, newer than the checked-out
-      # sources, so MSBuild treats them as up to date exactly as it would in the building job.
-      - name: Restore the canonical build workspace
-        shell: bash
-        run: |
-          set -euo pipefail
-          tar -xmf "${RUNNER_TEMP}/winforms-build-state/workspace.tar.gz" -C "${GITHUB_WORKSPACE}"
-          test -s LibreWPF/artifacts/bin/WindowsFormsIntegration/Release/net10.0/WindowsFormsIntegration.dll
-      - name: Stage the canonical WinForms and LibreWinForms payloads
-        env:
-          DIST_LOCAL_TARGET_PLATFORM: macos
-          DIST_LOCAL_CLOSURE_STAGE: winforms
-          # The managed graph is already compiled in the restored workspace; pack from it.
-          DIST_LOCAL_WINFORMS_BUILT: '1'
-          # Match the closure's canonical build: its native validation covers all five RIDs.
-          ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-          # LibreWinForms packs ProGPU.Backend from its nested ProGPU (the same commit, preflight-enforced);
-          # point it at the verified wgpu runtimes downloaded into LibreWPF's ProGPU.
-          ProGpuWgpuWindowsRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package
-          ProGpuXlibRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
-        run: ./dist.local.sh
-      - name: Verify the staged WinForms versions
-        shell: bash
-        run: |
-          # ProGPU-built ids (ProGPU.*, LibreWPF.Interop) carry the ProGPU version, the rest LibreWinForms'.
-          version="$(./dist.local.sh --print-version)"
-          progpu_version="$(./dist.local.sh --print-progpu-version)"
-          for package in \
-            LibreWinForms.System.Windows.Forms \
-            LibreWinForms.WindowsFormsIntegration \
-            LibreWinForms.ProGPU \
-            LibreWinForms.Sdk \
-            ProGPU.System.Drawing.Common \
-            ProGPU.Backend \
-            ProGPU.Backend.Native \
-            LibreWPF.Interop \
-            ProGPU.DirectX; do
-            case "${package}" in
-              ProGPU.*|LibreWPF.Interop) package_version="${progpu_version}" ;;
-              *) package_version="${version}" ;;
-            esac
-            test -s "artifacts/librewinforms-feed/${package}.${package_version}.nupkg"
-          done
-      # The publish job re-checks every file against these digests after downloading the feed. An
-      # artifact download can end early without failing its step, leaving a partial feed (run
-      # 47054948445 lost LibreWinForms.WindowsFormsIntegration that way after a 90-minute run).
-      - name: Record the LibreWinForms package closure digests
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd artifacts/librewinforms-feed
-          rm -f SHA256SUMS
-          find . -type f ! -name SHA256SUMS -print | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -ge 9
-      - name: Upload the LibreWinForms package closure
-        uses: actions/upload-artifact@v4
-        with:
-          name: progpu-librewinforms-feed
-          path: artifacts/librewinforms-feed
-          if-no-files-found: error
-
-  # The ProGPU and LibreWPF packages do not depend on the WinForms bundle. Build them in parallel
-  # with stage-librewinforms so the final assembly only has to merge feeds and publish.
+  # The ProGPU desktop packages, among them ProGPU.Backend.Native, which carries every desktop RID's native
+  # payload for the OpenAvalon packages.
   stage-managed-closure:
     name: Stage ProGPU and LibreWPF package closure
     needs:
@@ -1056,249 +841,6 @@ jobs:
           cp "$(find "${RUNNER_TEMP}/progpu-xlib" -name libwgpu_native.so | head -1)" "${out}/"
           dotnet run --project "${project}" "${args[@]}" --no-build
 
-  publish:
-    name: Windows, Linux, and macOS package closure
-    runs-on: macos-latest
-    needs:
-      - test-librewinforms
-      - stage-managed-closure
-      - stage-librewinforms
-      - stage-mobile-native
-      - verify-windows-native
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Initialize nested submodules
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      - uses: actions/setup-dotnet@v6
-        with:
-          # .NET 11 builds the packages. Keep .NET 10 installed as well: the
-          # package contract must remain consumable by the released SDK.
-          dotnet-version: |
-            11.0.101
-            10.0.x
-          architecture: arm64
-      - name: Show the pinned .NET 11 SDK
-        run: dotnet --info
-      - name: Expose the pinned SDK to LibreWPF canonical tools
-        shell: bash
-        run: |
-          ln -s "$(dirname "$(command -v dotnet)")" LibreWPF/.dotnet
-          test -e LibreWPF/.dotnet/dotnet || test -e LibreWPF/.dotnet/dotnet.exe
-      - name: Download the managed package closure
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-managed-feed
-          path: ${{ runner.temp }}/managed-feed
-      # The download step can finish "successfully" with only part of the artifact extracted, so
-      # every file is checked against the digests the staging job recorded, and the download is
-      # repeated once if any is missing or wrong. A second failure stops the job here, not in the
-      # assembly seven seconds later.
-      - name: Download the LibreWinForms package closure
-        id: download-winforms
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-librewinforms-feed
-          path: artifacts/winforms-stage/librewinforms-feed
-      - name: Verify the LibreWinForms package closure download
-        id: verify-winforms
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd artifacts/winforms-stage/librewinforms-feed
-          test -s SHA256SUMS
-          shasum -a 256 -c SHA256SUMS --quiet
-      - name: Download the LibreWinForms package closure again
-        if: steps.verify-winforms.outcome != 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-librewinforms-feed
-          path: artifacts/winforms-stage/librewinforms-feed
-      - name: Verify the repeated LibreWinForms package closure download
-        if: steps.verify-winforms.outcome != 'success'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd artifacts/winforms-stage/librewinforms-feed
-          test -s SHA256SUMS
-          shasum -a 256 -c SHA256SUMS --quiet
-      - name: Assemble and verify the package closure
-        env:
-          DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
-          DIST_LOCAL_CLOSURE_STAGE: assembly
-          DIST_LOCAL_WINFORMS_PREBUILT: ${{ github.workspace }}/artifacts/winforms-stage
-          ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-        run: ./dist.local.sh
-      - name: Download the mobile package closure
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-mobile-packages
-          path: ${{ runner.temp }}/managed-feed
-      - name: Verify LibreWPF.Sdk remains consumable by .NET 10
-        shell: bash
-        env:
-          DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
-        run: |
-          consumer_dir="${RUNNER_TEMP}/librewpf-net10-consumer"
-          # LibreWPF's packages depend on TextCore, which only lextudio GitHub Packages has: dist.local.sh synced
-          # it into LibreWPF's local source in the step before.
-          # Outside the project: the SDK's default Compile glob would otherwise build the .cs files the
-          # LibreWPF.Sdk package ships in targets/ (the iOS and Android entry points) into this desktop app.
-          packages_dir="${RUNNER_TEMP}/librewpf-net10-packages"
-          mkdir -p "${consumer_dir}"
-          shopt -s nullglob
-          sdk_packages=("${DIST_LOCAL_FEED}"/LibreWPF.Sdk.[0-9]*.nupkg)
-          if [[ ${#sdk_packages[@]} -ne 1 ]]; then
-            echo "Expected one LibreWPF.Sdk package in ${DIST_LOCAL_FEED}, found ${#sdk_packages[@]}." >&2
-            exit 1
-          fi
-          sdk_package_name="$(basename "${sdk_packages[0]}")"
-          sdk_package_version="${sdk_package_name#LibreWPF.Sdk.}"
-          sdk_package_version="${sdk_package_version%.nupkg}"
-          cat > "${consumer_dir}/global.json" <<'EOF'
-          {
-            "sdk": {
-              "version": "10.0.100",
-              "rollForward": "latestFeature"
-            }
-          }
-          EOF
-          cat > "${consumer_dir}/NuGet.Config" <<EOF
-          <?xml version="1.0" encoding="utf-8"?>
-          <configuration>
-            <packageSources>
-              <clear />
-              <add key="librewpf-local" value="${DIST_LOCAL_FEED}" />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-            </packageSources>
-          </configuration>
-          EOF
-          cat > "${consumer_dir}/Net10Consumer.csproj" <<EOF
-          <Project Sdk="LibreWPF.Sdk/${sdk_package_version}">
-            <PropertyGroup>
-              <OutputType>Exe</OutputType>
-              <TargetFramework>net10.0-windows</TargetFramework>
-              <UseWPF>true</UseWPF>
-              <EnableWindowsTargeting>true</EnableWindowsTargeting>
-            </PropertyGroup>
-          </Project>
-          EOF
-          cat > "${consumer_dir}/Program.cs" <<'EOF'
-          using System;
-
-          internal static class Program
-          {
-              [STAThread]
-              private static void Main()
-              {
-              }
-          }
-          EOF
-          (
-            cd "${consumer_dir}"
-            consumer_sdk_version="$(dotnet --version)"
-            case "${consumer_sdk_version}" in
-              10.*) ;;
-              *) echo "Expected the .NET 10 SDK consumer, got ${consumer_sdk_version}." >&2; exit 1 ;;
-            esac
-            NUGET_PACKAGES="${packages_dir}" \
-              dotnet build Net10Consumer.csproj --configfile NuGet.Config -v:minimal
-            restored_metadata="${packages_dir}/librewpf.sdk/${sdk_package_version}/.nupkg.metadata"
-            if [[ ! -f "${restored_metadata}" ]] || ! grep -Fq "${DIST_LOCAL_FEED}" "${restored_metadata}"; then
-              echo "LibreWPF.Sdk was not restored from this run's local feed." >&2
-              exit 1
-            fi
-          )
-      - name: Check the package closure
-        env:
-          DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
-        run: |
-          shopt -s nullglob
-          # dist.local.sh owns the versions (each its upstream base plus this run's suffix): ProGPU-built
-          # ids (ProGPU.*, LibreWPF.Interop) carry the ProGPU version, LibreWPF/LibreWinForms ids the
-          # other. Ask it instead of repeating the literals here.
-          package_version="$(./dist.local.sh --print-version)"
-          progpu_package_version="$(./dist.local.sh --print-progpu-version)"
-          if [[ -z "${package_version}" || -z "${progpu_package_version}" ]]; then
-            echo "Unable to read the package versions from dist.local.sh." >&2
-            exit 1
-          fi
-          version_of() {
-            case "$1" in
-              ProGPU.*|LibreWPF.Interop) echo "${progpu_package_version}" ;;
-              *) echo "${package_version}" ;;
-            esac
-          }
-          # A package id and version are split at the version this run gave the id.
-          package_id_of() {
-            local name candidate
-            name="$(basename "$1" .nupkg)"
-            for candidate in "${progpu_package_version}" "${package_version}"; do
-              if [[ "${name}" == *".${candidate}" ]]; then
-                local id="${name%.${candidate}}"
-                if [[ "$(version_of "${id}")" == "${candidate}" ]]; then
-                  echo "${id}"
-                  return 0
-                fi
-              fi
-            done
-            echo "${name} is not at this run's version for its id." >&2
-            return 1
-          }
-          packages=()
-          for package in "${DIST_LOCAL_FEED}"/*.nupkg; do
-            if [[ "${package}" == *".${package_version}.nupkg" || "${package}" == *".${progpu_package_version}.nupkg" ]]; then
-              package_id_of "${package}" >/dev/null
-              packages+=("${package}")
-            fi
-          done
-          if [[ ${#packages[@]} -eq 0 ]]; then
-            echo "No ${package_version}/${progpu_package_version} packages were produced in ${DIST_LOCAL_FEED}." >&2
-            exit 1
-          fi
-          required=(
-            LibreWPF.Interop LibreWPF.ProGPU LibreWPF.Sdk LibreWPF.Transport LibreWPF.Xaml.SourceGenerator
-            LibreWinForms.ProGPU LibreWinForms.Sdk LibreWinForms.System.Windows.Forms LibreWinForms.WindowsFormsIntegration
-            ProGPU.Avalonia ProGPU.Backend ProGPU.Backend.Dawn ProGPU.Backend.Dx12 ProGPU.Backend.Native ProGPU.Native.Sdk ProGPU.Compute
-            ProGPU.DirectX ProGPU.Layout ProGPU.Media ProGPU.Media.Scene ProGPU.Scene ProGPU.SkiaSharp
-            ProGPU.RichText ProGPU.RichText.Native
-            ProGPU.System.Drawing.Common ProGPU.Text ProGPU.Text.Shaping ProGPU.Transpiler ProGPU.Vector
-            ProGPU.Virtualization ProGPU.WinRT ProGPU.WinUI
-            ProGPU.Android ProGPU.Backend.Dawn.Android ProGPU.Android.Media ProGPU.iOS ProGPU.Apple.Media
-          )
-          for id in "${required[@]}"; do
-            if [[ ! -f "${DIST_LOCAL_FEED}/${id}.$(version_of "${id}").nupkg" ]]; then
-              echo "Missing required package ${id}.$(version_of "${id}").nupkg" >&2
-              exit 1
-            fi
-          done
-          # The closure is no longer published: OpenAvalon.* (below) is the only package line. Its packing job takes
-          # ProGPU's native libraries from these packages of this run, handed over as an artifact.
-          native_dir="${RUNNER_TEMP}/openavalon-native-packages"
-          mkdir -p "${native_dir}"
-          for id in ProGPU.Backend.Native ProGPU.Android ProGPU.Backend.Dawn.Android ProGPU.iOS; do
-            cp "${DIST_LOCAL_FEED}/${id}.$(version_of "${id}").nupkg" "${native_dir}/"
-          done
-      - name: Hand ProGPU's native packages to the OpenAvalon job
-        uses: actions/upload-artifact@v4
-        with:
-          name: openavalon-native-packages
-          path: ${{ runner.temp }}/openavalon-native-packages
-          retention-days: 7
-
   # OpenAvalon's Win32 compatibility shim for the Linux RIDs. The packing job builds the macOS one itself.
   build-openavalon-linux-shims:
     name: Build the ${{ matrix.rid }} OpenAvalon Win32 shim
@@ -1324,17 +866,63 @@ jobs:
           name: openavalon-win32-shim-${{ matrix.rid }}
           path: ${{ runner.temp }}/win32-shim
 
+  # Dawn for iOS, which no ProGPU package carries, for OpenAvalon.iOS. It is pinned, so it changes only with its build
+  # script and its inputs: a cache hit takes seconds, a miss builds two slices of Dawn while the native payloads stage.
+  build-dawn-ios:
+    name: Build the Dawn provider for iOS
+    needs: preflight
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize the ProGPU submodule (the Dawn script fetches its own sources)
+        shell: bash
+        run: |
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force LibreWPF
+          git -C LibreWPF submodule update --init --force external/ProGPU
+          git config --global --unset-all http.https://github.com/.extraheader
+      - name: Restore the Dawn provider for iOS
+        id: dawn-ios
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          key: dawn-ios-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh', 'LibreWPF/external/ProGPU/eng/dawn-ios/**') }}
+      - name: Build the Dawn provider for iOS
+        if: steps.dawn-ios.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh
+      - name: Check the Dawn provider for iOS
+        run: test -f LibreWPF/external/ProGPU/artifacts/dawn-ios/webgpu_dawn.xcframework/Info.plist
+      - name: Hand the Dawn provider to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawn-ios
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          if-no-files-found: error
+          retention-days: 7
+
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
   # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
-  # packages the job above built for this run (an artifact; they are not published). The packages target net10.0.
+  # packages stage-managed-closure and stage-mobile-native built for this run (artifacts; they are not published).
+  # The packages target net10.0.
   publish-openavalon:
     name: OpenAvalon packages
     runs-on: macos-latest
+    # The ProGPU native packages come straight from the staging jobs. LibreWinForms' lifecycle tests and the Windows
+    # native qualification gate the publish.
     needs:
-      - publish
+      - test-librewinforms
+      - stage-managed-closure
+      - stage-mobile-native
+      - verify-windows-native
       - build-openavalon-linux-shims
-    # A Dawn for iOS cache miss builds two slices of Dawn (most of this limit); a hit packs in minutes.
-    timeout-minutes: 150
+      - build-dawn-ios
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1353,22 +941,12 @@ jobs:
             11.0.101
             10.0.x
           architecture: arm64
-      # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS, which no ProGPU package
-      # carries. Dawn is pinned, so it changes only with its build script and its inputs.
-      - name: Restore the Dawn provider for iOS
-        id: dawn-ios
-        uses: actions/cache@v4
+      # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS (build-dawn-ios).
+      - name: Download the Dawn provider for iOS
+        uses: actions/download-artifact@v4
         with:
+          name: dawn-ios
           path: LibreWPF/external/ProGPU/artifacts/dawn-ios
-          key: dawn-ios-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh', 'LibreWPF/external/ProGPU/eng/dawn-ios/**') }}
-      - name: Build the Dawn provider for iOS
-        if: steps.dawn-ios.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v ninja >/dev/null || brew install ninja
-          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh
-          test -f LibreWPF/external/ProGPU/artifacts/dawn-ios/webgpu_dawn.xcframework/Info.plist
       # OpenAvalon.Browser packs ProGPU's engine built with the Emscripten of the wasm-tools workload (about a minute), so
       # it matches the compiler that links a -browser head.
       - name: Build ProGPU's engine for .NET WebAssembly
@@ -1384,11 +962,34 @@ jobs:
           pattern: openavalon-win32-shim-*
           merge-multiple: true
           path: artifacts/win32-shim
-      - name: Download ProGPU's native packages of this run
+      # OpenAvalon packs ProGPU's native libraries from four packages of this run: ProGPU.Backend.Native from the
+      # desktop closure staging and the three mobile ones.
+      - name: Download ProGPU's desktop packages of this run
         uses: actions/download-artifact@v4
         with:
-          name: openavalon-native-packages
-          path: ${{ runner.temp }}/openavalon-native-packages
+          name: progpu-managed-feed
+          path: ${{ runner.temp }}/progpu-feed
+      - name: Download ProGPU's mobile packages of this run
+        uses: actions/download-artifact@v4
+        with:
+          name: progpu-mobile-packages
+          path: ${{ runner.temp }}/progpu-feed
+      - name: Select ProGPU's native packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          progpu_version="$(./dist.local.sh --print-progpu-version | cut -d' ' -f1)"
+          native_dir="${RUNNER_TEMP}/openavalon-native-packages"
+          mkdir -p "${native_dir}"
+          for id in ProGPU.Backend.Native ProGPU.Android ProGPU.Backend.Dawn.Android ProGPU.iOS; do
+            cp "${RUNNER_TEMP}/progpu-feed/${id}.${progpu_version}.nupkg" "${native_dir}/"
+          done
+          # List once: grep -q in a pipe under pipefail can fail on unzip's SIGPIPE.
+          listing="$(unzip -Z1 "${native_dir}/ProGPU.Backend.Native.${progpu_version}.nupkg")"
+          for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64; do
+            grep -q "^runtimes/${rid}/native/" <<<"${listing}" ||
+              { echo "ProGPU.Backend.Native lacks runtimes/${rid}/native" >&2; exit 1; }
+          done
       # The WPF and Windows Forms assemblies the packages ship are built from the pinned sources by the three
       # compatibility projects first (OpenAvalon.Packages.proj packs their output).
       - name: Build the compatibility assemblies

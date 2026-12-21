@@ -5,10 +5,11 @@
 GitHub Actions publishes only the `OpenAvalon.*` packages (`OpenAvalon.Sdk` and what it references) to lextudio GitHub
 Packages, at `12.0.0-preview.<run>` (`publish-librewpf-github-packages.yml`, triggered by a push that touches `LibreWPF`,
 `dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the three `tools/` scripts it runs, or the workflow). The
-workflow still builds and verifies the LibreWPF / LibreWinForms / ProGPU closure on every platform, but no longer pushes
-it: the closure's ProGPU native packages (`ProGPU.Backend.Native`, `.Android`, `.Backend.Dawn.Android`, `.iOS`) reach the
-last job, `publish-openavalon`, as a workflow artifact, and every managed `OpenAvalon.*` assembly is compiled there from
-the pinned sources. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
+workflow stages ProGPU's native payloads on every platform and runs LibreWinForms' lifecycle tests; the ProGPU native
+packages (`ProGPU.Backend.Native`, `.Android`, `.Backend.Dawn.Android`, `.iOS`) reach the last job, `publish-openavalon`,
+as workflow artifacts, and every managed `OpenAvalon.*` assembly is compiled there from the pinned sources. The old
+LibreWinForms closure jobs were removed on 2026-12-21: they took about 47 minutes of the critical path for packages
+nothing publishes. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
 
 - **Use the published packages.** Consumers build with `Sdk="OpenAvalon.Sdk/<version>"`. OpenDevelop's `sync-openavalon-feed.ps1` downloads the versions it
   pins, with the GitHub CLI's credential (`gh auth refresh -h github.com -s read:packages`), into its
