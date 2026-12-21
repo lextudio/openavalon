@@ -1,8 +1,8 @@
 name: Publish LibreWPF GitHub Packages
 
-# Publish one Windows, Linux, and macOS closure at the nuget.org upstream version plus this run's suffix.
-# WPF remains Windows-only; the Linux slices are native ProGPU assets for consumers
-# that select those RIDs from the shared package closure.
+# Build and check one Windows, Linux, and macOS LibreWPF / LibreWinForms / ProGPU closure at the nuget.org upstream
+# version plus this run's suffix, then pack and publish the OpenAvalon.* packages (12.0.0-preview.<run>) from the same
+# pinned sources and that closure's ProGPU native packages. The closure itself is not published.
 on:
   push:
     branches:
@@ -18,7 +18,7 @@ on:
       - tools/publish-openavalon-packages.sh
   workflow_dispatch:
 
-# Two closures publishing the same versions would race on upload; queue them.
+# Two runs publishing the same package ids would race on upload; queue them.
 concurrency:
   group: publish-librewpf-github-packages
   cancel-in-progress: false
@@ -30,9 +30,7 @@ permissions:
 # Every publish run gets its own version: dist.local.sh appends this to the upstream nuget.org version
 # (0.1.0-preview.69 -> 0.1.0-preview.69.<run>.1). The last number is fixed on purpose: a re-run of the
 # run (including "Re-run failed jobs") must keep the version the earlier attempt's staged artifacts
-# already carry, otherwise the publish job looks for packages with a version nobody built. The
-# publish step deletes and re-uploads any package at this version, so a re-run replaces what an
-# earlier attempt may have uploaded. Keep accessibility-published-windows.yml in step with this.
+# already carry, otherwise the publish job looks for packages with a version nobody built.
 env:
   DIST_LOCAL_PACKAGE_VERSION_SUFFIX: ${{ github.run_number }}.1
 
@@ -1224,10 +1222,8 @@ jobs:
               exit 1
             fi
           )
-      - name: Publish the package closure to GitHub Packages
+      - name: Check the package closure
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
           DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
         run: |
           shopt -s nullglob
@@ -1289,51 +1285,19 @@ jobs:
               exit 1
             fi
           done
-          deleted_packages=()
-          missing_package_names=()
-          publish_failed() {
-            if [[ ${#deleted_packages[@]} -gt 0 ]]; then
-              echo "Package replacement failed after deleting: ${deleted_packages[*]}. Re-run this workflow to restore the complete preview closure." >&2
-            fi
-          }
-          trap publish_failed ERR
-          # GitHub Packages versions are immutable. Replace only the package
-          # IDs produced by this run at the public preview version, so this
-          # feed cannot silently retain a prior macOS-only closure.
-          for package in "${packages[@]}"; do
-            package_name="$(package_id_of "${package}")"
-            error_file="$(mktemp -t progpu-package-query)"
-            if ! version_ids="$(gh api --paginate \
-              "/orgs/lextudio/packages/nuget/${package_name}/versions?per_page=100" \
-              --jq '.[] | select(.name == "'"$(version_of "${package_name}")"'") | .id' 2>"${error_file}")"; then
-              if grep -q 'HTTP 404' "${error_file}"; then
-                rm -f "${error_file}"
-                missing_package_names+=("${package_name}")
-                continue
-              fi
-              cat "${error_file}" >&2
-              rm -f "${error_file}"
-              exit 1
-            fi
-            rm -f "${error_file}"
-            for version_id in ${version_ids}; do
-              gh api --method DELETE \
-                "/orgs/lextudio/packages/nuget/${package_name}/versions/${version_id}"
-              deleted_packages+=("${package_name}")
-            done
+          # The closure is no longer published: OpenAvalon.* (below) is the only package line. Its packing job takes
+          # ProGPU's native libraries from these packages of this run, handed over as an artifact.
+          native_dir="${RUNNER_TEMP}/openavalon-native-packages"
+          mkdir -p "${native_dir}"
+          for id in ProGPU.Backend.Native ProGPU.Android ProGPU.Backend.Dawn.Android ProGPU.iOS; do
+            cp "${DIST_LOCAL_FEED}/${id}.$(version_of "${id}").nupkg" "${native_dir}/"
           done
-          for package in "${packages[@]}"; do
-            if ! dotnet nuget push "${package}" \
-              --source https://nuget.pkg.github.com/lextudio/index.json \
-              --api-key "${GITHUB_TOKEN}"; then
-              package_name="$(package_id_of "${package}")"
-              if [[ " ${missing_package_names[*]} " == *" ${package_name} "* ]]; then
-                echo "${package_name} returned 404 when queried but conflicts on upload; grant this workflow package access, then rerun." >&2
-              fi
-              publish_failed
-              exit 1
-            fi
-          done
+      - name: Hand ProGPU's native packages to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-native-packages
+          path: ${{ runner.temp }}/openavalon-native-packages
+          retention-days: 7
 
   # OpenAvalon's Win32 compatibility shim for the Linux RIDs. The packing job builds the macOS one itself.
   build-openavalon-linux-shims:
@@ -1361,8 +1325,8 @@ jobs:
           path: ${{ runner.temp }}/win32-shim
 
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
-  # the same pinned sources. OpenAvalon.Runtime carries the native libraries of the ProGPU.Backend.Native package the
-  # publish job above has just pushed for this run. The packages target net10.0.
+  # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
+  # packages the job above built for this run (an artifact; they are not published). The packages target net10.0.
   publish-openavalon:
     name: OpenAvalon packages
     runs-on: macos-latest
@@ -1420,14 +1384,27 @@ jobs:
           pattern: openavalon-win32-shim-*
           merge-multiple: true
           path: artifacts/win32-shim
+      - name: Download ProGPU's native packages of this run
+        uses: actions/download-artifact@v4
+        with:
+          name: openavalon-native-packages
+          path: ${{ runner.temp }}/openavalon-native-packages
+      # The WPF and Windows Forms assemblies the packages ship are built from the pinned sources by the three
+      # compatibility projects first (OpenAvalon.Packages.proj packs their output).
+      - name: Build the compatibility assemblies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for proj in Wpf WinForms WindowsFormsIntegration; do
+            file="src/OpenAvalon.${proj}.Compatibility/OpenAvalon.${proj}.Compatibility.proj"
+            dotnet msbuild "${file}" -t:Restore -nodeReuse:false -v:m
+            dotnet msbuild "${file}" -t:Build -p:Configuration=Release -nodeReuse:false -v:m
+          done
       - name: Pack the OpenAvalon packages
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           progpu_version="$(./dist.local.sh --print-progpu-version)"
-          dotnet nuget add source https://nuget.pkg.github.com/lextudio/index.json --name lextudio \
-            --username lextudio --password "${GITHUB_TOKEN}" --store-password-in-clear-text
+          dotnet nuget add source "${RUNNER_TEMP}/openavalon-native-packages" --name openavalon-native
           dotnet msbuild src/OpenAvalon.Packages/OpenAvalon.Packages.proj -restore -t:Pack -p:Configuration=Release \
             -p:VersionSuffix=preview.${{ github.run_number }} -p:OpenAvalonNativePackageVersion="${progpu_version}" \
             -nodeReuse:false -v:m
@@ -1441,7 +1418,6 @@ jobs:
           cat > "${work}/nuget.config" <<XML
           <configuration><packageSources><clear />
             <add key="local" value="${GITHUB_WORKSPACE}/artifacts/openavalon-feed" />
-            <add key="lextudio" value="https://nuget.pkg.github.com/lextudio/index.json" />
             <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
           </packageSources></configuration>
           XML

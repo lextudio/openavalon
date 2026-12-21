@@ -90,7 +90,8 @@ For a one-assembly change, do not go through the feed at all while iterating:
 It builds the named LibreWPF project, refuses a file the consumer does not already have or a
 different PE architecture, and keeps the original for `--restore`. A consumer rebuild from the
 feed also replaces it. Once the change is right, ship it by committing here and, only when the user explicitly instructs a push, pushing: the publish workflow
-builds and publishes the closure to GitHub Packages.
+builds and checks the closure, and publishes the `OpenAvalon.*` packages built from it (the closure itself is no
+longer published).
 
 OpenDevelop no longer reads this checkout's `artifacts/local-feed`: it restores the closure from its
 own project-local feed, `OpenDevelop/artifacts/openavalon-feed`, which `sync-openavalon-feed.ps1`

@@ -15,14 +15,14 @@ ProGPU, then LibreWinForms (nested ProGPU pin), then LibreWPF (both pins), then 
 `dist.local.sh`, `.gitmodules` or the workflow itself, and it is serialised with
 `cancel-in-progress: false`: a second run **queues** behind the first instead of superseding
 it. It takes 1.5-2 hours, so two submodule bumps half an hour apart start two full runs, the
-older one publishes the superseded closure first, and the newest bits reach the feed only after
+older one publishes OpenAvalon packages from the superseded pointers first, and the newest bits reach the feed only after
 both have finished.
 
 Bump `LibreWPF` only when the previous publish run has completed. If a stale run is already
 queued or running, cancel it by hand - safely while its "Windows, Linux, and macOS package
 closure" job is still in the build/verify steps, because nothing is deleted or uploaded before
-the "Publish the package closure to GitHub Packages" step, and the superseding run republishes
-the whole closure anyway:
+the last job's "Publish the OpenAvalon packages to GitHub Packages" step (the closure itself is
+built and checked but no longer published), and the superseding run republishes them anyway:
 
 ```bash
 gh run list --repo lextudio/openavalon --workflow publish-librewpf-github-packages.yml --limit 5

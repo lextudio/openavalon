@@ -2,14 +2,15 @@
 
 ## How consumers get these packages
 
-GitHub Actions builds and publishes the whole LibreWPF / LibreWinForms / ProGPU closure to lextudio
-GitHub Packages (`publish-librewpf-github-packages.yml`, triggered by a push that touches
-`LibreWPF`, `dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the three `tools/` scripts it runs, or the workflow).
-Its last job, `publish-openavalon`, packs the `OpenAvalon.*` packages (`OpenAvalon.Sdk` and what it references) at
-`12.0.0-preview.<run>` with that run's native package and pushes them to the same feed. Consumers download it; nobody compiles
-the closure locally to use it, which is what made the old local-feed route slow.
+GitHub Actions publishes only the `OpenAvalon.*` packages (`OpenAvalon.Sdk` and what it references) to lextudio GitHub
+Packages, at `12.0.0-preview.<run>` (`publish-librewpf-github-packages.yml`, triggered by a push that touches `LibreWPF`,
+`dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the three `tools/` scripts it runs, or the workflow). The
+workflow still builds and verifies the LibreWPF / LibreWinForms / ProGPU closure on every platform, but no longer pushes
+it: the closure's ProGPU native packages (`ProGPU.Backend.Native`, `.Android`, `.Backend.Dawn.Android`, `.iOS`) reach the
+last job, `publish-openavalon`, as a workflow artifact, and every managed `OpenAvalon.*` assembly is compiled there from
+the pinned sources. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
 
-- **Use the published packages.** OpenDevelop's `sync-openavalon-feed.ps1` downloads the versions it
+- **Use the published packages.** Consumers build with `Sdk="OpenAvalon.Sdk/<version>"`. OpenDevelop's `sync-openavalon-feed.ps1` downloads the versions it
   pins, with the GitHub CLI's credential (`gh auth refresh -h github.com -s read:packages`), into its
   project-local feed `OpenDevelop/artifacts/openavalon-feed`. CI restores the same packages with its
   own token. A new LibreWPF reaches OpenDevelop when its pins move to a published version.

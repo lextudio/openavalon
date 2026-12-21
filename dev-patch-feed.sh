@@ -23,7 +23,7 @@
 # for a given version string; rebuild the consumer afterwards to pick the patch up.
 #
 # This is local iteration ONLY. Ship the change by pushing it here once it is right: the publish
-# workflow (publish-librewpf-github-packages.yml) builds and publishes the closure to GitHub Packages.
+# workflow (publish-librewpf-github-packages.yml) builds the closure and publishes the OpenAvalon packages.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

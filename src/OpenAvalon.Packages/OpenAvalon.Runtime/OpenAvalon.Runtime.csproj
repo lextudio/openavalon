@@ -31,14 +31,16 @@
        they come from the ProGPU native package that openavalon's publish run 180 built from the pinned ProGPU (81b649432). OpenAvalonNativeRuntimeRoot points elsewhere, for example
        at a local ProGPU native build (artifacts/progpu-native/package/runtimes/). -->
   <PropertyGroup>
-    <!-- The publish workflow passes the native package its own run published (OpenAvalonNativePackageVersion). -->
+    <!-- The publish workflow passes the version of the native package its own run built (OpenAvalonNativePackageVersion)
+         and hands it over as a local package source; it is not published. -->
     <_OpenAvalonNativePackageVersion>$(OpenAvalonNativePackageVersion)</_OpenAvalonNativePackageVersion>
     <_OpenAvalonNativePackageVersion Condition="'$(_OpenAvalonNativePackageVersion)' == ''">0.1.0-preview.70.180.1</_OpenAvalonNativePackageVersion>
     <_OpenAvalonUseNativePackage Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">true</_OpenAvalonUseNativePackage>
-    <OpenAvalonNativeRuntimeRoot Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">$(NuGetPackageRoot)progpu.backend.native/$(_OpenAvalonNativePackageVersion)/runtimes/</OpenAvalonNativeRuntimeRoot>
+    <OpenAvalonNativeRuntimeRoot Condition="'$(OpenAvalonNativeRuntimeRoot)' == ''">$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.backend.native/$(_OpenAvalonNativePackageVersion)/runtimes/</OpenAvalonNativeRuntimeRoot>
     <OpenAvalonWin32ShimRoot Condition="'$(OpenAvalonWin32ShimRoot)' == ''">$(OpenAvalonRoot)artifacts/win32-shim/</OpenAvalonWin32ShimRoot>
   </PropertyGroup>
-  <!-- Restored without becoming a dependency; it is on the lextudio GitHub Packages feed, which restore must reach. -->
+  <!-- Restored without becoming a dependency: in CI from this run's native packages (a local source); the default version
+       above is an older run's, still on the lextudio GitHub Packages feed. -->
   <ItemGroup Condition="'$(_OpenAvalonUseNativePackage)' == 'true'">
     <PackageDownload Include="ProGPU.Backend.Native" Version="[$(_OpenAvalonNativePackageVersion)]" />
   </ItemGroup>

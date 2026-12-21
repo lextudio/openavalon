@@ -11,7 +11,7 @@
     <Description>OpenAvalon for iOS heads: ProGPU's native engine and the Dawn WebGPU provider (device and simulator).</Description>
     <_OpenAvalonNativePackageVersion>$(OpenAvalonNativePackageVersion)</_OpenAvalonNativePackageVersion>
     <_OpenAvalonNativePackageVersion Condition="'$(_OpenAvalonNativePackageVersion)' == ''">0.1.0-preview.70.181.1</_OpenAvalonNativePackageVersion>
-    <_Engine>$(NuGetPackageRoot)progpu.ios/$(_OpenAvalonNativePackageVersion)/runtimes/ios/native/progpu_native_dawn.xcframework/</_Engine>
+    <_Engine>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.ios/$(_OpenAvalonNativePackageVersion)/runtimes/ios/native/progpu_native_dawn.xcframework/</_Engine>
     <OpenAvalonDawnIosRoot Condition="'$(OpenAvalonDawnIosRoot)' == ''">$(ProGpuRoot)artifacts/dawn-ios/</OpenAvalonDawnIosRoot>
   </PropertyGroup>
   <ItemGroup>

@@ -23,7 +23,15 @@
     <CompatibilityProject Include="$(_FormsRoot)src/Microsoft.VisualBasic/src/Microsoft.VisualBasic.Facade.csproj" />
   </ItemGroup>
 
+  <!-- The OpenAvalon projects the redirect targets add as references during the build: restore them here too, or a clean
+       checkout (CI) builds them without project.assets.json (NETSDK1004). -->
+  <ItemGroup>
+    <_OpenAvalonRestoreProject Include="../OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj;../OpenAvalon.Graphics/OpenAvalon.Graphics.csproj;../OpenAvalon.Graphics.Native/OpenAvalon.Graphics.Native.csproj;../OpenAvalon.Graphics.Dawn/OpenAvalon.Graphics.Dawn.csproj;../OpenAvalon.Text/OpenAvalon.Text.csproj;../OpenAvalon.Rendering/OpenAvalon.Rendering.csproj;../OpenAvalon.Printing/OpenAvalon.Printing.csproj" />
+  </ItemGroup>
+
   <Target Name="Restore">
+    <MSBuild Projects="@(_OpenAvalonRestoreProject)" Targets="Restore" BuildInParallel="false" UnloadProjectsOnCompletion="true"
+             Properties="_OpenAvalonCompatibilityRestore=true" />
     <MSBuild Projects="@(CompatibilityProject)" Targets="Restore" BuildInParallel="false" UnloadProjectsOnCompletion="true"
              Properties="$(_DriveProperties)" />
   </Target>

@@ -11,8 +11,8 @@
     <Description>OpenAvalon for Android heads: ProGPU's native engine and the Dawn WebGPU provider (arm64, x64).</Description>
     <_OpenAvalonNativePackageVersion>$(OpenAvalonNativePackageVersion)</_OpenAvalonNativePackageVersion>
     <_OpenAvalonNativePackageVersion Condition="'$(_OpenAvalonNativePackageVersion)' == ''">0.1.0-preview.70.181.1</_OpenAvalonNativePackageVersion>
-    <_Engine>$(NuGetPackageRoot)progpu.android/$(_OpenAvalonNativePackageVersion)/</_Engine>
-    <_Dawn>$(NuGetPackageRoot)progpu.backend.dawn.android/$(_OpenAvalonNativePackageVersion)/buildTransitive/dawn-android/</_Dawn>
+    <_Engine>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.android/$(_OpenAvalonNativePackageVersion)/</_Engine>
+    <_Dawn>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.backend.dawn.android/$(_OpenAvalonNativePackageVersion)/buildTransitive/dawn-android/</_Dawn>
   </PropertyGroup>
   <ItemGroup>
     <PackageDownload Include="ProGPU.Android" Version="[$(_OpenAvalonNativePackageVersion)]" />

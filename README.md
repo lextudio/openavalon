@@ -100,23 +100,22 @@ repository are the evidence.
 
 ## What's published
 
-The closure includes:
+Only the `OpenAvalon.*` packages, at `12.0.0-preview.<run>`:
 
-- `LibreWPF.Sdk`, `LibreWPF.Transport`, `LibreWPF.ProGPU`, and
-  `LibreWPF.Interop`;
-- LibreWinForms compatibility packages;
-- ProGPU managed, native, text, media, and rendering packages; and
-- the mobile host packages `ProGPU.Android`, `ProGPU.iOS`,
-  `ProGPU.Android.Media`, and `ProGPU.Apple.Media`, and
-  `ProGPU.Backend.Dawn.Android`, the WebGPU provider `ProGPU.Android` depends on.
+- `OpenAvalon.Sdk`, the MSBuild SDK a project names (`Sdk="OpenAvalon.Sdk/<version>"`);
+- `OpenAvalon.Runtime`, `OpenAvalon.Wpf`, `OpenAvalon.WinForms`, `OpenAvalon.WindowsFormsIntegration` and
+  `OpenAvalon.Xaml.SourceGenerator`, which the SDK references; and
+- the head packages `OpenAvalon.iOS`, `OpenAvalon.Android` and `OpenAvalon.Browser`.
+
+The LibreWPF, LibreWinForms and ProGPU packages are retired: the publish workflow still builds and checks that closure,
+and takes ProGPU's native libraries from it, but no longer publishes it.
 
 All packages are preview software. A successful publication proves that the
-coordinated closure built, was packaged, and passed its release gates. It does
-not promise source compatibility for every WPF application or full maturity of
-every native graphics, accessibility, printing, NativeAOT, or mobile-rendering
-path.
+packages built and passed their release gates. It does not promise source
+compatibility for every WPF application or full maturity of every native
+graphics, accessibility, printing, NativeAOT, or mobile-rendering path.
 
-## Consuming the closure
+## Consuming the packages
 
 Packages are published under the `lextudio` GitHub organization:
 
@@ -125,8 +124,7 @@ Packages are published under the `lextudio` GitHub organization:
      value="https://nuget.pkg.github.com/lextudio/index.json" />
 ```
 
-Use one aligned preview version for the SDK and the ProGPU closure; do not mix
-versions from separate publications.
+Use one version for every `OpenAvalon.*` package; the SDK references the others at its own version.
 
 OpenDevelop CI restores from GitHub Packages. For local OpenDevelop work, use
 its synchronized project-local feed instead of adding a GitHub token to NuGet
@@ -153,7 +151,8 @@ feed rules.
 
 Pushes to `main` that change the source graph or publication workflow start the
 publication workflow. It builds Windows, Linux, macOS, Android, and iOS native
-inputs; packages and verifies the closure; then publishes it to GitHub Packages.
+inputs; packages and verifies the LibreWPF / LibreWinForms / ProGPU closure; then packs the `OpenAvalon.*` packages
+from the same sources and publishes only those to GitHub Packages.
 
 Publication is serialized and normally takes 1.5–2 hours. Do not use a local
 feed-to-feed copy or a workstation `dist.local.sh` run as a substitute for a
