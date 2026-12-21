@@ -9,7 +9,9 @@ workflow stages ProGPU's native payloads on every platform and runs LibreWinForm
 packages (`ProGPU.Backend.Native`, `.Android`, `.Backend.Dawn.Android`, `.iOS`) reach the last job, `publish-openavalon`,
 as workflow artifacts, and every managed `OpenAvalon.*` assembly is compiled there from the pinned sources. The old
 LibreWinForms closure jobs were removed on 2026-12-21: they took about 47 minutes of the critical path for packages
-nothing publishes. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
+nothing publishes. Since 2026-12-21 the Linux and mobile native payloads and the WebAssembly engine are cached by the
+pinned ProGPU commit (Windows and macOS already had caches), and the compatibility assemblies and the WebAssembly engine
+build in their own jobs, so a push that leaves ProGPU alone mostly waits for the compatibility build and the packing. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
 
 - **Use the published packages.** Consumers build with `Sdk="OpenAvalon.Sdk/<version>"`. OpenDevelop's `sync-openavalon-feed.ps1` downloads the versions it
   pins, with the GitHub CLI's credential (`gh auth refresh -h github.com -s read:packages`), into its

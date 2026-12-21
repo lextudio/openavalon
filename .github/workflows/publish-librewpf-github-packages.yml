@@ -88,7 +88,7 @@ jobs:
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
@@ -260,7 +260,7 @@ jobs:
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
       # Qualification of an input that already passed is skipped: the marker is cached only when
@@ -425,10 +425,38 @@ jobs:
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
+      - name: Verify the native runner architecture
+        shell: bash
+        run: |
+          case "${{ matrix.rid }}:$(uname -m)" in
+            linux-x64:x86_64|linux-arm64:aarch64|linux-arm64:arm64) ;;
+            *) echo "Expected ${{ matrix.rid }} runner, got $(uname -m)." >&2; exit 1 ;;
+          esac
+      # The cache keys below carry the pinned ProGPU commit, the runner image and its compiler (Xcode on macOS, clang on
+      # Linux): ImageOS is a runner variable, which the env expression context does not see, so it goes through here.
+      - name: Read the pinned ProGPU commit and the toolchain
+        id: progpu
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "commit=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
+          toolchain="$( (xcodebuild -version 2>/dev/null || clang --version) | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
+          echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
+      # The native payload and the wgpu runtime come only from ProGPU's sources and pinned inputs (and the ICU
+      # fetch script here), so a push that leaves the ProGPU pin alone reuses the payloads of an earlier run.
+      - name: Restore the Linux native payloads
+        id: linux-payload
+        uses: actions/cache@v4
+        with:
+          path: |
+            LibreWPF/external/ProGPU/artifacts/progpu-native/package
+            LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
+          key: progpu-linux-payload-${{ matrix.rid }}-v1-${{ steps.progpu.outputs.image }}-${{ steps.progpu.outputs.commit }}-${{ hashFiles('tools/fetch-progpu-edit-word-icu.py') }}
       - name: Install Linux WebGPU build dependencies
+        if: steps.linux-payload.outputs.cache-hit != 'true'
         shell: bash
         working-directory: LibreWPF/external/ProGPU
         run: |
@@ -437,14 +465,8 @@ jobs:
             libvulkan1 mesa-vulkan-drivers libx11-xcb1 libxcb1 libxcb-randr0 \
             libxcb-render0 libxcb-shape0 libxcb-shm0 libxcb-xfixes0 \
             libxcb-present0 libxkbcommon0
-      - name: Verify the native runner architecture
-        shell: bash
-        run: |
-          case "${{ matrix.rid }}:$(uname -m)" in
-            linux-x64:x86_64|linux-arm64:aarch64|linux-arm64:arm64) ;;
-            *) echo "Expected ${{ matrix.rid }} runner, got $(uname -m)." >&2; exit 1 ;;
-          esac
       - name: Build the Linux native payload
+        if: steps.linux-payload.outputs.cache-hit != 'true'
         shell: bash
         run: |
           progpu=LibreWPF/external/ProGPU
@@ -460,26 +482,35 @@ jobs:
             --build-only --rid "${{ matrix.rid }}"
           test -s "${progpu}/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}/native/libprogpu_native.so"
           test -s "${progpu}/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}/native/libprogpu_native_dawn.so"
-      - name: Upload Linux native payload
-        uses: actions/upload-artifact@v4
-        with:
-          name: progpu-native-linux-${{ matrix.rid }}
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-          if-no-files-found: error
       # ProGPU.Backend packs a verified Linux wgpu runtime (Xlib surface) per RID and fails
       # without it; build it here with ProGPU's pinned inputs (Rust and libclang 18).
       - name: Install Linux wgpu runtime build dependencies
+        if: steps.linux-payload.outputs.cache-hit != 'true'
         shell: bash
         working-directory: LibreWPF/external/ProGPU
         run: |
           ./eng/progpu-install-linux-packages.sh clang-18 libclang-18-dev libx11-dev
           rustup toolchain install "$(python3 -c 'import json; print(json.load(open("eng/wgpu-xlib/build-inputs.json"))["rustVersion"])')" --profile minimal
       - name: Build the Linux wgpu runtime
+        if: steps.linux-payload.outputs.cache-hit != 'true'
         shell: bash
         working-directory: LibreWPF/external/ProGPU
         run: |
           python3 eng/build-wgpu-native-linux.py --rid "${{ matrix.rid }}"
           python3 eng/build-wgpu-native-linux.py --rid "${{ matrix.rid }}" --verify "artifacts/progpu-xlib/package/${{ matrix.rid }}/native"
+      - name: Check the Linux native payloads
+        shell: bash
+        working-directory: LibreWPF/external/ProGPU
+        run: |
+          test -s "artifacts/progpu-native/package/runtimes/${{ matrix.rid }}/native/libprogpu_native.so"
+          test -s "artifacts/progpu-native/package/runtimes/${{ matrix.rid }}/native/libprogpu_native_dawn.so"
+          test -n "$(find "artifacts/progpu-xlib/package/${{ matrix.rid }}/native" -name libwgpu_native.so)"
+      - name: Upload Linux native payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: progpu-native-linux-${{ matrix.rid }}
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
+          if-no-files-found: error
       - name: Upload Linux wgpu runtime
         uses: actions/upload-artifact@v4
         with:
@@ -509,7 +540,7 @@ jobs:
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
       # The FreeType producer verifies the release signature with gpg.  Cache
@@ -574,10 +605,9 @@ jobs:
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
           if-no-files-found: error
 
-  # The ProGPU desktop packages, among them ProGPU.Backend.Native, which carries every desktop RID's native
-  # payload for the OpenAvalon packages.
+  # ProGPU.Backend.Native, which carries every desktop RID's native payload for the OpenAvalon packages.
   stage-managed-closure:
-    name: Stage ProGPU and LibreWPF package closure
+    name: Pack ProGPU.Backend.Native
     needs:
       - preflight
       - stage-windows-native
@@ -597,7 +627,7 @@ jobs:
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
@@ -608,11 +638,6 @@ jobs:
           architecture: arm64
       - name: Show the pinned .NET 11 SDK
         run: dotnet --info
-      - name: Expose the pinned SDK to LibreWPF canonical tools
-        shell: bash
-        run: |
-          ln -s "$(dirname "$(command -v dotnet)")" LibreWPF/.dotnet
-          test -e LibreWPF/.dotnet/dotnet || test -e LibreWPF/.dotnet/dotnet.exe
       - name: Download the Windows native payloads
         uses: actions/download-artifact@v4
         with:
@@ -684,16 +709,23 @@ jobs:
           for path in linux-arm64/native/libprogpu_native.so linux-arm64/native/libprogpu_native_dawn.so; do
             file "${native_root}/${path}" | grep -Eqi 'Aarch64|ARM64'
           done
-      - name: Stage the ProGPU and LibreWPF package closure
+      # Only ProGPU.Backend.Native is consumed (by publish-openavalon); pack it alone, with the arguments
+      # eng/progpu-pack.sh uses, and with its every-desktop-RID runtime validation on.
+      - name: Pack ProGPU.Backend.Native
+        shell: bash
         env:
-          DIST_LOCAL_TARGET_PLATFORM: macos
-          DIST_LOCAL_CLOSURE_STAGE: managed
-          DIST_LOCAL_FEED: ${{ runner.temp }}/managed-feed
-          DIST_LOCAL_FORCE: '1'
-          PROGPU_PACKAGE_GROUP: opendevelop-crossdesktop
           ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-        run: ./dist.local.sh
-      - name: Upload the managed package closure
+        run: |
+          set -euo pipefail
+          version="$(./dist.local.sh --print-progpu-version)"
+          progpu="${GITHUB_WORKSPACE}/LibreWPF/external/ProGPU"
+          dotnet pack "${progpu}/src/ProGPU.Backend.Native/ProGPU.Backend.Native.csproj" \
+            --configuration Release --output "${RUNNER_TEMP}/managed-feed" --verbosity minimal \
+            -p:Platform=AnyCPU -p:PlatformTarget=AnyCPU -p:ContinuousIntegrationBuild=true \
+            -p:Version="${version}" -p:PackageVersion="${version}" \
+            -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg -p:ProGpuSourceRoot="${progpu}/"
+          test -s "${RUNNER_TEMP}/managed-feed/ProGPU.Backend.Native.${version}.nupkg"
+      - name: Upload ProGPU.Backend.Native
         uses: actions/upload-artifact@v4
         with:
           name: progpu-managed-feed
@@ -718,7 +750,7 @@ jobs:
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
@@ -747,11 +779,37 @@ jobs:
           done
           echo "Neither ANDROID_NDK_ROOT nor ANDROID_NDK_HOME names an Android NDK." >&2
           exit 1
+      # The cache keys below carry the pinned ProGPU commit, the runner image and its compiler (Xcode on macOS, clang on
+      # Linux): ImageOS is a runner variable, which the env expression context does not see, so it goes through here.
+      - name: Read the pinned ProGPU commit and the toolchain
+        id: progpu
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "commit=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
+          toolchain="$( (xcodebuild -version 2>/dev/null || clang --version) | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
+          echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
+      # The Android and iOS renderer builds depend only on ProGPU's sources and the NDK and Xcode of the image.
+      - name: Restore the Android and iOS native payloads
+        id: mobile-payload
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: progpu-mobile-payload-v1-${{ steps.progpu.outputs.image }}-${{ env.ANDROID_NDK_ROOT }}-${{ steps.progpu.outputs.commit }}
       - name: Build the ProGPU Android and iOS native payloads
+        if: steps.mobile-payload.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
+      - name: Check the Android and iOS native payloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mobile=LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          test -s "${mobile}/android/BUILD-MANIFEST.txt"
+          test -s "${mobile}/ios/BUILD-MANIFEST.txt"
+          test -d "${mobile}/ios/progpu_native_dawn.xcframework"
       # ProGPU.Backend.Dawn.Android packs these libraries. Dawn is pinned, so they only change with
       # its build script, its patches and the NDK.
       - name: Restore the Dawn provider for Android
@@ -803,7 +861,7 @@ jobs:
         run: |
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           git config --global --unset-all http.https://github.com/.extraheader
       # The tests paint through WebGPU: without a software Vulkan driver the runner has no adapter.
       - name: Install the software WebGPU adapter and test fonts
@@ -858,7 +916,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check out LibreWPF (the shim source)
-        run: git submodule update --init LibreWPF
+        run: git submodule update --init --depth 1 LibreWPF
       - name: Build the shim
         run: ./tools/build-win32-shim.sh ${{ matrix.rid }} "${{ runner.temp }}/win32-shim"
       - uses: actions/upload-artifact@v4
@@ -880,8 +938,8 @@ jobs:
         run: |
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force LibreWPF
-          git -C LibreWPF submodule update --init --force external/ProGPU
+          git submodule update --init --force --depth 1 LibreWPF
+          git -C LibreWPF submodule update --init --force --depth 1 external/ProGPU
           git config --global --unset-all http.https://github.com/.extraheader
       - name: Restore the Dawn provider for iOS
         id: dawn-ios
@@ -906,6 +964,104 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The WPF and Windows Forms assemblies the packages ship, built from the pinned sources by the three compatibility
+  # projects. They need no native payload, so they build while the payloads stage. OpenAvalon.Packages.proj reads only
+  # the bin folders and the Windows Forms reference assemblies handed over here.
+  build-openavalon-compat:
+    name: Build the OpenAvalon compatibility assemblies
+    needs: preflight
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize nested submodules
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
+          git config --global --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.x
+          architecture: arm64
+      - name: Build the compatibility assemblies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for proj in Wpf WinForms WindowsFormsIntegration; do
+            file="src/OpenAvalon.${proj}.Compatibility/OpenAvalon.${proj}.Compatibility.proj"
+            dotnet msbuild "${file}" -t:Restore -nodeReuse:false -v:m
+            dotnet msbuild "${file}" -t:Build -p:Configuration=Release -nodeReuse:false -v:m
+          done
+      - name: Hand the compatibility assemblies to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-compat
+          path: |
+            artifacts/wpf/bin
+            artifacts/wpf-standin/bin
+            artifacts/winforms/bin
+            artifacts/winforms/obj/*/Release/net10.0/ref
+          if-no-files-found: error
+          retention-days: 7
+
+  # ProGPU's C++ engine for .NET's WebAssembly (progpu_native.a), which OpenAvalon.Browser packs. It is built with the
+  # Emscripten of the wasm-tools workload so it matches the compiler that links a -browser head, and it changes only with
+  # ProGPU, the build script and that Emscripten version.
+  build-progpu-wasm:
+    name: Build ProGPU's engine for .NET WebAssembly
+    needs: preflight
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize the ProGPU submodule
+        shell: bash
+        run: |
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --depth 1 LibreWPF
+          git -C LibreWPF submodule update --init --force --depth 1 external/ProGPU
+          git config --global --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.101
+          architecture: arm64
+      - name: Install the wasm-tools workload
+        id: wasm
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet workload install wasm-tools
+          packs="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}/packs"
+          emscripten="$(ls -d "${packs}"/Microsoft.NET.Runtime.Emscripten.*.Sdk.osx-arm64 | sort -V | tail -n 1)"
+          echo "emscripten=$(basename "${emscripten}")" >> "${GITHUB_OUTPUT}"
+          echo "progpu=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
+      - name: Restore ProGPU's engine for .NET WebAssembly
+        id: wasm-cache
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/build-dotnet-wasm/progpu_native.a
+          key: progpu-wasm-v1-${{ steps.wasm.outputs.emscripten }}-${{ steps.wasm.outputs.progpu }}-${{ hashFiles('tools/build-progpu-native-wasm.sh') }}
+      - name: Build ProGPU's engine for .NET WebAssembly
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          tools/build-progpu-native-wasm.sh
+      - name: Hand the engine to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: progpu-wasm
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/build-dotnet-wasm/progpu_native.a
+          if-no-files-found: error
+          retention-days: 7
+
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
   # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
   # packages stage-managed-closure and stage-mobile-native built for this run (artifacts; they are not published).
@@ -922,6 +1078,8 @@ jobs:
       - verify-windows-native
       - build-openavalon-linux-shims
       - build-dawn-ios
+      - build-openavalon-compat
+      - build-progpu-wasm
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -933,7 +1091,7 @@ jobs:
           git config --global core.longpaths true
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
-          git submodule update --init --force --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
           git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         with:
@@ -947,15 +1105,16 @@ jobs:
         with:
           name: dawn-ios
           path: LibreWPF/external/ProGPU/artifacts/dawn-ios
-      # OpenAvalon.Browser packs ProGPU's engine built with the Emscripten of the wasm-tools workload (about a minute), so
-      # it matches the compiler that links a -browser head.
-      - name: Build ProGPU's engine for .NET WebAssembly
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v ninja >/dev/null || brew install ninja
-          dotnet workload install wasm-tools
-          tools/build-progpu-native-wasm.sh
+      - name: Download ProGPU's engine for .NET WebAssembly
+        uses: actions/download-artifact@v4
+        with:
+          name: progpu-wasm
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/build-dotnet-wasm
+      - name: Download the compatibility assemblies
+        uses: actions/download-artifact@v4
+        with:
+          name: openavalon-compat
+          path: artifacts
       - name: Download the Linux shims
         uses: actions/download-artifact@v4
         with:
@@ -989,17 +1148,6 @@ jobs:
           for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64; do
             grep -q "^runtimes/${rid}/native/" <<<"${listing}" ||
               { echo "ProGPU.Backend.Native lacks runtimes/${rid}/native" >&2; exit 1; }
-          done
-      # The WPF and Windows Forms assemblies the packages ship are built from the pinned sources by the three
-      # compatibility projects first (OpenAvalon.Packages.proj packs their output).
-      - name: Build the compatibility assemblies
-        shell: bash
-        run: |
-          set -euo pipefail
-          for proj in Wpf WinForms WindowsFormsIntegration; do
-            file="src/OpenAvalon.${proj}.Compatibility/OpenAvalon.${proj}.Compatibility.proj"
-            dotnet msbuild "${file}" -t:Restore -nodeReuse:false -v:m
-            dotnet msbuild "${file}" -t:Build -p:Configuration=Release -nodeReuse:false -v:m
           done
       - name: Pack the OpenAvalon packages
         shell: bash
