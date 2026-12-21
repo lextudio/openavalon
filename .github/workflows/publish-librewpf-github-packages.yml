@@ -16,6 +16,7 @@ on:
       - tools/build-progpu-native-wasm.sh
       - tools/build-win32-shim.sh
       - tools/publish-openavalon-packages.sh
+      - tools/check-wpf-sample-linux.sh
   workflow_dispatch:
 
 # Two runs publishing the same package ids would race on upload; queue them.
@@ -731,6 +732,27 @@ jobs:
           name: progpu-managed-feed
           path: ${{ runner.temp }}/managed-feed
           if-no-files-found: error
+      # OpenAvalon.Runtime ships ProGPU's own wgpu-native builds for Windows (verified above) and Linux.
+      - name: Collect ProGPU's wgpu-native builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifacts=LibreWPF/external/ProGPU/artifacts
+          mkdir -p "${RUNNER_TEMP}/wgpu"
+          for rid in linux-x64 linux-arm64; do
+            python3 LibreWPF/external/ProGPU/eng/build-wgpu-native-linux.py --rid "${rid}" \
+              --verify "${artifacts}/progpu-xlib/package/${rid}/native"
+            cp -R "${artifacts}/progpu-xlib/package/${rid}" "${RUNNER_TEMP}/wgpu/"
+          done
+          for rid in win-x64 win-arm64; do
+            cp -R "${artifacts}/progpu-wgpu-windows/package/${rid}" "${RUNNER_TEMP}/wgpu/"
+          done
+      - name: Upload ProGPU's wgpu-native builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-wgpu
+          path: ${{ runner.temp }}/wgpu
+          if-no-files-found: error
 
   stage-mobile-native:
     name: Stage Android and iOS native payloads
@@ -1121,6 +1143,11 @@ jobs:
           pattern: openavalon-win32-shim-*
           merge-multiple: true
           path: artifacts/win32-shim
+      - name: Download ProGPU's wgpu-native builds
+        uses: actions/download-artifact@v4
+        with:
+          name: openavalon-wgpu
+          path: artifacts/wgpu-native
       # OpenAvalon packs ProGPU's native libraries from four packages of this run: ProGPU.Backend.Native from the
       # desktop closure staging and the three mobile ones.
       - name: Download ProGPU's desktop packages of this run
@@ -1236,11 +1263,57 @@ jobs:
           if ($app.ExitCode -ne 0) { throw "The sample exited with $($app.ExitCode)." }
           if (-not (Select-String -Path out.log -Pattern 'WPFHELLO rendered' -Quiet)) { throw 'The sample never rendered its window.' }
 
+  # The same on Linux, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the stock one.
+  check-openavalon-linux:
+    name: Run a WPF sample on ${{ matrix.rid }}
+    needs: pack-openavalon
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-24.04
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.x
+      - name: Install the display servers, the software Vulkan driver and the desktop libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends sway xvfb libvulkan1 mesa-vulkan-drivers libegl1 libgl1 \
+            libgtk-3-0t64 libxkbcommon0 libx11-6 libxcursor1 libxi6 libxinerama1 libxrandr2 fontconfig fonts-dejavu-core
+      - name: Download the OpenAvalon packages
+        uses: actions/download-artifact@v4
+        with:
+          name: openavalon-feed
+          path: ${{ runner.temp }}/openavalon-feed
+      - name: Build and run the sample
+        run: |
+          set -euo pipefail
+          work="${RUNNER_TEMP}/oa-sample"; cp -R samples/WpfHello "${work}"
+          sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/WpfHello.csproj"
+          cat > "${work}/nuget.config" <<XML
+          <configuration><packageSources><clear />
+            <add key="local" value="${RUNNER_TEMP}/openavalon-feed" />
+            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+          </packageSources></configuration>
+          XML
+          (cd "${work}" && dotnet build -v:m)
+          ./tools/check-wpf-sample-linux.sh "${work}/bin/Debug/net10.0"
+
   publish-openavalon:
     name: Publish the OpenAvalon packages
     needs:
       - pack-openavalon
       - check-openavalon-windows
+      - check-openavalon-linux
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
