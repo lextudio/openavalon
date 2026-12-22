@@ -273,6 +273,12 @@ internal static class Checks
             var asked = new List<string>();
             page.PermissionRequested += async (_, e) =>
             {
+                if (e.PermissionKind == CoreWebView2PermissionKind.MultipleAutomaticDownloads)
+                {
+                    e.State = CoreWebView2PermissionState.Allow; // else Windows never starts the second download below
+                    return;
+                }
+
                 using CoreWebView2Deferral deferral = e.GetDeferral();
                 asked.Add(e.PermissionKind.ToString());
                 await Task.Delay(50);
@@ -313,8 +319,8 @@ internal static class Checks
         path = Path.Combine(folder, "refused.bin");
         await page.ExecuteScriptAsync("location.href = '/file'; 0");
         await Until(() => operation != null);
-        await Task.Delay(500);
-        Check("a download is refused", operation != null && !File.Exists(path), operation?.State.ToString());
+        await Task.Delay(2500); // longer than the server takes for the whole file
+        Check("a download is refused", operation != null && !File.Exists(path), operation?.State.ToString() ?? "it did not start");
         Directory.Delete(folder, true);
 
         // New windows
@@ -473,7 +479,20 @@ internal static class Checks
                     byte[] bytes = Encoding.UTF8.GetBytes(content);
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(
                         $"HTTP/1.1 {status}\r\nContent-Type: {(request[1] == "/file" ? "application/octet-stream" : "text/html; charset=utf-8")}\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n"));
-                    await stream.WriteAsync(bytes);
+                    if (request[1] == "/file")
+                    {
+                        // In parts: a file that is there at once is complete before the engine reports any progress.
+                        foreach (byte[] part in bytes.Chunk(10000))
+                        {
+                            await stream.WriteAsync(part);
+                            await stream.FlushAsync();
+                            await Task.Delay(150);
+                        }
+                    }
+                    else
+                    {
+                        await stream.WriteAsync(bytes);
+                    }
                 }
                 catch (IOException)
                 {
