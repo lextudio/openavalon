@@ -18,7 +18,7 @@ for hertz in "$@"; do
   for _ in $(seq 1 80); do compgen -G "${XDG_RUNTIME_DIR}/wayland-[0-9]" >/dev/null && break; sleep 0.25; done
   socket="$(basename "$(compgen -G "${XDG_RUNTIME_DIR}/wayland-[0-9]" | head -1)")" || { cat "${work}/sway.log" >&2; exit 1; }
   echo "== ${hertz} Hz"
-  env -u DISPLAY "WAYLAND_DISPLAY=${socket}" "FRAMEPACING_HERTZ=${hertz}" timeout --kill-after=5 60 dotnet "${program}" || failed=1
+  env -u DISPLAY "WAYLAND_DISPLAY=${socket}" "FRAMEPACING_HERTZ=${hertz}" timeout --kill-after=5 120 dotnet "${program}" || failed=1
   kill "${server}"; wait "${server}" 2>/dev/null || true
 done
 exit "${failed}"

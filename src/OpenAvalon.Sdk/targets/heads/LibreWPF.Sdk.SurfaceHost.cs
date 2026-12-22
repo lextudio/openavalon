@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -50,7 +51,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private const int KindMouseMove = 3, KindMouseDown = 4, KindMouseUp = 5, KindMouseWheel = 6, KindMouseLeave = 7;
     private const int ButtonLeft = 1, ButtonRight = 2;
 
-    private readonly IPortablePresentationSourceHost _source;
+    // The source of the plain content; every window has its own (see "Window mode").
+    private readonly IPortablePresentationSourceHost _contentSource;
     private readonly IPortableWindowActivationServiceRegistrar _input;
     private readonly ProGpuWpfCompositionTarget _target;
     private readonly Border _root;
@@ -100,10 +102,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         // The safe-area padding sits in _root: paint it with the content's background so the system bars sit on the page.
         if (content is System.Windows.Controls.Control control)
             _root.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(control.Background)) { Source = control });
-        _source = PortablePresentationSourceHost.Create();
-        _source.RootVisual = _root;
-        _source.RenderRequested += (_, _) => _needsRender = true;
-        _source.CursorRequested += (_, _) => RequestCursor(_source);
+        _contentSource = CreateSource();
+        _contentSource.RootVisual = _root;
         _target = new ProGpuWpfCompositionTarget(
             context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true)
         {
@@ -121,12 +121,32 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     internal uint PixelHeight => _pixelHeight;
 
-    public object PresentationSource => _source;
+    /// <summary>The source of the window on top, else of the plain content: the one that takes the input.</summary>
+    public object PresentationSource => ActiveSource;
 
     /// <summary>The platform's view that the surface belongs to. Native views, such as the pages of a WebBrowser, are put into it.</summary>
     public Func<nint>? NativeView
     {
-        set => ((IPortableNativeViewHost)_source).NativeViewProvider = value;
+        set
+        {
+            _nativeView = value;
+            UpdateNativeViews();
+        }
+    }
+
+    private Func<nint>? _nativeView;
+
+    // A native view lies over the whole surface, so only the source on top may show its own: a page in a window below would
+    // cover the dialog. Without a provider the control hides its view, and shows it again when its window is back on top.
+    private void UpdateNativeViews()
+    {
+        IPortablePresentationSourceHost active = ActiveSource;
+        SetNativeView(_contentSource);
+        foreach (IPortablePresentationSourceHost source in _windowSources.Values)
+            SetNativeView(source);
+
+        void SetNativeView(IPortablePresentationSourceHost source) =>
+            ((IPortableNativeViewHost)source).NativeViewProvider = ReferenceEquals(source, active) ? _nativeView : null;
     }
 
     public ProGpuWpfCompositionTarget Target => _target;
@@ -194,11 +214,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _pixelHeight = pixelHeight;
         _deviceScale = scale;
         _scale.ScaleX = _scale.ScaleY = scale;
-        _source.SetDeviceScale(1, 1);
+        _contentSource.SetDeviceScale(1, 1);
         // The device scale is the transform above, so the compositor stays at scale 1. Layer caches (BitmapCache) still
         // rasterise at the device scale, as WPF's do at the device DPI.
         _target.Compositor.HostContentScale = (float)scale;
-        _source.SetClientSize(_pixelWidth, _pixelHeight);
+        _sized = true;
+        _contentSource.SetClientSize(_pixelWidth, _pixelHeight);
+        foreach (IPortablePresentationSourceHost source in _windowSources.Values)
+            source.SetClientSize(_pixelWidth, _pixelHeight);
         // The occluded rect is in the window's units, so it follows the size.
         ApplyInsets();
     }
@@ -254,7 +277,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _scaled.Padding = PaddingFor(null);
         foreach (Window window in _windows)
             PublishInsets(window);
-        LayOutWindow();
+        LayOutWindows();
         _needsRender = true;
     }
 
@@ -269,10 +292,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     // What the host keeps clear for a window (or the plain content when null): the safe area unless the window opted out,
     // and at the bottom the input pane unless it opted out of that.
+    // Only the window on top makes room for the input pane: the one below a dialog keeps its place while the user types.
     private Thickness PaddingFor(Window? window)
     {
         bool safe = window == null || PlatformInsets.GetAppliesSafeArea(window);
-        bool avoid = window == null || PlatformInsets.GetAvoidsInputPane(window);
+        bool avoid = window == null || (ReferenceEquals(window, ActiveWindow) && PlatformInsets.GetAvoidsInputPane(window));
         Thickness padding = safe ? _safeArea : default;
         if (avoid && _inputPaneHeight > 0)
             padding.Bottom = Math.Max(padding.Bottom, _inputPaneHeight);
@@ -283,15 +307,69 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     internal void OnInsetsPreferenceChanged(Window window)
     {
         if (_windows.Contains(window))
-            LayOutWindow();
+            LayOutWindows();
     }
 
     // ---- Window mode -------------------------------------------------------------------------------------------------
-    // A Window must be the root of its tree, so it becomes the source's root visual. Its template root (the Border every
+    // A Window must be the root of its tree, and as on the desktop each one has a source of its own, from the first time it is
+    // shown until it is closed. A window that another one covers, or that is hidden, stays the root of its source: taking it out
+    // would raise Unloaded and, when it is back on top, Loaded again. Its template root (the Border every
     // theme's Window template starts with) carries the device scale, as _scaled does for a plain element: the root itself
     // stays untransformed, so pixel input hit-tests correctly. The safe area becomes the window's BorderThickness, painted
     // with its Background, in points (inside the scale).
     private readonly List<Window> _windows = new();
+
+    // Also the hidden windows', which are not in _windows.
+    private readonly Dictionary<Window, IPortablePresentationSourceHost> _windowSources = new();
+    private bool _sized;
+
+    // The source that takes the input.
+    private IPortablePresentationSourceHost ActiveSource =>
+        ActiveWindow is { } window && _windowSources.TryGetValue(window, out IPortablePresentationSourceHost? source) ? source : _contentSource;
+
+    private IPortablePresentationSourceHost CreateSource()
+    {
+        IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
+        source.RenderRequested += (_, _) => _needsRender = true;
+        source.CursorRequested += (_, _) =>
+        {
+            if (ReferenceEquals(source, ActiveSource))
+                RequestCursor(source);
+        };
+        return source;
+    }
+
+    private void AttachWindow(Window window)
+    {
+        if (_windowSources.ContainsKey(window))
+            return;
+        // Hidden on another surface and shown again on this one.
+        foreach (LibreWpfSurfaceHost host in LibreWpfWindowRouter.Hosts)
+        {
+            if (host != this)
+                host.ReleaseWindow(window);
+        }
+        IPortablePresentationSourceHost source = CreateSource();
+        source.SetDeviceScale(1, 1);
+        if (_sized)
+            source.SetClientSize(_pixelWidth, _pixelHeight);
+        _windowSources.Add(window, source);
+        source.RootVisual = window;
+    }
+
+    /// <summary>The window is closed (or moves to another surface): its source goes, which raises <c>Unloaded</c>.</summary>
+    internal void ReleaseWindow(Window window)
+    {
+        RemoveWindow(window);
+        if (_windowSources.Remove(window, out IPortablePresentationSourceHost? source))
+        {
+            source.RootVisual = null;
+            LibreWpfPopupService.DestroyPopupsOf(this, source);
+            source.Dispose();
+        }
+        // After that: a new template takes the content out of the tree, which would raise its Unloaded once more.
+        RestoreTemplate(window);
+    }
 
     /// <summary>
     /// Whether the system bars (status bar, home indicator, Android navigation bar) over the page should use dark icons:
@@ -378,9 +456,17 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // drawn as a centred card over a dimmed picture of the window below (a VisualBrush), and only the card takes input, as a
     // modal dialog would. Every other window fills the screen. The requested size is remembered before the host makes the
     // window full screen (its root is the source's root, so it always spans the surface).
-    private sealed record FloatingWindow(double Width, double Height, SizeToContent SizeToContent, ControlTemplate? Template);
+    private sealed record FloatingWindow(double Width, double Height, SizeToContent SizeToContent);
     private readonly Dictionary<Window, FloatingWindow> _floating = new();
-    private readonly Dictionary<Window, ControlTemplate> _floatingTemplates = new();
+    // The card's template and the window's own one. A hidden window keeps the card, so its content stays loaded.
+    private readonly Dictionary<Window, (ControlTemplate Card, ControlTemplate? Own)> _floatingTemplates = new();
+
+    private void RestoreTemplate(Window window)
+    {
+        if (_floatingTemplates.Remove(window, out (ControlTemplate Card, ControlTemplate? Own) templates) &&
+            ReferenceEquals(window.Template, templates.Card))
+            window.Template = templates.Own;
+    }
 
     /// <summary>Whether <paramref name="window"/> is drawn as a centred card over the window below it.</summary>
     public bool IsFloating(Window window) => _floating.ContainsKey(window);
@@ -424,25 +510,26 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             (window.Owner != null || !double.IsNaN(window.Width) || !double.IsNaN(window.Height) ||
              window.SizeToContent != SizeToContent.Manual))
         {
-            _floating[window] = new FloatingWindow(window.Width, window.Height, window.SizeToContent, window.Template);
+            _floating[window] = new FloatingWindow(window.Width, window.Height, window.SizeToContent);
             window.SizeToContent = SizeToContent.Manual;
         }
+        if (!_floating.ContainsKey(window))
+            RestoreTemplate(window); // it floated before it was hidden
         _windows.Remove(window);
         _windows.Add(window);
         PublishInsets(window);
-        AttachActiveWindow();
+        AttachWindow(window);
+        OnActiveWindowChanged();
     }
 
     internal void RemoveWindow(Window window)
     {
         if (!_windows.Remove(window))
             return;
-        _floatingTemplates.Remove(window);
         if (_limits.Remove(window, out SizeLimits limits))
             limits.ApplyTo(window);
         if (_floating.Remove(window, out FloatingWindow? floating))
         {
-            window.Template = floating.Template;
             window.Width = floating.Width;
             window.Height = floating.Height;
             window.SizeToContent = floating.SizeToContent;
@@ -450,17 +537,15 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         else if (window.Template != null && VisualTreeHelper.GetChildrenCount(window) > 0 &&
             VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
             templateRoot.ClearValue(FrameworkElement.LayoutTransformProperty);
-        AttachActiveWindow();
+        OnActiveWindowChanged();
         if (_windows.Count == 0)
             Emptied?.Invoke(this, EventArgs.Empty);
     }
 
-    private void AttachActiveWindow()
+    private void OnActiveWindowChanged()
     {
-        object root = (object?)ActiveWindow ?? _root;
-        if (!ReferenceEquals(_source.RootVisual, root))
-            _source.RootVisual = root;
-        LayOutWindow();
+        UpdateNativeViews();
+        LayOutWindows();
         LibreWpfWindowRouter.UpdateActivation();
         _needsRender = true;
     }
@@ -482,10 +567,18 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         PumpDispatcher();
     }
 
-    private void LayOutWindow()
+    // Bottom first: a floating window draws the one below it. An application may show or close a window meanwhile.
+    private void LayOutWindows()
     {
-        if (ActiveWindow is not { } window)
-            return;
+        foreach (Window window in _windows.ToArray())
+        {
+            if (_windows.Contains(window))
+                LayOutWindow(window);
+        }
+    }
+
+    private void LayOutWindow(Window window)
+    {
         SizeLimits limits = TakeLimits(window);
         window.Width = _pixelWidth;
         window.Height = _pixelHeight;
@@ -526,11 +619,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         var backdrop = new DrawingGroup();
         if (below != null)
         {
-            // Brush the window's template root, not the window: once this window is the source's root, the window below has
-            // no parent and is no source's root, and a VisualBrush lays such an element out itself at its natural size
-            // (VisualBrush.DoLayout: Measure(infinity), Arrange(DesiredSize)). The page below then switched to a narrow
-            // layout and Stretch.Fill blew it up. The template root keeps the window as its parent, so it keeps the
-            // full-surface layout the window had while it was on top. The viewbox is the surface in the template root's outer
+            // Brush the window's template root, not the window: a VisualBrush lays out an element without a parent itself, at
+            // its natural size (VisualBrush.DoLayout: Measure(infinity), Arrange(DesiredSize)). The page below then switched to
+            // a narrow layout and Stretch.Fill blew it up. The template root has the window as its parent, so it keeps the
+            // full-surface layout. The viewbox is the surface in the template root's outer
             // space (its device-scale LayoutTransform included), where a VisualBrush's content lives, so the picture lines up
             // with the surface whatever the content's own bounds are.
             Visual picture = VisualTreeHelper.GetChildrenCount(below) > 0 && VisualTreeHelper.GetChild(below, 0) is Visual belowRoot ? belowRoot : below;
@@ -545,7 +637,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
         // Re-layout (a keyboard, a rotation, new insets) keeps the card's template: a new one would rebuild the window's
         // visual tree and take keyboard focus away from the element being typed into.
-        if (_floatingTemplates.TryGetValue(window, out ControlTemplate? existing) && ReferenceEquals(window.Template, existing) &&
+        if (_floatingTemplates.TryGetValue(window, out (ControlTemplate Card, ControlTemplate? Own) existing) && ReferenceEquals(window.Template, existing.Card) &&
             VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is Grid { Children.Count: > 0 } grid &&
             grid.Children[0] is Border built)
         {
@@ -556,16 +648,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             built.MaxHeight = maxHeight;
             built.MinWidth = minWidth;
             built.MinHeight = minHeight;
-            if (!double.IsNaN(floating.Width) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
-                built.Width = Math.Min(floating.Width, maxWidth);
-            if (!double.IsNaN(floating.Height) && floating.SizeToContent is SizeToContent.Manual or SizeToContent.Width)
-                built.Height = Math.Min(floating.Height, maxHeight);
+            // It may have been given another size while it was hidden. (Math.Min keeps NaN, which leaves the size to the content.)
+            built.Width = floating.SizeToContent is SizeToContent.Manual or SizeToContent.Height ? Math.Min(floating.Width, maxWidth) : double.NaN;
+            built.Height = floating.SizeToContent is SizeToContent.Manual or SizeToContent.Width ? Math.Min(floating.Height, maxHeight) : double.NaN;
             return;
         }
 
         var root = new FrameworkElementFactory(typeof(Grid));
         root.SetValue(Panel.BackgroundProperty, new DrawingBrush(backdrop) { Stretch = Stretch.Fill });
-        root.SetValue(FrameworkElement.LayoutTransformProperty, _scale);
         var card = new FrameworkElementFactory(typeof(Border));
         card.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
         card.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
@@ -585,9 +675,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         card.AppendChild(adorner);
         root.AppendChild(card);
         var template = new ControlTemplate(typeof(Window)) { VisualTree = root };
-        _floatingTemplates[window] = template;
+        _floatingTemplates[window] = (template, _floatingTemplates.TryGetValue(window, out existing) ? existing.Own : window.Template);
         window.Template = template;
         window.ApplyTemplate();
+        // On the element, not in the template: a template freezes its values, and Resize (a rotation) changes this one.
+        if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement gridRoot)
+            gridRoot.LayoutTransform = _scale;
     }
 
     /// <summary>The entry point's own nested event loop: runs until the argument gives false. It can ask after each pump.</summary>
@@ -660,14 +753,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         // drops the scale on its template root: put the host's layout back before drawing.
         if (ActiveWindow is { } window && !_floating.ContainsKey(window) && !HasHostLayout(window))
         {
-            LayOutWindow();
+            LayOutWindows();
             root.UpdateLayout();
         }
         // Pick up visual state that changed without new render data (a caret arranged to a new offset), as the desktop
         // host does each frame; otherwise the retained branch replays its previous position.
         _target.DetectWpfSourceChanges();
         // A floating window's backdrop draws the window below through a VisualBrush, which follows that window only when the
-        // whole tree is replayed: nothing names the window below as changed (it is not the source's root).
+        // whole tree is replayed: a change in the window below is not in the tree that is drawn.
         bool replayAll = ActiveWindow is { } top && _floating.ContainsKey(top);
         _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, CollectionsMarshal.AsSpan(CollectPopupOverlays()), replayAll);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
@@ -875,7 +968,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private bool Send(PortableWindowInputEvent input)
     {
         _needsRender = true;
-        return _input.TryProcessPresentationSourceInputEvent(_source, input);
+        return _input.TryProcessPresentationSourceInputEvent(ActiveSource, input);
     }
 
     // A touch is the left mouse button, except where the touch text selection (below) takes it (a long press, or a
@@ -935,7 +1028,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             Point local = popup.ToLocal(x, y);
             return SendTo(popup.Source, kind, local.X, local.Y, button, modifiers, wheel);
         }
-        return SendTo(_source, kind, x, y, button, modifiers, wheel);
+        return SendTo(ActiveSource, kind, x, y, button, modifiers, wheel);
     }
 
     private object? _pointerSource;
@@ -966,8 +1059,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         LibreWpfPopupService.Detach(this);
         LibreWpfWindowRouter.Remove(this);
+        foreach (Window window in _windowSources.Keys.ToArray())
+            ReleaseWindow(window);
         _target.Dispose();
-        _source.Dispose();
+        _contentSource.Dispose();
     }
 }
 
@@ -1096,8 +1191,8 @@ internal static class LibreWpfWindowRouter
         activate: window => window as Window,
         show: activation => Show((Window)activation),
         hide: activation => Hide((Window)activation),
-        close: activation => Hide((Window)activation),
-        dispose: activation => Hide((Window)activation),
+        close: activation => Release((Window)activation),
+        dispose: activation => Release((Window)activation),
         // A phone has no window frame, position or title bar: those requests are accepted and ignored.
         setTitle: static (_, _) => { },
         setClientSize: static (_, _, _) => { },
@@ -1148,6 +1243,13 @@ internal static class LibreWpfWindowRouter
     {
         s_pending.Remove(window);
         HostOf(window)?.RemoveWindow(window);
+    }
+
+    private static void Release(Window window)
+    {
+        s_pending.Remove(window);
+        foreach (LibreWpfSurfaceHost host in s_hosts.ToArray())
+            host.ReleaseWindow(window);
     }
 
     /// <summary>
@@ -1730,7 +1832,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IPortableTouchMouse
             _touchPopups.Remove(id);
         Point local = TouchPoint(id, x, y);
         // Decides the first finger's press before the head's PointerDown for it.
-        _touch.Down(id, popup?.Source ?? _source, local.X, local.Y, x, y);
+        _touch.Down(id, popup?.Source ?? ActiveSource, local.X, local.Y, x, y);
     }
 
     public void TouchMove(long id, double x, double y)
@@ -2532,9 +2634,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 // scale, so its source is in pixels too; a Popup outside it (a ContextMenu's, a ToolTip's) leaves its content in
 // device-independent units, and its source carries the device scale, which the host applies when it draws the popup and
 // takes out of the pointer positions it gives it.
-internal sealed class HostedPopup(LibreWpfSurfaceHost owner, IPortablePresentationSourceHost source, bool transparent)
+internal sealed class HostedPopup(LibreWpfSurfaceHost owner, object ownerSource, IPortablePresentationSourceHost source, bool transparent)
 {
     public LibreWpfSurfaceHost Owner { get; } = owner;
+    /// <summary>The source of the window (or the plain content) that the popup belongs to.</summary>
+    public object OwnerSource { get; } = ownerSource;
     public IPortablePresentationSourceHost Source { get; } = source;
     public bool Transparent { get; } = transparent;
     // Position in the owner's pixels; size in the popup source's own units (Scale pixels each).
@@ -2561,7 +2665,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 
     internal IReadOnlyList<HostedPopup> Popups => _popups;
 
-    internal bool OwnsSource(object? source) => ReferenceEquals(source, _source);
+    internal bool OwnsSource(object? source) =>
+        ReferenceEquals(source, _contentSource) || _windowSources.Values.Any(window => ReferenceEquals(source, window));
+
+    // A popup of a window that is covered or hidden waits until its window is on top again.
+    internal bool IsShown(HostedPopup popup) => popup.Visible && ReferenceEquals(popup.OwnerSource, ActiveSource);
 
     internal double PopupDeviceScale => PixelsPerUnit;
 
@@ -2596,7 +2704,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         for (int i = _popups.Count - 1; i >= 0; i--)
         {
             HostedPopup popup = _popups[i];
-            if (!popup.Visible || !popup.HitTestable || !popup.Contains(x, y))
+            if (!IsShown(popup) || !popup.HitTestable || !popup.Contains(x, y))
                 continue;
             if (popup.Transparent)
             {
@@ -2615,7 +2723,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _popupOverlays.Clear();
         foreach (HostedPopup popup in _popups.ToArray())
         {
-            if (!popup.Visible || popup.Source.RootVisual is not UIElement root)
+            if (!IsShown(popup) || popup.Source.RootVisual is not UIElement root)
                 continue;
             root.UpdateLayout();
             _popupOverlays.Add(new WpfOverlayRoot(root, popup.X, popup.Y, popup.Width, popup.Height, popup.Scale));
@@ -2643,7 +2751,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     // editor (whose press and hold selects a word) and no element whose style turns press and hold off (a Thumb) comes first.
     private bool HasContextMenuAt(double x, double y)
     {
-        if (_source.RootVisual is not Visual root)
+        if (ActiveSource.RootVisual is not Visual root)
             return false;
         for (DependencyObject? element = VisualTreeHelper.HitTest(root, new Point(x, y))?.VisualHit; element != null;
              element = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element))
@@ -2682,6 +2790,12 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         s_hosts.Remove(host);
     }
 
+    internal static void DestroyPopupsOf(LibreWpfSurfaceHost host, object ownerSource)
+    {
+        foreach (HostedPopup popup in host.Popups.Where(popup => ReferenceEquals(popup.OwnerSource, ownerSource)).ToArray())
+            s_instance.TryDestroyPopup(popup.Source);
+    }
+
     public PortableWpfServiceKey ServiceKey => PortableWpfServiceKey.PresentationFramework;
 
     public bool TryCreatePopup(PortablePopupCreateRequest request, out object? presentationSource)
@@ -2691,7 +2805,7 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         if (owner == null)
             return false;
         IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
-        var popup = new HostedPopup(owner, source, request.IsTransparent)
+        var popup = new HostedPopup(owner, request.OwnerPresentationSource, source, request.IsTransparent)
         {
             X = request.PopupScreenDeviceX,
             Y = request.PopupScreenDeviceY,

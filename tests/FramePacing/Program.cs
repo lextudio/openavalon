@@ -75,6 +75,8 @@ internal static class Program
         };
         dialog.ShowDialog();
 
+        await Dialogs.Run(animated, s_log, Check);
+
         ((Rectangle)animated.Content).RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
         await Task.Delay(Settle);
         frames = await s_log.Watch(TimeSpan.FromSeconds(1.5));

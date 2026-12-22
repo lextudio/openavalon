@@ -434,6 +434,8 @@ switched off, 7 of its 14 checks failed: 62 frames per second on the 120 Hz disp
 On Linux `linux.sh` runs the same checks in a sway without a screen. Until December 2026 a modal dialog could stop the animation below it for good
 there (4 of 5 runs), and on X11 too. There were two causes: the dialog's loop never took up a frame request that the window had refused, and
 the dispatcher queue, which all windows of a thread share, stood still when an operation from that queue had opened the dialog.
+A third cause showed on every system when the dialog was opened inside WPF's own render operation (`CompositionTarget.Rendering`,
+an animation's `Completed`, `SizeChanged`): `MediaContext` waited for that operation to end. The check now opens a dialog from ten places.
 
 ### 9.5 What is left
 

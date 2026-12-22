@@ -1,7 +1,7 @@
 # Frame pacing: a local check
 
-Run it on a Mac after a change to `WpfFramePacer`, `DisplayFrameClock`, `MacDisplayLink`, the window's loop in `ProGpuWpfWindowHost`, or
-WPF's animation timing. It takes half a minute and shows its windows meanwhile. The screen must be unlocked. After a change to
+Run it on a Mac after a change to `WpfFramePacer`, `DisplayFrameClock`, `MacDisplayLink`, the window's loop in `ProGpuWpfWindowHost`, WPF's
+animation timing (`MediaContext`), or `Window.ShowDialog`. It takes about a minute and shows its windows meanwhile. The screen must be unlocked. After a change to
 `WaylandFrameClock`, `WaylandWindow` or `WaylandConnection`, run it on Linux too (below).
 
 It builds with `OpenAvalon.Sdk` from the local feed (`src/OpenAvalon.Packages`):
@@ -19,6 +19,11 @@ It prints a line for each check, and its exit code is the number of failures:
   twice in one refresh. The refreshes must come from the display and not from a timer.
 - A window at rest draws nothing while another one is animated.
 - An animation goes on under a modal dialog.
+- The same, and all dispatcher work still runs (every priority, a timer, another thread), wherever the dialog was opened
+  (`Dialogs.cs`): dispatcher operations of four priorities, a timer, `CompositionTarget.Rendering`, an animation's `Completed`,
+  `SizeChanged` during layout, another thread, and a dialog. Stock WPF keeps the window animated in the cases measured on Windows
+  (an `Input` operation, `Rendering`, `Completed`, `SizeChanged`).
+- An open popup does not stop the window below it.
 - Nothing is drawn after the animation has ended.
 
 ## Linux (Wayland)

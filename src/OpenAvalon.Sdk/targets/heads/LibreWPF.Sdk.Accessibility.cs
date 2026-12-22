@@ -178,7 +178,7 @@ internal sealed class LibreWpfAccessibility(LibreWpfSurfaceHost host) : IDisposa
         object? top = wanted.Count > 0 ? wanted[0].Root : null;
         foreach (HostedPopup popup in host.Popups)
         {
-            if (!popup.Visible || popup.Source.RootVisual is not FrameworkElement root ||
+            if (!host.IsShown(popup) || popup.Source.RootVisual is not FrameworkElement root ||
                 LibreWpfPopupService.FindPopup(root) is { TemplatedParent: ComboBox })
                 continue;
             wanted.Add((root, popup));

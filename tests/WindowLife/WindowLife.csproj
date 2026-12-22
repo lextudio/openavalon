@@ -1,0 +1,48 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">
+  <!-- One OpenAvalon project for the desktop, iOS, Android and (opt-in, below) the browser. OpenAvalon.Sdk gives each target framework the SDK its
+       platform needs; on iOS and Android it generates the entry point (UIKit scene or Activity, GPU surface, touch) and runs
+       App, the same Application class the desktop runs from Platforms/Desktop/Program.cs. Platforms/<name>/ is compiled only
+       for its platform. Build one head at a time with -f. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0-desktop;net10.0-ios26.0;net10.0-android</TargetFrameworks>
+    <!-- The browser head needs the wasm-tools workload and links ProGPU's engine into dotnet.native.wasm, which takes minutes:
+         opt in with -p:WindowLifeBrowser=true. -->
+    <TargetFrameworks Condition="'$(WindowLifeBrowser)' == 'true'">$(TargetFrameworks);net11.0-browser</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationId>com.lextudio.openavalon.windowlife</ApplicationId>
+    <ApplicationTitle>WindowLife</ApplicationTitle>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <OpenAvalonApplication>WindowLife.App</OpenAvalonApplication>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsOpenAvalonIOS)' == 'true'">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">iossimulator-arm64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <!-- The iOS workload may want a newer Xcode than the one installed; the build works with the previous one. -->
+    <ValidateXcodeVersion Condition="'$(ValidateXcodeVersion)' == ''">false</ValidateXcodeVersion>
+    <AppBundleManifest>Platforms/iOS/Info.plist</AppBundleManifest>
+    <UseInterpreter Condition="'$(Configuration)' == 'Debug'">true</UseInterpreter>
+    <MtouchLink Condition="'$(Configuration)' == 'Debug'">None</MtouchLink>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsOpenAvalonIOS)' == 'true'">
+    <None Remove="Platforms/iOS/Info.plist" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IsOpenAvalonAndroid)' == 'true'">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>30</SupportedOSPlatformVersion>
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+  </PropertyGroup>
+
+  <!-- A browser has no system fonts: the app brings its own. An application outside this repository references a font
+       package instead: <PackageReference Include="LeXtudio.Fonts.Inter" Version="4.1.0" />. The sample takes the same file
+       from the submodule, because the package needs a published OpenAvalon.Runtime and the sample builds with preview.0. -->
+  <ItemGroup Condition="'$(IsOpenAvalonBrowser)' == 'true'">
+    <OpenAvalonFont Include="../../LibreWPF/external/ProGPU/src/ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" />
+  </ItemGroup>
+</Project>
