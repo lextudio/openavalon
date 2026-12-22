@@ -591,14 +591,18 @@ jobs:
         env:
           CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
         run: ccache --show-stats --verbose
+      # Here, not in the packing job, so that packing needs no macOS machine.
+      - name: Build the osx-arm64 OpenAvalon Win32 shim
+        run: ./tools/build-win32-shim.sh osx-arm64 "${{ runner.temp }}/win32-shim"
       - name: Check the oldest macOS version the libraries run on
         shell: bash
         run: |
           set -euo pipefail
-          for name in libprogpu_native.dylib libprogpu_native_dawn.dylib; do
-            library="LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/osx-arm64/native/${name}"
+          native=LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/osx-arm64/native
+          for library in "${native}/libprogpu_native.dylib" "${native}/libprogpu_native_dawn.dylib" \
+              "${RUNNER_TEMP}/win32-shim/osx-arm64/libopenavalon_win32.dylib"; do
             minimum="$(otool -l "${library}" | awk '$1 == "minos" {print $2}')"
-            echo "${name} runs on macOS ${minimum} or later"
+            echo "$(basename "${library}") runs on macOS ${minimum} or later"
             test "${minimum}" = "${MACOSX_DEPLOYMENT_TARGET}"
           done
       - name: Upload macOS native payload
@@ -606,6 +610,12 @@ jobs:
         with:
           name: progpu-native-macos-osx-arm64
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
+          if-no-files-found: error
+      - name: Upload the osx-arm64 shim
+        uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-win32-shim-osx-arm64
+          path: ${{ runner.temp }}/win32-shim
           if-no-files-found: error
 
   # ProGPU.Backend.Native, which carries every desktop RID's native payload for the OpenAvalon packages.
@@ -616,7 +626,7 @@ jobs:
       - stage-windows-native
       - stage-linux-native
       - stage-macos-native
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -626,7 +636,7 @@ jobs:
         shell: bash
         run: |
           git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos
           # ("could not read Username"); authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
           git submodule sync --recursive
@@ -923,7 +933,7 @@ jobs:
           cp "$(find "${RUNNER_TEMP}/progpu-xlib" -name libwgpu_native.so | head -1)" "${out}/"
           dotnet run --project "${project}" "${args[@]}" --no-build
 
-  # OpenAvalon's Win32 compatibility shim for the Linux RIDs. The packing job builds the macOS one itself.
+  # OpenAvalon's Win32 compatibility shim for the Linux RIDs. The macOS one comes from stage-macos-native.
   build-openavalon-linux-shims:
     name: Build the ${{ matrix.rid }} OpenAvalon Win32 shim
     needs: preflight
@@ -994,7 +1004,7 @@ jobs:
   build-openavalon-compat:
     name: Build the OpenAvalon compatibility assemblies
     needs: preflight
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -1039,7 +1049,7 @@ jobs:
   build-progpu-wasm:
     name: Build ProGPU's engine for .NET WebAssembly
     needs: preflight
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -1062,7 +1072,7 @@ jobs:
           set -euo pipefail
           dotnet workload install wasm-tools
           packs="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}/packs"
-          emscripten="$(ls -d "${packs}"/Microsoft.NET.Runtime.Emscripten.*.Sdk.osx-arm64 | sort -V | tail -n 1)"
+          emscripten="$(ls -d "${packs}"/Microsoft.NET.Runtime.Emscripten.*.Sdk.linux-arm64 | sort -V | tail -n 1)"
           echo "emscripten=$(basename "${emscripten}")" >> "${GITHUB_OUTPUT}"
           echo "progpu=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
       - name: Restore ProGPU's engine for .NET WebAssembly
@@ -1076,7 +1086,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          command -v ninja >/dev/null || brew install ninja
+          command -v ninja >/dev/null || LibreWPF/external/ProGPU/eng/progpu-install-linux-packages.sh ninja-build
           tools/build-progpu-native-wasm.sh
       - name: Hand the engine to the OpenAvalon job
         uses: actions/upload-artifact@v4
@@ -1092,7 +1102,7 @@ jobs:
   # The packages target net10.0.
   pack-openavalon:
     name: OpenAvalon packages
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
     # The ProGPU native packages come straight from the staging jobs. LibreWinForms' lifecycle tests and the Windows
     # native qualification gate the packing, and so the publish.
     needs:
@@ -1139,7 +1149,7 @@ jobs:
         with:
           name: openavalon-compat
           path: artifacts
-      - name: Download the Linux shims
+      - name: Download the Win32 shims
         uses: actions/download-artifact@v4
         with:
           pattern: openavalon-win32-shim-*
@@ -1188,12 +1198,17 @@ jobs:
             -nodeReuse:false -v:m
           ls artifacts/openavalon-feed
           ./tools/check-package-metadata.sh artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }}
+          # Packing takes the shims it finds: a missing one would go unnoticed until an application calls it.
+          listing="$(unzip -Z1 artifacts/openavalon-feed/OpenAvalon.Runtime.12.0.0-preview.${{ github.run_number }}.nupkg)"
+          for shim in osx-arm64/native/kernel32.dll linux-x64/native/kernel32.dll.so linux-arm64/native/kernel32.dll.so; do
+            grep -qx "runtimes/${shim}" <<<"${listing}" || { echo "OpenAvalon.Runtime lacks runtimes/${shim}" >&2; exit 1; }
+          done
       - name: Check that a WPF sample builds from the packages
         shell: bash
         run: |
           version=12.0.0-preview.${{ github.run_number }}
           work="${{ runner.temp }}/oa-sample"; cp -R samples/WpfHello "${work}"; rm -rf "${work}"/{obj,bin}
-          sed -i '' "s#OpenAvalon.Sdk/[^\"]*\"#OpenAvalon.Sdk/${version}\"#" "${work}/WpfHello.csproj"
+          sed -i "s#OpenAvalon.Sdk/[^\"]*\"#OpenAvalon.Sdk/${version}\"#" "${work}/WpfHello.csproj"
           cat > "${work}/nuget.config" <<XML
           <configuration><packageSources><clear />
             <add key="local" value="${GITHUB_WORKSPACE}/artifacts/openavalon-feed" />
