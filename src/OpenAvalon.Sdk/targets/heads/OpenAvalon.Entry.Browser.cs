@@ -167,12 +167,16 @@ public static partial class LibreWpfBrowserEntry
         // Keeps the underline of the text being composed where that text is.
         s_host.UpdateTextSelection();
         s_textInput?.Update(s_host.TextInputCaretRect(), scale);
+        // Every frame pumps the dispatcher; the GPU frame runs only when WPF changed something, as in the phone heads. The
+        // canvas keeps its picture meanwhile; a new size clears it, and Resize above asks for a frame then.
+        if (!s_host.NeedsRender) return;
         if (!context.TryReconfigureIfNeeded(w, h)) return;
         var surfaceTexture = new SurfaceTexture();
         context.Api.SurfaceGetCurrentTexture(context.Surface, &surfaceTexture);
         if (surfaceTexture.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (surfaceTexture.Texture != null) context.Api.TextureRelease(surfaceTexture.Texture);
+            s_host.InvalidateRender();
             return;
         }
         var viewDescriptor = new TextureViewDescriptor
