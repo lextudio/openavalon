@@ -34,7 +34,7 @@ public sealed class Calculator
     public void Fail() => throw new InvalidOperationException("it failed");
 }
 
-/// <summary>Cookies, requests, permissions, downloads, objects of the host and new windows.</summary>
+/// <summary>Cookies, requests, permissions, downloads, objects of the host and new windows, on Windows and on macOS (MacProbe).</summary>
 internal static class Features
 {
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties, typeof(Calculator))]
@@ -100,33 +100,15 @@ internal static class Features
 
         check("cookies are deleted", all.Count == 0, string.Join("; ", all.Select(c => $"{c.Name}={c.Value} {c.Domain} {c.Path}")));
 
-        // Requests
-        string? seen = null;
-        page.AddWebResourceRequestedFilter(url + "made/*", CoreWebView2WebResourceContext.All);
-        page.AddWebResourceRequestedFilter(url + "header", CoreWebView2WebResourceContext.All);
-        async void Requested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+        // Requests, which WKWebView does not show
+        if (OperatingSystem.IsWindows()) await CheckRequests(environment, page, url, Ask, check);
+        else
         {
-            if (e.Request.Uri.EndsWith("/header", StringComparison.Ordinal))
-            {
-                e.Request.Headers.SetHeader("X-Host", "set by the host");
-                return;
-            }
-
-            seen = $"{e.Request.Method} {(e.Request.Content == null ? "" : new StreamReader(e.Request.Content).ReadToEnd())} {e.ResourceContext}";
-            using CoreWebView2Deferral deferral = e.GetDeferral();
-            await Task.Delay(50);
-            e.Response = environment.CreateWebResourceResponse(new MemoryStream("made ü"u8.ToArray()), 201, "Made", "Content-Type: text/plain; charset=utf-8\r\nX-Made: yes");
+            bool isRefused = false;
+            try { page.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All); }
+            catch (PlatformNotSupportedException) { isRefused = true; }
+            check("requests are refused", isRefused, null);
         }
-
-        page.WebResourceRequested += Requested;
-        string made = await Ask("const r = await fetch('/made/x', { method: 'POST', body: 'sent' }); return [r.status, r.statusText, r.headers.get('X-Made'), await r.text()]");
-        check("the host answers a request", made == """[201,"Made","yes","made ü"]""", made);
-        check("the host sees the request", seen is "POST sent Fetch" or "POST sent XmlHttpRequest", seen);
-        string header = await Ask("return await (await fetch('/header')).text()");
-        check("the host changes a request", header == "\"set by the host\"", header);
-        page.RemoveWebResourceRequestedFilter(url + "header", CoreWebView2WebResourceContext.All);
-        header = await Ask("return await (await fetch('/header')).text()");
-        check("a filter is taken back", header == "\"\"", header);
 
         // Permissions
         var asked = new List<string>();
@@ -139,10 +121,17 @@ internal static class Features
             e.State = e.PermissionKind == CoreWebView2PermissionKind.Geolocation ? CoreWebView2PermissionState.Deny : CoreWebView2PermissionState.Allow;
             e.Handled = true;
         };
-        string place = await Ask("return await new Promise(r => navigator.geolocation.getCurrentPosition(() => r('place'), e => r(e.code)))");
-        check("a permission is denied", place == "1" && asked.Contains("Geolocation"), place + " " + string.Join(",", asked));
-        string notify = await Ask("return await Notification.requestPermission()");
-        check("a permission is allowed", notify == "\"granted\"" && asked.Contains("Notifications"), notify + " " + string.Join(",", asked));
+        bool hasPlace = OperatingSystem.IsWindows() || OperatingSystem.IsMacOSVersionAtLeast(27);
+        string place = !hasPlace ? "" : await Ask("return await new Promise(r => navigator.geolocation.getCurrentPosition(() => r('place'), e => r(e.code)))");
+        if (hasPlace) check("a permission is denied", place == "1" && asked.Contains("Geolocation"), place + " " + string.Join(",", asked));
+        if (OperatingSystem.IsMacOS())
+        {
+            string media = await Ask("const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); const n = s.getTracks().length; s.getTracks().forEach(t => t.stop()); return n");
+            check("permissions for camera and microphone", media == "2" && asked.Contains("Camera") && asked.Contains("Microphone"), media + " " + string.Join(",", asked));
+        }
+
+        string notify = !OperatingSystem.IsWindows() ? "" : await Ask("return await Notification.requestPermission()");
+        if (OperatingSystem.IsWindows()) check("a permission is allowed", notify == "\"granted\"" && asked.Contains("Notifications"), notify + " " + string.Join(",", asked));
 
         // Downloads
         string path = System.IO.Path.Combine(folder, "chosen name.bin");
@@ -214,6 +203,7 @@ internal static class Features
         // New windows
         CoreWebView2Controller? second = null;
         uint width = 0;
+        List<string>? shown = null;
         var closing = new TaskCompletionSource();
         page.NewWindowRequested += async (_, e) =>
         {
@@ -221,6 +211,13 @@ internal static class Features
             using CoreWebView2Deferral deferral = e.GetDeferral();
             second = await environment.CreateCoreWebView2ControllerAsync(window);
             second.Bounds = new Rectangle(0, 0, 200, 100);
+            if (shown != null)
+            {
+                await second.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.mark = 7");
+                second.CoreWebView2.NavigationStarting += (_, starting) => shown.Add("starting " + new Uri(starting.Uri).AbsolutePath);
+                second.CoreWebView2.NavigationCompleted += (_, completed) => shown.Add("completed " + completed.IsSuccess);
+            }
+
             second.CoreWebView2.WindowCloseRequested += (_, _) => closing.TrySetResult();
             e.NewWindow = second.CoreWebView2;
         };
@@ -236,5 +233,53 @@ internal static class Features
         await page.ExecuteScriptAsync("other.close(); 0");
         check("window.close", await Task.WhenAny(closing.Task, Task.Delay(5000)) == closing.Task, null);
         second?.Close();
+        if (OperatingSystem.IsWindows()) return;
+
+        // A page in the new window, also from a link: here the web view takes over one that exists already.
+        foreach ((string name, string script) in new[]
+        {
+            ("window.open", "window.other = window.open('/cookie', 'third'); 0"),
+            ("a link", "document.body.insertAdjacentHTML('beforeend', '<a id=l target=_blank href=/cookie>x</a>'); document.getElementById('l').click()"),
+        })
+        {
+            shown = [];
+            second = null;
+            await page.ExecuteScriptAsync(script);
+            for (int i = 0; i < 200 && shown.Count < 2; i++) await Task.Delay(20);
+            string mark = second == null ? "no window" : await second.CoreWebView2.ExecuteScriptAsync("[location.pathname, window.mark, window.opener !== null, typeof chrome.webview.postMessage]");
+            string expected = $"""["/cookie",7,{(name == "a link" ? "false" : "true")},"function"]""";
+            check("a page in the new window of " + name, string.Join("; ", shown) == "starting /cookie; completed True" && mark == expected, string.Join("; ", shown) + " " + mark);
+            second?.Close();
+        }
+    }
+
+    private static async Task CheckRequests(CoreWebView2Environment environment, CoreWebView2 page, string url, Func<string, Task<string>> ask, Action<string, bool, string?> check)
+    {
+        string? seen = null;
+        page.AddWebResourceRequestedFilter(url + "made/*", CoreWebView2WebResourceContext.All);
+        page.AddWebResourceRequestedFilter(url + "header", CoreWebView2WebResourceContext.All);
+        async void Requested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            if (e.Request.Uri.EndsWith("/header", StringComparison.Ordinal))
+            {
+                e.Request.Headers.SetHeader("X-Host", "set by the host");
+                return;
+            }
+
+            seen = $"{e.Request.Method} {(e.Request.Content == null ? "" : new StreamReader(e.Request.Content).ReadToEnd())} {e.ResourceContext}";
+            using CoreWebView2Deferral deferral = e.GetDeferral();
+            await Task.Delay(50);
+            e.Response = environment.CreateWebResourceResponse(new MemoryStream("made ü"u8.ToArray()), 201, "Made", "Content-Type: text/plain; charset=utf-8\r\nX-Made: yes");
+        }
+
+        page.WebResourceRequested += Requested;
+        string made = await ask("const r = await fetch('/made/x', { method: 'POST', body: 'sent' }); return [r.status, r.statusText, r.headers.get('X-Made'), await r.text()]");
+        check("the host answers a request", made == """[201,"Made","yes","made ü"]""", made);
+        check("the host sees the request", seen is "POST sent Fetch" or "POST sent XmlHttpRequest", seen);
+        string header = await ask("return await (await fetch('/header')).text()");
+        check("the host changes a request", header == "\"set by the host\"", header);
+        page.RemoveWebResourceRequestedFilter(url + "header", CoreWebView2WebResourceContext.All);
+        header = await ask("return await (await fetch('/header')).text()");
+        check("a filter is taken back", header == "\"\"", header);
     }
 }

@@ -76,19 +76,19 @@ public class CoreWebView2 : IWebViewBackendClient
     /// </summary>
     public event EventHandler<CoreWebView2NewWindowRequestedEventArgs>? NewWindowRequested;
 
-    /// <summary>A script closes the window (<c>window.close</c>). Raised on Windows only so far.</summary>
+    /// <summary>A script closes the window (<c>window.close</c>).</summary>
     public event EventHandler<object>? WindowCloseRequested;
 
     /// <summary>
     /// A process of the engine ended or hangs. After <see cref="CoreWebView2ProcessFailedKind.BrowserProcessExited"/> this web view does
-    /// nothing any more: close it and make another. After the others <see cref="Reload"/> helps. Raised on Windows only so far.
+    /// nothing any more: close it and make another. After the others <see cref="Reload"/> helps.
     /// </summary>
     public event EventHandler<CoreWebView2ProcessFailedEventArgs>? ProcessFailed;
 
-    /// <summary>The page asks to be allowed something. Left alone, the engine asks the user. Raised on Windows only so far.</summary>
+    /// <summary>The page asks to be allowed something. Left alone, the engine asks the user; Android refuses.</summary>
     public event EventHandler<CoreWebView2PermissionRequestedEventArgs>? PermissionRequested;
 
-    /// <summary>A download starts: a handler may refuse it or choose the file. Raised on Windows only so far.</summary>
+    /// <summary>A download starts: a handler may refuse it or choose the file.</summary>
     public event EventHandler<CoreWebView2DownloadStartingEventArgs>? DownloadStarting;
 
     /// <summary>
@@ -98,7 +98,7 @@ public class CoreWebView2 : IWebViewBackendClient
     public event EventHandler<CoreWebView2WebResourceRequestedEventArgs>? WebResourceRequested;
 
     /// <summary>The cookies.</summary>
-    /// <exception cref="PlatformNotSupportedException">The backend of this system has no access to them yet.</exception>
+    /// <exception cref="PlatformNotSupportedException">The backend of this system has no access to them.</exception>
     public CoreWebView2CookieManager CookieManager => new(Backend.Cookies);
 
     private IWebViewBackend Backend => _backend ?? throw new InvalidOperationException("The web view is closed.");
@@ -194,7 +194,7 @@ public class CoreWebView2 : IWebViewBackendClient
     /// <summary>Raises <see cref="WebResourceRequested"/> for the addresses of a pattern.</summary>
     /// <param name="uri">The address, with <c>*</c> for any text and <c>?</c> for one character.</param>
     /// <param name="resourceContext">What the page loads it as.</param>
-    /// <exception cref="PlatformNotSupportedException">The backend of this system cannot see the requests yet.</exception>
+    /// <exception cref="PlatformNotSupportedException">The backend of this system cannot see the requests (macOS, iOS).</exception>
     public void AddWebResourceRequestedFilter(string uri, CoreWebView2WebResourceContext resourceContext)
     {
         ArgumentNullException.ThrowIfNull(uri);
@@ -219,7 +219,7 @@ public class CoreWebView2 : IWebViewBackendClient
     /// the types of the objects that its members return.
     /// </param>
     /// <exception cref="ArgumentException">The type is not visible.</exception>
-    /// <exception cref="PlatformNotSupportedException">The backend of this system does not have it yet.</exception>
+    /// <exception cref="PlatformNotSupportedException">The backend of this system does not have it.</exception>
     [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The members of the object are found by reflection: keep them when trimming.")]
     public void AddHostObjectToScript(string name, object rawObject)
     {

@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
@@ -28,7 +27,6 @@ internal sealed unsafe partial class HostObject
     private const ushort VtVariant = 12;
 
     private static readonly Guid s_dispatch = new("00020400-0000-0000-c000-000000000046");
-    private static readonly ConcurrentDictionary<Type, Members> s_members = new();
     private static readonly void** s_methods = CreateMethods();
 
     private struct Instance
@@ -56,70 +54,21 @@ internal sealed unsafe partial class HostObject
     }
 #pragma warning restore CS0649
 
-    /// <summary>The members of a type that a page can use, by their ids: one more than the index.</summary>
-    [RequiresUnreferencedCode("The members of the object are found by reflection.")]
-    private sealed class Members
-    {
-        private readonly List<string> _names = [];
-        private readonly Dictionary<string, List<MemberInfo>> _byName = new(StringComparer.Ordinal);
-
-        internal Members(Type type)
-        {
-            foreach (MemberInfo member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance))
-            {
-                if (member.DeclaringType == typeof(object) || IsHidden(member) ||
-                    member is MethodInfo { IsSpecialName: true } or MethodInfo { IsGenericMethodDefinition: true } ||
-                    (member is MethodInfo method && method.GetBaseDefinition().DeclaringType == typeof(object)) ||
-                    (member is PropertyInfo property && property.GetIndexParameters().Length != 0) ||
-                    member is not (MethodInfo or PropertyInfo or FieldInfo))
-                {
-                    continue;
-                }
-
-                if (!_byName.TryGetValue(member.Name, out List<MemberInfo>? overloads))
-                {
-                    _byName.Add(member.Name, overloads = []);
-                    _names.Add(member.Name);
-                }
-
-                overloads.Add(member);
-            }
-        }
-
-        private static bool IsHidden(MemberInfo member) => member.GetCustomAttribute<HostObjectAttribute>() is { } own
-            ? !own.IsVisible
-            : member.GetCustomAttribute<ComVisibleAttribute>() is { Value: false };
-
-        // As COM of .NET: the case of the letters decides only between names that differ in nothing else.
-        internal int GetId(string name)
-        {
-            int index = _names.IndexOf(name);
-            return (index >= 0 ? index : _names.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))) + 1;
-        }
-
-        internal List<MemberInfo>? Find(int id) => id > 0 && id <= _names.Count ? _byName[_names[id - 1]] : null;
-    }
-
     private readonly object _value;
-    private readonly Members _all;
+    private readonly HostObjectMembers _all;
 
     private HostObject(object value)
     {
         _value = value;
-        _all = s_members.GetOrAdd(value.GetType(), static type => new Members(type));
+        _all = HostObjectMembers.Of(value.GetType());
     }
-
-    /// <summary>Whether a page may use objects of a type.</summary>
-    internal static bool IsVisible(Type type) => type.GetCustomAttribute<HostObjectAttribute>() is { } own
-        ? own.IsVisible
-        : (type.GetCustomAttribute<ComVisibleAttribute>(inherit: false) ?? type.Assembly.GetCustomAttribute<ComVisibleAttribute>()) is { Value: true };
 
     /// <summary>The IDispatch with one reference, which the caller releases.</summary>
     /// <exception cref="ArgumentException">The type is not visible.</exception>
     internal static nint Create(object value)
     {
         Type type = value.GetType();
-        if (!IsVisible(type))
+        if (!HostObjectMembers.IsVisible(type))
         {
             throw new ArgumentException($"A page can use only objects of types with [ComVisible(true)] or, for NativeAOT, [HostObject], which {type} does not have.", nameof(value));
         }
@@ -289,7 +238,7 @@ internal sealed unsafe partial class HostObject
             bool isCounted = false;
             foreach (MethodInfo method in members.OfType<MethodInfo>())
             {
-                if (TryBind(method.GetParameters(), arguments, out object?[] bound, ref isCounted))
+                if (HostObjectMembers.TryBind(method.GetParameters(), arguments, out object?[] bound, ref isCounted))
                 {
                     value = method.Invoke(_value, bound);
                     return method.ReturnType == typeof(void) ? Com.Ok : Write(value, result);
@@ -307,7 +256,7 @@ internal sealed unsafe partial class HostObject
                 return BadParameterCount;
             }
 
-            if (!TryConvert(arguments[0], type, out value))
+            if (!HostObjectMembers.TryConvert(arguments[0], type, out value))
             {
                 return TypeMismatch;
             }
@@ -336,91 +285,6 @@ internal sealed unsafe partial class HostObject
             FieldInfo field => Write(field.GetValue(_value), result),
             _ => MemberNotFound,
         };
-    }
-
-    private static bool TryBind(ParameterInfo[] parameters, object?[] arguments, out object?[] bound, ref bool isCounted)
-    {
-        bound = new object?[parameters.Length];
-        if (arguments.Length > parameters.Length || parameters.Skip(arguments.Length).Any(p => !p.IsOptional))
-        {
-            return false;
-        }
-
-        isCounted = true;
-        for (int i = 0; i < parameters.Length; i++)
-        {
-            if (i >= arguments.Length)
-            {
-                bound[i] = Type.Missing;
-            }
-            else if (parameters[i].ParameterType.IsByRef || !TryConvert(arguments[i], parameters[i].ParameterType, out bound[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool TryConvert(object? value, Type type, out object? converted)
-    {
-        converted = value;
-        Type? underlying = Nullable.GetUnderlyingType(type);
-        if (value == null)
-        {
-            return !type.IsValueType || underlying != null;
-        }
-
-        type = underlying ?? type;
-        if (type.IsInstanceOfType(value))
-        {
-            return true;
-        }
-
-        try
-        {
-            if (type.IsEnum)
-            {
-                converted = value is string name ? Enum.Parse(type, name) : Enum.ToObject(type, Convert.ToInt64(value, CultureInfo.InvariantCulture));
-                return true;
-            }
-
-            if (type.IsArray && value is object?[] items)
-            {
-                Type element = type.GetElementType()!;
-                Array array = Array.CreateInstanceFromArrayType(type, items.Length);
-                for (int i = 0; i < items.Length; i++)
-                {
-                    if (!TryConvert(items[i], element, out object? item))
-                    {
-                        return false;
-                    }
-
-                    array.SetValue(item, i);
-                }
-
-                converted = array;
-                return true;
-            }
-
-            // A number of a script is a double where it does not fit an int: it must not lose its fraction unnoticed.
-            if (value is double number && type.IsPrimitive && type != typeof(double) && type != typeof(float) && Math.Truncate(number) != number)
-            {
-                return false;
-            }
-
-            // Numbers among each other, and anything simple to a text; a text is no number.
-            if (value is IConvertible && (type == typeof(string) || (type.IsPrimitive || type == typeof(decimal)) && value is not (string or bool)))
-            {
-                converted = Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
-                return true;
-            }
-        }
-        catch (Exception e) when (e is FormatException or OverflowException or InvalidCastException or ArgumentException)
-        {
-        }
-
-        return false;
     }
 
     // What the script passed. False for what has no counterpart: an object or a function of the page.
@@ -532,7 +396,7 @@ internal sealed unsafe partial class HostObject
                 return ComVariant.Create(Convert.ToInt32(value, CultureInfo.InvariantCulture));
             case uint or long or ulong or float or double or decimal: // the numbers of a script
                 return ComVariant.Create(Convert.ToDouble(value, CultureInfo.InvariantCulture));
-            case IList list when !IsVisible(value.GetType()):
+            case IList list when !HostObjectMembers.IsVisible(value.GetType()):
                 return ToArray(list);
             default:
                 return ComVariant.CreateRaw(VarEnum.VT_DISPATCH, Create(value));

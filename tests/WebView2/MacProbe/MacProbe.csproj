@@ -9,6 +9,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../WindowsProbe/Features.cs" />
     <ProjectReference Include="../../../src/OpenAvalon.Web.WebView2.Core/OpenAvalon.Web.WebView2.Core.csproj" />
   </ItemGroup>
 </Project>

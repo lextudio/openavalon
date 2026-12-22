@@ -59,6 +59,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Media.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Media.Android.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.WebView.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.WebView.Android.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.WebView2.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/OpenAvalon.WebView2.Android.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.WebView2.Android.Features.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/OpenAvalon.WebView2.Android.Features.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.cs" Condition="'$(IsLibreWpfMobile)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.iOS.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.FileDialogs.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.FileDialogs.Android.cs" Visible="false" />

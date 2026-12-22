@@ -53,16 +53,20 @@ internal sealed class AppleWebViewBackendFactory : IWebViewBackendFactory
 /// <summary>One WKWebView as a subview of the host's view.</summary>
 [SupportedOSPlatform("macos")]
 [SupportedOSPlatform("ios")]
-internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
+internal sealed unsafe partial class AppleWebViewBackend : IWebViewBackend
 {
     private const string DelegateClassName = "OpenAvalonWebView2Delegate";
     private const string ContainerClassName = "OpenAvalonWebView2Container";
     private const string EdgeClassName = "OpenAvalonWebView2FocusEdge";
     private const string MessageHandlerName = "openAvalonWebView2";
+    private const string HostHandlerName = "openAvalonWebView2Host";
     private const nint AtDocumentStart = 0;
 
     // window.chrome.webview of WebView2, over WebKit's script message handler. Values cross as JSON text.
-    private const string BridgeScript = """
+    // A script calls an object of the host at once with prompt, the only function of a page that waits for the host; the token is
+    // known to this script alone.
+    private static readonly string s_hostToken = Guid.NewGuid().ToString("N");
+    private static readonly string s_bridgeScript = $$"""
         (function () {
           if (window.chrome && window.chrome.webview) return;
           const target = new EventTarget();
@@ -77,12 +81,17 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
           Object.defineProperty(webview, '__deliver', {
             value: json => target.dispatchEvent(new MessageEvent('message', { data: JSON.parse(json) })),
           });
+          const host = window.webkit.messageHandlers.openAvalonWebView2Host, prompt = window.prompt.bind(window);
+          const objects = {{WebViewHostObjects.Script}}(text => host.postMessage(text), text => prompt("{{s_hostToken}}", text));
+          webview.hostObjects = objects.hostObjects;
+          Object.defineProperty(webview, '__answer', { value: objects.answer });
           window.chrome = window.chrome || {};
           window.chrome.webview = webview;
         })();
         """;
 
     private static readonly ConcurrentDictionary<nint, WeakReference<AppleWebViewBackend>> s_views = new(); // by their delegate object
+    private static readonly string[] s_observedKeys = ["title", "URL", "loading"];
     private static nint s_delegateClass, s_containerClass, s_edgeClass;
 
     // The views at the two ends of the page in the key view loop of macOS, with the way they lead out.
@@ -99,6 +108,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     private Rectangle _bounds;
     private Rectangle? _clip;
     private bool _hasFocus;
+    private double _zoomFactor = 1;
     private string _source = "about:blank";
     private CoreWebView2Settings? _settings;
     private int _scriptId;
@@ -119,16 +129,11 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         nint configuration = Send(Send(Class("WKWebViewConfiguration"), Sel("alloc")), Sel("init"));
         _delegate = Send(Send(GetDelegateClass(), Sel("alloc")), Sel("init"));
         s_views[_delegate] = new WeakReference<AppleWebViewBackend>(this);
-        nint controller = Send(configuration, Sel("userContentController"));
-        Send(controller, Sel("addScriptMessageHandler:name:"), _delegate, NSString(MessageHandlerName));
-        AddUserScript(controller, BridgeScript);
-        _view = SendInitWithFrame(Send(Class("WKWebView"), Sel("alloc")), Sel("initWithFrame:configuration:"), default, configuration);
+        // Off on iOS. The host decides about new windows (NewWindowRequested), as with WebView2.
+        SendVoidBool(Send(configuration, Sel("preferences")), Sel("setJavaScriptCanOpenWindowsAutomatically:"), 1);
+        _view = CreateView(configuration, _delegate);
         SendVoid(configuration, Sel("release"));
-        Send(_view, Sel("setNavigationDelegate:"), _delegate);
-        Send(_view, Sel("setUIDelegate:"), _delegate);
-        SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("title"), 0, 0);
-        SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("URL"), 0, 0);
-        SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString("loading"), 0, 0);
+        ObserveView();
 
         _container = SendInitWithFrame(Send(GetContainerClass(), Sel("alloc")), Sel("initWithFrame:"), default);
         if (Responds(_container, "setClipsToBounds:"))
@@ -141,16 +146,59 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             WatchKeys(this);
             _backward = AddEdge(forward: false);
             _forward = AddEdge(forward: true);
-            Send(_container, Sel("addSubview:"), _view);
+        }
+
+        PutView();
+        Attach();
+    }
+
+    // A web view that reports to a delegate, with one reference. The configuration may be that of another page.
+    private static nint CreateView(nint configuration, nint handler)
+    {
+        nint controller = Send(configuration, Sel("userContentController"));
+        Send(controller, Sel("addScriptMessageHandler:name:"), handler, NSString(MessageHandlerName));
+        Send(controller, Sel("addScriptMessageHandler:name:"), handler, NSString(HostHandlerName));
+        AddUserScript(controller, s_bridgeScript);
+        nint view = SendInitWithFrame(Send(Class("WKWebView"), Sel("alloc")), Sel("initWithFrame:configuration:"), default, configuration);
+        Send(view, Sel("setNavigationDelegate:"), handler);
+        Send(view, Sel("setUIDelegate:"), handler);
+        return view;
+    }
+
+    private static void ReleaseView(nint view)
+    {
+        // The content controller holds the handler until it is taken out.
+        nint controller = Send(Send(view, Sel("configuration")), Sel("userContentController"));
+        SendVoid(controller, Sel("removeScriptMessageHandlerForName:"), NSString(MessageHandlerName));
+        SendVoid(controller, Sel("removeScriptMessageHandlerForName:"), NSString(HostHandlerName));
+        SendVoid(view, Sel("removeFromSuperview"));
+        SendVoid(view, Sel("release"));
+    }
+
+    private void ObserveView()
+    {
+        foreach (string key in s_observedKeys)
+        {
+            SendVoid(_view, Sel("addObserver:forKeyPath:options:context:"), _delegate, NSString(key), 0, 0);
+        }
+    }
+
+    private static void UnobserveView(nint view, nint observer)
+    {
+        foreach (string key in s_observedKeys)
+        {
+            SendVoid(view, Sel("removeObserver:forKeyPath:"), observer, NSString(key));
+        }
+    }
+
+    private void PutView()
+    {
+        Send(_container, Sel("addSubview:"), _view);
+        if (_forward != 0)
+        {
             Send(_view, Sel("setNextKeyView:"), _forward);
             Send(_backward, Sel("setNextKeyView:"), _view);
         }
-        else
-        {
-            Send(_container, Sel("addSubview:"), _view);
-        }
-
-        Attach();
     }
 
     private nint AddEdge(bool forward)
@@ -354,9 +402,25 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     public Task<string> ExecuteScriptAsync(string script)
     {
         using var pool = new Pool();
-        var completion = new ScriptCompletion();
-        Send(View, Sel("evaluateJavaScript:completionHandler:"), NSString(script), completion.Start());
-        return completion.Task;
+        nint view = View;
+        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Send(view, Sel("evaluateJavaScript:completionHandler:"), NSString(script), OnceBlock((result, error) =>
+        {
+            string json = "null";
+            try
+            {
+                // As WebView2: a script that throws, and a value JSON cannot hold, give null.
+                if (error == 0)
+                {
+                    json = ToJson(result);
+                }
+            }
+            finally
+            {
+                answer.TrySetResult(json);
+            }
+        }));
+        return answer.Task;
     }
 
     public Task<string> AddDocumentCreatedScriptAsync(string script)
@@ -379,7 +443,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         using var pool = new Pool();
         nint controller = UserContentController;
         SendVoid(controller, Sel("removeAllUserScripts"));
-        AddUserScript(controller, BridgeScript);
+        AddUserScript(controller, s_bridgeScript);
         foreach (string script in _documentScripts.Values)
         {
             AddUserScript(controller, script);
@@ -407,6 +471,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     {
         using var pool = new Pool();
         _settings = settings;
+        _hostObjects.IsAllowed = settings.AreHostObjectsAllowed;
         nint view = View;
         Send(view, Sel("setCustomUserAgent:"), settings.UserAgent.Length == 0 ? 0 : NSString(settings.UserAgent));
         if (Responds(view, "setInspectable:"))
@@ -473,6 +538,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
 
     public void SetZoomFactor(double zoomFactor)
     {
+        _zoomFactor = zoomFactor;
         nint view = View;
         if (Responds(view, "setPageZoom:"))
         {
@@ -584,24 +650,15 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             SendVoid(view, Sel("stopLoading"));
             if (handler != 0)
             {
-                SendVoid(view, Sel("removeObserver:forKeyPath:"), handler, NSString("title"));
-                SendVoid(view, Sel("removeObserver:forKeyPath:"), handler, NSString("URL"));
-                SendVoid(view, Sel("removeObserver:forKeyPath:"), handler, NSString("loading"));
-                // The content controller holds the handler until it is taken out.
-                SendVoid(Send(Send(view, Sel("configuration")), Sel("userContentController")),
-                    Sel("removeScriptMessageHandlerForName:"), NSString(MessageHandlerName));
-            }
-
-            if (handler != 0)
-            {
+                CancelDownloads();
+                UnobserveView(view, handler);
                 Detach(handler); // stops observing the window before the delegate goes
             }
 
             s_edges.TryRemove(_forward, out _);
             s_edges.TryRemove(_backward, out _);
             s_keyWatchers.RemoveAll(watcher => !watcher.TryGetTarget(out AppleWebViewBackend? backend) || backend == this);
-            SendVoid(view, Sel("removeFromSuperview"));
-            SendVoid(view, Sel("release"));
+            ReleaseView(view);
             SendVoid(_container, Sel("removeFromSuperview"));
             SendVoid(_container, Sel("release"));
             _container = _forward = _backward = 0;
@@ -795,6 +852,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&OnScriptMessage, "v@:@@");
         AddMethod(type, Sel("observeValueForKeyPath:ofObject:change:context:"),
             (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&OnValueChanged, "v@:@@@^v");
+        AddFeatureMethods(type);
         nint protocol = GetProtocol("WKScriptMessageHandler");
         if (protocol != 0)
         {
@@ -822,18 +880,8 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
 
         s_isWatchingKeys = true;
         const nint KeyUpMask = 1 << 11, FlagsChangedMask = 1 << 12;
-        const int IsGlobal = 1 << 28; // the system neither copies nor frees the block
-        nuint* descriptor = (nuint*)NativeMemory.Alloc(2, (nuint)sizeof(nuint));
-        (descriptor[0], descriptor[1]) = (0, (nuint)sizeof(Block));
-        Block* block = (Block*)NativeMemory.Alloc((nuint)sizeof(Block)); // for the life of the process
-        *block = new Block
-        {
-            Type = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteGlobalBlock"),
-            Flags = IsGlobal,
-            Invoke = (nint)(delegate* unmanaged<nint, nint, nint>)&OnKeyEvent,
-            Descriptor = (nint)descriptor,
-        };
-        Send(Class("NSEvent"), Sel("addLocalMonitorForEventsMatchingMask:handler:"), KeyUpMask | FlagsChangedMask, (nint)block);
+        nint block = GlobalBlock((nint)(delegate* unmanaged<nint, nint, nint>)&OnKeyEvent);
+        Send(Class("NSEvent"), Sel("addLocalMonitorForEventsMatchingMask:handler:"), KeyUpMask | FlagsChangedMask, block);
     }
 
     [UnmanagedCallersOnly]
@@ -945,33 +993,37 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             ? view
             : null;
 
-    // As with WebView2, where the events come through COM, an exception of a handler does not reach the system.
-    private static void Report(Exception e) => Trace.TraceError("WebView2: an event handler failed. " + e);
-
     [UnmanagedCallersOnly]
     private static void DecideAction(nint self, nint command, nint view, nint action, nint preferences, nint decision)
     {
+        if (s_newWindows.TryGetValue(self, out NewWindow? window))
+        {
+            window.Hold(action, preferences, decision); // until the host has said where the page is shown
+            return;
+        }
+
+        // Here and below, the block must be called exactly once.
+        ((delegate* unmanaged<nint, nint, nint, void>)((Block*)decision)->Invoke)(decision, Decide(self, action, preferences), preferences);
+    }
+
+    private static nint Decide(nint self, nint action, nint preferences)
+    {
         const nint LinkActivated = 0, FormSubmitted = 1;
-        bool allow = false;
+        const nint Cancel = 0, Allow = 1, Download = 2;
         try
         {
             nint frame = Send(action, Sel("targetFrame"));
-            if (frame == 0)
+            if (Responds(action, "shouldPerformDownload") && SendBool(action, Sel("shouldPerformDownload")) != 0)
             {
-                // A new window. The page stays where it is.
-                nint url = Send(Send(action, Sel("request")), Sel("URL"));
-                bool isUserInitiated = SendNInt(action, Sel("navigationType")) == LinkActivated;
-                if (Find(self) is { } owner && UrlToString(url) is { } address &&
-                    !owner._client.NewWindowRequested(address, isUserInitiated) && isUserInitiated)
-                {
-                    OpenExternally(url, address);
-                }
+                return Download; // a link that says so
             }
-            else if (SendBool(frame, Sel("isMainFrame")) == 0)
+
+            if (frame == 0 || SendBool(frame, Sel("isMainFrame")) == 0)
             {
-                allow = true;
+                return Allow; // for a new window, OnCreateWindow comes next
             }
-            else if (Find(self) is { } backend)
+
+            if (Find(self) is { } backend)
             {
                 // The page's own scripts only: those of the host run either way.
                 if (Responds(preferences, "setAllowsContentJavaScript:"))
@@ -980,7 +1032,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
                 }
 
                 string uri = UrlToString(Send(Send(action, Sel("request")), Sel("URL"))) ?? "about:blank";
-                allow = backend.OnNavigationAction(uri, SendNInt(action, Sel("navigationType")) is LinkActivated or FormSubmitted);
+                return backend.OnNavigationAction(uri, SendNInt(action, Sel("navigationType")) is LinkActivated or FormSubmitted) ? Allow : Cancel;
             }
         }
         catch (Exception e)
@@ -988,8 +1040,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             Report(e);
         }
 
-        // Here and below, the block must be called exactly once.
-        ((delegate* unmanaged<nint, nint, nint, void>)((Block*)decision)->Invoke)(decision, allow ? 1 : 0, preferences);
+        return Cancel;
     }
 
     // What a web browser shows only: a link must not start another program through another scheme.
@@ -1014,6 +1065,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     [UnmanagedCallersOnly]
     private static void DecideResponse(nint self, nint command, nint view, nint response, nint decision)
     {
+        nint policy = 1; // allow
         try
         {
             nint answer = Send(response, Sel("response"));
@@ -1021,13 +1073,18 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             {
                 backend._httpStatus = (int)SendNInt(answer, Sel("statusCode"));
             }
+
+            if (IsDownload(response, answer))
+            {
+                policy = 2;
+            }
         }
         catch (Exception e)
         {
             Report(e);
         }
 
-        ((delegate* unmanaged<nint, nint, void>)((Block*)decision)->Invoke)(decision, 1);
+        ((delegate* unmanaged<nint, nint, void>)((Block*)decision)->Invoke)(decision, policy);
     }
 
     [UnmanagedCallersOnly]
@@ -1053,6 +1110,12 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
             return;
         }
 
+        if (ObjC.ToString(Send(message, Sel("name"))) == HostHandlerName)
+        {
+            backend.OnHostMessage(json);
+            return;
+        }
+
         string source = UrlToString(Send(Send(Send(message, Sel("frameInfo")), Sel("request")), Sel("URL"))) ?? backend._source;
         backend._client.WebMessageReceived(source, json);
     });
@@ -1064,6 +1127,10 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         if (path == "firstResponder")
         {
             backend.UpdateFocus();
+        }
+        else if (path == ProgressKey)
+        {
+            backend.OnDownloadProgress(target);
         }
         else if (path == "title")
         {
@@ -1115,8 +1182,11 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     {
         nint pool = PushPool();
         string? result = null;
-        Run(self, backend => result = backend.ShowDialog(
-            CoreWebView2ScriptDialogKind.Prompt, ObjC.ToString(text) ?? string.Empty, ObjC.ToString(defaultText) ?? string.Empty));
+        Run(self, backend =>
+        {
+            string message = ObjC.ToString(text) ?? string.Empty, input = ObjC.ToString(defaultText) ?? string.Empty;
+            result = message == s_hostToken ? backend.OnHostCall(input) : backend.ShowDialog(CoreWebView2ScriptDialogKind.Prompt, message, input);
+        });
         ((delegate* unmanaged<nint, nint, void>)((Block*)completed)->Invoke)(completed, result == null ? 0 : NSString(result));
         PopPool(pool);
     }
@@ -1186,107 +1256,40 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         }
     }
 
-    /// <summary>A script that runs, and the block that takes its result.</summary>
-    private sealed class ScriptCompletion
+    private static string ToJson(nint value)
     {
-        private const int IsGlobal = 1 << 28; // the system neither copies nor frees such a block
-        private const nint FragmentsAllowed = 1 << 2, WithoutEscapingSlashes = 1 << 3;
-
-        // The system may look at a block after it has called it. Blocks are therefore used again and never freed.
-        // Used on the main thread only, where scripts start and complete.
-        private static readonly Stack<nint> s_free = new();
-        private static readonly Dictionary<nint, ScriptCompletion> s_running = [];
-        private static nint s_descriptor;
-
-        private readonly TaskCompletionSource<string> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        internal Task<string> Task => _result.Task;
-
-        internal nint Start()
+        const nint FragmentsAllowed = 1 << 2, WithoutEscapingSlashes = 1 << 3;
+        if (value == 0 || IsKind(value, "NSNull"))
         {
-            if (!s_free.TryPop(out nint block))
-            {
-                if (s_descriptor == 0)
-                {
-                    nuint* descriptor = (nuint*)NativeMemory.Alloc(2, (nuint)sizeof(nuint));
-                    (descriptor[0], descriptor[1]) = (0, (nuint)sizeof(Block));
-                    s_descriptor = (nint)descriptor;
-                }
-
-                block = (nint)NativeMemory.Alloc((nuint)sizeof(Block));
-                *(Block*)block = new Block
-                {
-                    Type = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteGlobalBlock"),
-                    Flags = IsGlobal,
-                    Invoke = (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnCompleted,
-                    Descriptor = s_descriptor,
-                };
-            }
-
-            s_running.Add(block, this);
-            return block;
+            return "null";
         }
 
-        [UnmanagedCallersOnly]
-        private static void OnCompleted(nint block, nint result, nint error)
+        if (IsKind(value, "NSNumber"))
         {
-            if (!s_running.Remove(block, out ScriptCompletion? completion))
-            {
-                return;
-            }
-
-            s_free.Push(block);
-            string json = "null";
-            try
-            {
-                // As WebView2: a script that throws, and a value JSON cannot hold, give null.
-                if (error == 0)
-                {
-                    json = ToJson(result);
-                }
-            }
-            catch (Exception e)
-            {
-                Report(e);
-            }
-
-            completion._result.TrySetResult(json);
-        }
-
-        private static string ToJson(nint value)
-        {
-            if (value == 0 || IsKind(value, "NSNull"))
+            // NSJSONSerialization raises an Objective-C exception for these.
+            if (!double.IsFinite(SendDouble(value, Sel("doubleValue"))))
             {
                 return "null";
             }
-
-            if (IsKind(value, "NSNumber"))
-            {
-                // NSJSONSerialization raises an Objective-C exception for these.
-                if (!double.IsFinite(SendDouble(value, Sel("doubleValue"))))
-                {
-                    return "null";
-                }
-            }
-            else if (IsKind(value, "NSArray") || IsKind(value, "NSDictionary"))
-            {
-                if (SendBool(Class("NSJSONSerialization"), Sel("isValidJSONObject:"), value) == 0)
-                {
-                    return "null";
-                }
-            }
-            else if (!IsKind(value, "NSString"))
-            {
-                return "null"; // a date
-            }
-
-            nint data = Send(Class("NSJSONSerialization"), Sel("dataWithJSONObject:options:error:"), value, FragmentsAllowed | WithoutEscapingSlashes, 0);
-            if (data == 0)
+        }
+        else if (IsKind(value, "NSArray") || IsKind(value, "NSDictionary"))
+        {
+            if (SendBool(Class("NSJSONSerialization"), Sel("isValidJSONObject:"), value) == 0)
             {
                 return "null";
             }
-
-            return Marshal.PtrToStringUTF8(Send(data, Sel("bytes")), (int)SendNInt(data, Sel("length"))) ?? "null";
         }
+        else if (!IsKind(value, "NSString"))
+        {
+            return "null"; // a date
+        }
+
+        nint data = Send(Class("NSJSONSerialization"), Sel("dataWithJSONObject:options:error:"), value, FragmentsAllowed | WithoutEscapingSlashes, 0);
+        if (data == 0)
+        {
+            return "null";
+        }
+
+        return Marshal.PtrToStringUTF8(Send(data, Sel("bytes")), (int)SendNInt(data, Sel("length"))) ?? "null";
     }
 }

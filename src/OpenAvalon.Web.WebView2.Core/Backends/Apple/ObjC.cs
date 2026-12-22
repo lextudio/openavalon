@@ -8,6 +8,8 @@ internal static unsafe partial class ObjC
     private const string Library = "/usr/lib/libobjc.A.dylib";
     internal const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
 
+    private const string SystemLibrary = "/usr/lib/libSystem.B.dylib";
+
     /// <summary>The beginning of each Objective-C block.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct Block
@@ -31,6 +33,79 @@ internal static unsafe partial class ObjC
         }
 
         public void Dispose() => PopPool(_pool);
+    }
+
+    /// <summary>
+    /// A block that the system calls once, on the main thread, with up to two arguments. The system may look at a block after it
+    /// has called it: they are therefore used again and never freed.
+    /// </summary>
+    internal static nint OnceBlock(Action<nint, nint> called)
+    {
+        if (!s_freeBlocks.TryPop(out nint block))
+        {
+            block = GlobalBlock((nint)(delegate* unmanaged<nint, nint, nint, void>)&OnBlockCalled);
+        }
+
+        s_waitingBlocks.Add(block, called);
+        return block;
+    }
+
+    private static readonly Stack<nint> s_freeBlocks = new();
+    private static readonly Dictionary<nint, Action<nint, nint>> s_waitingBlocks = [];
+
+    [UnmanagedCallersOnly]
+    private static void OnBlockCalled(nint block, nint first, nint second)
+    {
+        if (!s_waitingBlocks.Remove(block, out Action<nint, nint>? called))
+        {
+            return;
+        }
+
+        s_freeBlocks.Push(block);
+        try
+        {
+            called(first, second);
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+    }
+
+    /// <summary>A block for the life of the process, which the system neither copies nor frees.</summary>
+    internal static nint GlobalBlock(nint function)
+    {
+        const int IsGlobal = 1 << 28;
+        nuint* descriptor = (nuint*)NativeMemory.Alloc(2, (nuint)sizeof(nuint));
+        (descriptor[0], descriptor[1]) = (0, (nuint)sizeof(Block));
+        Block* block = (Block*)NativeMemory.Alloc((nuint)sizeof(Block));
+        *block = new Block
+        {
+            Type = NativeLibrary.GetExport(NativeLibrary.Load(SystemLibrary), "_NSConcreteGlobalBlock"),
+            Flags = IsGlobal,
+            Invoke = function,
+            Descriptor = (nint)descriptor,
+        };
+        return (nint)block;
+    }
+
+    // As with WebView2, where the events come through COM, an exception of a handler does not reach the system.
+    internal static void Report(Exception e) => System.Diagnostics.Trace.TraceError("WebView2: an event handler failed. " + e);
+
+    /// <summary>Calls a block of the system that takes one argument, or none.</summary>
+    internal static void Call(nint block, nint argument) => ((delegate* unmanaged<nint, nint, void>)((Block*)block)->Invoke)(block, argument);
+
+    /// <summary>A block of the system for a call after the method that got it has returned; <see cref="CallCopy"/> frees it.</summary>
+    [LibraryImport(SystemLibrary, EntryPoint = "_Block_copy")]
+    internal static partial nint CopyBlock(nint block);
+
+    [LibraryImport(SystemLibrary, EntryPoint = "_Block_release")]
+    internal static partial void ReleaseBlock(nint block);
+
+    internal static void CallCopy(nint block, nint argument)
+    {
+        Call(block, argument);
+        ReleaseBlock(block);
     }
 
     internal static nint Class(string name) => GetClass(name);
@@ -124,6 +199,12 @@ internal static unsafe partial class ObjC
     internal static partial nint SendNInt(nint receiver, nint selector);
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")]
+    internal static partial nint SendDate(nint receiver, nint selector, double seconds);
+
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")]
+    internal static partial long SendLong(nint receiver, nint selector);
+
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")]
     internal static partial double SendDouble(nint receiver, nint selector);
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")]
@@ -140,6 +221,9 @@ internal static unsafe partial class ObjC
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")]
     internal static partial void SendVoid(nint receiver, nint selector, nint first, nint second);
+
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")]
+    internal static partial void SendVoid(nint receiver, nint selector, nint first, nint second, nint third);
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")]
     internal static partial void SendVoid(nint receiver, nint selector, nint first, nint second, nint third, nint fourth);

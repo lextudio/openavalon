@@ -356,9 +356,26 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
             public override bool ShouldOverrideUrlLoading(AndroidWebView? view, IWebResourceRequest? request)
             {
                 if (request?.Url is { } address) OpenExternally(address);
-                view?.Post(view.Destroy);
+                End(view);
                 return true;
             }
+
+            // Else the system ends the application.
+            public override bool OnRenderProcessGone(AndroidWebView? view, RenderProcessGoneDetail? detail)
+            {
+                End(view);
+                return true;
+            }
+
+            // View.Post waits until the view is in a window, which this one never is.
+            private void End(AndroidWebView? view)
+            {
+                if (_isDone || view == null) return;
+                _isDone = true;
+                new Handler(Looper.MainLooper!).Post(view.Destroy);
+            }
+
+            private bool _isDone;
         }
     }
 
@@ -427,6 +444,9 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
         /// before those of the page may hold it. The function shows no token to a page that prints it.
         /// </summary>
         internal string GetNotifyFunction() => $$"""((bridge, token) => text => { bridge.call(token + text); })(window["{{_name}}"], "{{_token}}n")""";
+
+        /// <summary>A JavaScript expression as <see cref="GetNotifyFunction"/>, of a function that waits for the answer to its text.</summary>
+        internal string GetAskFunction() => $$"""((bridge, token) => text => bridge.call(token + text) ?? null)(window["{{_name}}"], "{{_token}}c\n")""";
 
         internal string? Evaluate(AndroidWebView view, string script)
         {
@@ -520,15 +540,49 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
     }
 
     /// <summary>
-    /// Runs a script in each page before those of the page. The Android SDK has no method for it: this does what the
-    /// androidx.webkit library does (WebViewCompat.addDocumentStartJavaScript), without adding that library to each application.
+    /// Runs a script in each page before those of the page, and reads cookies. The Android SDK has no method for it: this does what
+    /// the androidx.webkit library does (WebViewCompat.addDocumentStartJavaScript), without adding that library to each application.
     /// The WebView package offers its newer functions to it through interfaces with fixed names.
     /// </summary>
     internal static class DocumentStartScript
     {
         private const string Feature = "DOCUMENT_START_SCRIPT:1";
 
+        private const string CookieFeature = "GET_COOKIE_INFO";
+
         internal static bool TryAdd(AndroidWebView view, string script) => Add(view, script) != null;
+
+        /// <summary>The cookies sent to an address as the headers that set them. Null: this version of the WebView cannot tell.</summary>
+        internal static IReadOnlyList<string>? GetCookies(string url)
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(28)) return null;
+            try
+            {
+                Java.Lang.ClassLoader loader = AndroidWebView.WebViewClassLoader;
+                Java.Lang.Object factory = GetFactory(loader);
+                if (!HasFeature(loader, factory, CookieFeature)) return null;
+                Java.Lang.Object converter = Call(loader, factory, "WebViewProviderFactoryBoundaryInterface", "getWebkitToCompatConverter")!;
+                Java.Lang.Object manager = Call(loader, converter, "WebkitToCompatConverterBoundaryInterface", "convertCookieManager", CookieManager.Instance!)!;
+                using var address = new Java.Lang.String(url);
+                using var list = Call(loader, manager, "WebViewCookieManagerBoundaryInterface", "getCookieInfo", address)?.JavaCast<Java.Util.IList>();
+                var cookies = new List<string>();
+                for (int i = 0; i < (list?.Size() ?? 0); i++) cookies.Add(list!.Get(i)!.ToString()!);
+                return cookies;
+            }
+            catch (Exception e) when (e is Java.Lang.Throwable or InvalidCastException or NullReferenceException or InvalidOperationException)
+            {
+                Android.Util.Log.Warn("LibreWPF", "WebView2: the attributes of the cookies are not known. " + e.Message);
+                return null;
+            }
+        }
+
+        private static Java.Lang.Object GetFactory(Java.Lang.ClassLoader loader) =>
+            Java.Lang.Class.ForName("org.chromium.support_lib_glue.SupportLibReflectionUtil", false, loader)!
+                .GetDeclaredMethod("createWebViewProviderFactory")!.Invoke(null)!;
+
+        private static bool HasFeature(Java.Lang.ClassLoader loader, Java.Lang.Object factory, string feature) =>
+            Call(loader, factory, "WebViewProviderFactoryBoundaryInterface", "getSupportedFeatures") is { } features &&
+            JNIEnv.GetArray<string>(features.Handle)?.Contains(feature) == true;
 
         /// <summary>For <see cref="Remove"/>. Null: this version of the WebView cannot do it.</summary>
         internal static Java.Lang.Object? Add(AndroidWebView view, string script)
@@ -537,10 +591,8 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
             try
             {
                 Java.Lang.ClassLoader loader = AndroidWebView.WebViewClassLoader;
-                Java.Lang.Class glue = Java.Lang.Class.ForName("org.chromium.support_lib_glue.SupportLibReflectionUtil", false, loader)!;
-                Java.Lang.Object factory = glue.GetDeclaredMethod("createWebViewProviderFactory")!.Invoke(null)!;
-                Java.Lang.Object? features = Call(loader, factory, "WebViewProviderFactoryBoundaryInterface", "getSupportedFeatures");
-                if (features == null || JNIEnv.GetArray<string>(features.Handle)?.Contains(Feature) != true) return null;
+                Java.Lang.Object factory = GetFactory(loader);
+                if (!HasFeature(loader, factory, Feature)) return null;
                 Java.Lang.Object provider = Call(loader, factory, "WebViewProviderFactoryBoundaryInterface", "createWebView", view)!;
                 using var origins = Java.Lang.Object.GetObject<Java.Lang.Object>(JNIEnv.NewArray(new[] { "*" }), JniHandleOwnership.TransferLocalRef)!;
                 using var text = new Java.Lang.String(script);

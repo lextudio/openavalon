@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 
 // The acceptance run of the WKWebView backend: a window that is never shown, a web server on this machine, and
 // checks of what the WebView2 API reports. Prints one line per check; the exit code is the number of failures.
-// The main thread's run loop is pumped by hand, so nothing here awaits.
+// The main thread's run loop is pumped by hand; what is awaited goes on there (Loop).
 internal static partial class Program
 {
     private static readonly List<string> s_log = [];
@@ -22,6 +22,7 @@ internal static partial class Program
             return 1;
         }
 
+        SynchronizationContext.SetSynchronizationContext(s_loop);
         using var server = new Server();
         nint window = CreateWindow();
         CoreWebView2Environment environment = Wait(CoreWebView2Environment.CreateAsync());
@@ -177,6 +178,30 @@ internal static partial class Program
         Pump(() => windows.Count > 0, 5);
         Check("new window", windows.SequenceEqual(["/missing"]) && webView.Source == server.Url + "a", Join(windows) + " | " + webView.Source);
 
+        // What WindowsProbe checks too. A page asks for permissions only while it is seen; the
+        // screen may be locked.
+        SendPolicy(FindWebView(Send(Send(window, Sel("contentView")), Sel("subviews"))), Sel("_setWindowOcclusionDetectionEnabled:"), 0);
+        SendVoid(window, Sel("orderFrontRegardless"));
+        Pump(() => webView.ExecuteScript("document.visibilityState") == "\"visible\"", 3);
+        UseMockCamera(Send(Send(window, Sel("contentView")), Sel("subviews")));
+        webView.Settings.AreHostObjectsAllowed = true;
+        string folder = Directory.CreateTempSubdirectory("macprobe").FullName;
+        var features = Features.RunAsync(environment, webView, window, server.Url, folder, Check);
+        Pump(() => features.IsCompleted, 120);
+        Check("features", features.IsCompletedSuccessfully, features.Exception?.ToString() ?? "not finished");
+        Directory.Delete(folder, true);
+
+        // The process of the page ends, and a new one takes over.
+        CoreWebView2ProcessFailedKind? failed = null;
+        webView.ProcessFailed += (_, e) => failed = e.ProcessFailedKind;
+        Navigate(() => webView.Navigate(server.Url + "a"));
+        int process = SendInt(FindWebView(Send(Send(window, Sel("contentView")), Sel("subviews"))), Sel("_webProcessIdentifier"));
+        if (process > 0) System.Diagnostics.Process.GetProcessById(process).Kill();
+        Pump(() => failed != null);
+        Check("the process of the page ends", failed == CoreWebView2ProcessFailedKind.RenderProcessExited, failed?.ToString());
+        Navigate(() => webView.Reload());
+        Check("reload after that", webView.ExecuteScript("document.title") == "\"A\"", webView.ExecuteScript("document.title"));
+
         // Into another window, where it goes on.
         nint second = CreateWindow();
         controller.ParentWindow = second;
@@ -237,8 +262,45 @@ internal static partial class Program
         DateTime end = DateTime.UtcNow.AddSeconds(seconds);
         while (!done() && DateTime.UtcNow < end)
         {
+            s_loop.Run();
             CFRunLoopRunInMode(s_defaultMode, 0.02, 1);
         }
+    }
+
+    private static readonly Loop s_loop = new();
+
+    private sealed class Loop : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<(SendOrPostCallback, object?)> _queue = new();
+
+        public override void Post(SendOrPostCallback callback, object? state) => _queue.Enqueue((callback, state));
+
+        internal void Run()
+        {
+            while (_queue.TryDequeue(out (SendOrPostCallback Callback, object? State) next)) next.Callback(next.State);
+        }
+    }
+
+    // The web view lies in a container, the only view in the window.
+    private static nint FindWebView(nint views)
+    {
+        nint inner = Send(Send(views, Sel("firstObject")), Sel("subviews"));
+        for (nint i = 0; i < Send(inner, Sel("count")); i++)
+        {
+            nint view = Send(inner, Sel("objectAtIndex:"), i);
+            if (SendBool(view, Sel("isKindOfClass:"), GetClass("WKWebView")) != 0) return view;
+        }
+
+        return 0;
+    }
+
+    // WebKit's own for tests: no camera is used, and the system asks nobody.
+    private static void UseMockCamera(nint views)
+    {
+        nint preferences = Send(Send(FindWebView(views), Sel("configuration")), Sel("preferences"));
+        SendPolicy(preferences, Sel("_setMockCaptureDevicesEnabled:"), 1);
+        SendPolicy(preferences, Sel("_setMediaDevicesEnabled:"), 1);
+        SendPolicy(preferences, Sel("_setMockCaptureDevicesPromptEnabled:"), 1);
     }
 
     private sealed class Server : IDisposable
@@ -266,6 +328,8 @@ internal static partial class Program
                         "/missing" => "<title>Missing</title><p>404</p>",
                         "/echo" => $"{context.Request.HttpMethod} {context.Request.Headers["X-Probe"]} " +
                             new StreamReader(context.Request.InputStream).ReadToEnd(),
+                        "/cookie" => context.Request.Headers["Cookie"] ?? "",
+                        "/file" => new string(' ', 100000),
                         _ => "<title>Other</title>",
                     };
                     if (path == "/redirect")
@@ -280,11 +344,17 @@ internal static partial class Program
                     }
 
                     byte[] bytes = Encoding.UTF8.GetBytes(body);
-                    context.Response.ContentType = "text/html; charset=utf-8";
+                    context.Response.ContentType = path == "/file" ? "application/octet-stream" : "text/html; charset=utf-8";
+                    if (path == "/file") context.Response.AddHeader("Content-Disposition", "attachment; filename=probe.bin");
                     context.Response.ContentLength64 = bytes.Length;
                     try
                     {
-                        await context.Response.OutputStream.WriteAsync(bytes);
+                        for (int start = 0; start < bytes.Length; start += 25000)
+                        {
+                            await context.Response.OutputStream.WriteAsync(bytes.AsMemory(start, Math.Min(25000, bytes.Length - start)));
+                            if (path == "/file") await Task.Delay(300); // long enough to report how far it is
+                        }
+
                         context.Response.Close();
                     }
                     catch (Exception)
@@ -341,6 +411,18 @@ internal static partial class Program
 
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial nint Send(nint receiver, nint selector);
+
+    [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static partial nint Send(nint receiver, nint selector, nint argument);
+
+    [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static partial byte SendBool(nint receiver, nint selector, nint argument);
+
+    [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static partial int SendInt(nint receiver, nint selector);
+
+    [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static partial void SendVoid(nint receiver, nint selector);
 
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial byte SendPolicy(nint receiver, nint selector, nint policy);

@@ -3,7 +3,8 @@
 `src/OpenAvalon.Web.WebView2.Core`, `.Wpf` and `.WinForms` came from `lextudio/WebView2Core` at `3b0d994`, with these.
 
 - `CoreTests`: the API over a fake engine. `dotnet test tests/WebView2/CoreTests`.
-- `MacProbe`: WKWebView in a window that is never shown (macOS), against a web server on the same machine.
+- `MacProbe`: WKWebView in a window (macOS), against a web server on the same machine. It is shown for the permissions only. The
+  checks of cookies, permissions, downloads, objects of the host and new windows are those of `WindowsProbe` (`Features.cs`).
 - `WindowsProbe`: the WebView2 runtime in a plain window (Windows), also with `dotnet publish -r win-x64 -p:PublishAot=true`.
 - `WpfProbe`: the WebView2 control and WPF's `WebBrowser` on the same engine, in a real window.
 - `WinFormsProbe`: the same for Windows Forms, with Tab, Shift+Tab and clicks through the system's event queue (it is the

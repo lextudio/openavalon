@@ -174,6 +174,7 @@ internal static class Checks
             panel.Children.Add(control);
             await Task.Delay(400);
 
+            await CheckFeatures(page, panel, server, Navigate);
             await CheckWebBrowser(panel, server);
         }
         catch (Exception e)
@@ -182,6 +183,186 @@ internal static class Checks
         }
 
         Console.WriteLine($"WEBVIEW2HELLO done, {Failures} failed");
+    }
+
+    /// <summary>Cookies, objects of the host, requests, permissions, downloads and new windows.</summary>
+    private static async Task CheckFeatures(CoreWebView2 page, DockPanel panel, Server server, Func<Action, Task<string>> navigate)
+    {
+        // Runs an asynchronous script and gives what it returns.
+        async Task<string> Ask(string script)
+        {
+            string? answer = null;
+            void Received(object? sender, CoreWebView2WebMessageReceivedEventArgs e) => answer ??= e.WebMessageAsJson;
+            page.WebMessageReceived += Received;
+            await page.ExecuteScriptAsync($"(async () => {{ try {{ return await (async () => {{ {script} }})(); }} catch (e) {{ return 'error ' + e; }} }})().then(v => chrome.webview.postMessage(v ?? null)); 0");
+            await Until(() => answer != null);
+            page.WebMessageReceived -= Received;
+            return answer ?? "no answer";
+        }
+
+        await navigate(() => page.Navigate(server.Url + "a"));
+
+        // Cookies
+        CoreWebView2CookieManager cookies = page.CookieManager;
+        cookies.DeleteAllCookies();
+        CoreWebView2Cookie cookie = cookies.CreateCookie("host", "1", "127.0.0.1", "/");
+        cookie.IsHttpOnly = true;
+        cookie.Expires = DateTime.Now.AddHours(1);
+        cookies.AddOrUpdateCookie(cookie);
+        await page.ExecuteScriptAsync("document.cookie = 'script=2'");
+        List<CoreWebView2Cookie> all = await cookies.GetCookiesAsync(server.Url);
+        CoreWebView2Cookie? read = all.Find(c => c.Name == "host");
+        Check("cookies are read", all.Count == 2 && read is { Value: "1", IsHttpOnly: true, IsSession: false, Domain: "127.0.0.1", Path: "/" } &&
+            Math.Abs((read.Expires - cookie.Expires).TotalSeconds) < 2 && all.Find(c => c.Name == "script") is { Value: "2", IsSession: true },
+            string.Join("; ", all.Select(c => $"{c.Name}={c.Value} {c.Domain} {c.Path} {c.Expires} {c.IsHttpOnly}")));
+        string sent = await Ask("return (await (await fetch('/cookie')).text()).split('; ').sort().join('; ')");
+        Check("cookies are sent", sent == "\"host=1; script=2\"" && await page.ExecuteScriptAsync("document.cookie") == "\"script=2\"", sent);
+        cookies.DeleteCookie(cookie);
+        cookies.DeleteCookies("script", server.Url);
+        for (int i = 0; i < 40 && all.Count != 0; i++) // Windows deletes them a moment later
+        {
+            await Task.Delay(50);
+            all = await cookies.GetCookiesAsync(server.Url);
+        }
+        Check("cookies are deleted", all.Count == 0, string.Join("; ", all.Select(c => c.Name)));
+
+        // Objects of the host
+        page.AddHostObjectToScript("host", new Host());
+        string answers = await Ask("const { host, sync } = chrome.webview.hostObjects; return [await host.Name, await host.Add(2, 3), sync.host.Add(20, 22) + sync.host.Name]");
+        Check("objects of the host", answers == """["host ü",5,"42host ü"]""", answers);
+        answers = await Ask("try { return await chrome.webview.hostObjects.host.GetType(); } catch { return 'refused' }");
+        Check("only their own members", answers == "\"refused\"", answers);
+        page.RemoveHostObjectFromScript("host");
+
+        // Requests: WKWebView does not show them.
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsAndroid())
+        {
+            string? seen = null;
+            page.AddWebResourceRequestedFilter(server.Url + "made/*", CoreWebView2WebResourceContext.All);
+            page.WebResourceRequested += async (_, e) =>
+            {
+                using CoreWebView2Deferral deferral = e.GetDeferral();
+                await Task.Delay(50);
+                seen = e.Request.Method + " " + Name(e.Request.Uri);
+                e.Response = page.Environment.CreateWebResourceResponse(new MemoryStream("made ü"u8.ToArray()), 201, "Made", "Content-Type: text/plain; charset=utf-8\r\nX-Made: yes");
+            };
+            answers = await Ask("const r = await fetch('/made/x'); return [r.status, r.headers.get('X-Made'), await r.text()]");
+            Check("the application answers a request", answers == """[201,"yes","made ü"]""" && seen == "GET made/x", answers + " " + seen);
+        }
+        else
+        {
+            bool isRefused = false;
+            try
+            {
+                page.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+            }
+            catch (PlatformNotSupportedException)
+            {
+                isRefused = true;
+            }
+            Check("no requests here", isRefused);
+        }
+
+        // Permissions
+        if (await page.ExecuteScriptAsync("document.visibilityState") != "\"visible\"")
+        {
+            Console.WriteLine("WEBVIEW2HELLO SKIP permissions: a page that nobody sees asks for none");
+        }
+        else if (OperatingSystem.IsWindows() || OperatingSystem.IsAndroid() || OperatingSystem.IsMacOSVersionAtLeast(27) || OperatingSystem.IsIOSVersionAtLeast(27))
+        {
+            var asked = new List<string>();
+            page.PermissionRequested += async (_, e) =>
+            {
+                using CoreWebView2Deferral deferral = e.GetDeferral();
+                asked.Add(e.PermissionKind.ToString());
+                await Task.Delay(50);
+                e.SavesInProfile = false;
+                e.State = CoreWebView2PermissionState.Deny;
+                e.Handled = true;
+            };
+            answers = await Ask("return await new Promise(r => navigator.geolocation.getCurrentPosition(() => r('place'), e => r(e.code)))");
+            Check("a permission is refused", answers == "1" && string.Join(" ", asked) == "Geolocation", answers + " " + string.Join(" ", asked));
+            if (OperatingSystem.IsAndroid())
+            {
+                asked.Clear();
+                answers = await Ask("try { await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); return 'got' } catch (e) { return e.name }");
+                Check("camera and microphone are refused", answers == "\"NotAllowedError\"" && asked.Contains("Camera") && asked.Contains("Microphone"), answers + " " + string.Join(" ", asked));
+            }
+        }
+
+        // Downloads
+        string folder = Directory.CreateTempSubdirectory("webview2hello").FullName, path = Path.Combine(folder, "chosen name.bin");
+        CoreWebView2DownloadOperation? operation = null;
+        bool refuse = false;
+        int received = 0;
+        page.DownloadStarting += (_, e) =>
+        {
+            e.Cancel = refuse;
+            e.ResultFilePath = path;
+            e.Handled = true;
+            operation = e.DownloadOperation;
+            operation.BytesReceivedChanged += (_, _) => received++;
+        };
+        await page.ExecuteScriptAsync("location.href = '/file'; 0");
+        await Until(() => operation != null && operation.State != CoreWebView2DownloadState.InProgress);
+        Check("a download", operation is { State: CoreWebView2DownloadState.Completed, MimeType: "application/octet-stream", BytesReceived: 100000, TotalBytesToReceive: 100000 } &&
+            received > 0 && File.Exists(path) && new FileInfo(path).Length == 100000 && Name(page.Source) == "a",
+            $"{operation?.State} {operation?.InterruptReason} {operation?.MimeType} {operation?.BytesReceived}/{operation?.TotalBytesToReceive} {received} {page.Source}");
+        refuse = true;
+        operation = null;
+        path = Path.Combine(folder, "refused.bin");
+        await page.ExecuteScriptAsync("location.href = '/file'; 0");
+        await Until(() => operation != null);
+        await Task.Delay(500);
+        Check("a download is refused", operation != null && !File.Exists(path), operation?.State.ToString());
+        Directory.Delete(folder, true);
+
+        // New windows
+        WebView2? second = null;
+        bool isClosed = false;
+        uint width = 0;
+        page.NewWindowRequested += async (_, e) =>
+        {
+            using CoreWebView2Deferral deferral = e.GetDeferral();
+            width = e.WindowFeatures.Width;
+            second = new WebView2 { Height = 100 };
+            DockPanel.SetDock(second, Dock.Bottom);
+            panel.Children.Insert(0, second);
+            await second.EnsureCoreWebView2Async(page.Environment);
+            second.CoreWebView2!.WindowCloseRequested += (_, _) => isClosed = true;
+            e.NewWindow = second.CoreWebView2;
+        };
+        await page.ExecuteScriptAsync("window.other = window.open('/b', 'second', 'width=320,height=200'); 0");
+        await Until(() => second?.CoreWebView2?.DocumentTitle == "B");
+        answers = second?.CoreWebView2 == null ? "no window" : await second.CoreWebView2.ExecuteScriptAsync("[document.title, window.opener !== null, typeof chrome.webview.postMessage]");
+        Check("a page in a new window", answers == """["B",true,"function"]""" && width == 320, answers + " " + width);
+        await page.ExecuteScriptAsync("other.close(); 0");
+        await Until(() => isClosed);
+        Check("a script closes the window", isClosed);
+        void Close()
+        {
+            if (second == null) return;
+            panel.Children.Remove(second);
+            second.Dispose();
+            second = null;
+        }
+
+        Close();
+        await page.ExecuteScriptAsync("{ const link = document.createElement('a'); link.href = '/b'; link.target = '_blank'; document.body.append(link); link.click(); link.remove(); } 0");
+        await Until(() => second?.CoreWebView2?.DocumentTitle == "B");
+        Check("a link in a new window", second?.CoreWebView2?.DocumentTitle == "B" && Name(page.Source) == "a", second?.CoreWebView2?.Source + " " + page.Source);
+        Close();
+
+        if (OperatingSystem.IsAndroid())
+        {
+            CoreWebView2ProcessFailedKind? failed = null;
+            page.ProcessFailed += (_, e) => failed = e.ProcessFailedKind;
+            page.Navigate("chrome://crash");
+            await Until(() => failed != null);
+            string reloaded = await navigate(page.Reload);
+            Check("goes on when the process of the page has ended", failed == CoreWebView2ProcessFailedKind.RenderProcessExited && page.DocumentTitle == "A" &&
+                await page.ExecuteScriptAsync("chrome.webview.hostObjects !== undefined") == "true", failed + " " + reloaded);
+        }
     }
 
     /// <summary>WPF's own control, which shows its pages with the same engine.</summary>
@@ -284,12 +465,14 @@ internal static class Checks
                         "/b" => ("200 OK", "<script>window.seenByPage = window.early</script><title>B</title><p>b"),
                         "/redirect" => ("302 Found\r\nLocation: /a", ""),
                         "/echo" => ("200 OK", request[0] + " " + text[(body + 4)..]),
+                        "/cookie" => ("200 OK", Header(text[..body], "Cookie")),
+                        "/file" => ("200 OK\r\nContent-Disposition: attachment; filename=hello.bin", new string(' ', 100000)),
                         "/agent" => ("200 OK", Header(text[..body], "User-Agent")),
                         _ => ("404 Not Found", "<title>Missing</title>"),
                     };
                     byte[] bytes = Encoding.UTF8.GetBytes(content);
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                        $"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n"));
+                        $"HTTP/1.1 {status}\r\nContent-Type: {(request[1] == "/file" ? "application/octet-stream" : "text/html; charset=utf-8")}\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n"));
                     await stream.WriteAsync(bytes);
                 }
                 catch (IOException)

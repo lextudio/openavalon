@@ -126,7 +126,7 @@ public interface IWebViewBackend : IDisposable
     void RemoveHostObject(string name) => throw Lacks("objects of the host");
 
     private static PlatformNotSupportedException Lacks(string what) =>
-        new("OpenAvalon's web view has no support for " + what + " on this system yet.");
+        new("OpenAvalon's web view has no support for " + what + " on this system.");
 }
 
 /// <summary>What a backend reports back; <see cref="CoreWebView2"/> turns it into the WebView2 events.</summary>
@@ -243,6 +243,9 @@ public static class WebViewBackends
     /// where no backend is available.
     /// </summary>
     public static IWebViewBackendFactory? Current => Volatile.Read(ref s_factory) ?? Platform;
+
+    /// <summary>The backend of a web view, or null when it is closed; for a backend that connects two web views (<see cref="CoreWebView2NewWindowRequestedEventArgs.NewWindow"/>).</summary>
+    public static IWebViewBackend? GetBackend(CoreWebView2 webView) => webView.AttachedBackend;
 
     private static IWebViewBackendFactory? Platform
     {

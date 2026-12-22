@@ -16,7 +16,8 @@ With `WEBVIEW2HELLO_CHECK=1` the application goes through `Checks.cs` first and 
 `SIMCTL_CHILD_WEBVIEW2HELLO_CHECK=1` for `xcrun simctl launch --console-pty`, on Android
 `adb shell setprop debug.mono.env WEBVIEW2HELLO_CHECK=1` before the start, and read `adb logcat`.
 
-Checked on 2026-12-21: 30 checks on the iOS simulator (iPhone 17, iOS 26.5) and on the Android emulator (API 36, arm64), and
-on macOS arm64. macOS reports a page as hidden while its window is covered or the screen is locked; the check for hiding
-is then skipped, as it was in the last run there. Windows 11 x64 (WebView2 runtime 159) passed the 30 checks too, with the
-sources of the controls compiled against the preview.193 packages.
+Checked on 2026-12-21 without a failure: 44 checks on the Android emulator (API 36, arm64), 42 on macOS 27.3 arm64, 41 on the iOS
+simulator (iPhone 17) with iOS 26.5, and 41 with iOS 27.2 before the check of a link in a new window was added. The numbers differ
+because the systems do: see the table in doc/webview2.md. macOS reports a page as hidden while its window is covered or the
+screen is locked; the checks of hiding and permissions are then skipped. Windows 11 x64 (WebView2 runtime 159) passed the first
+30 checks, with the sources of the controls compiled against the preview.193 packages.

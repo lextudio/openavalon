@@ -42,13 +42,14 @@ internal sealed class OpenAvalonAndroidWebViewBackendFactory : IWebViewBackendFa
 }
 
 /// <summary>One WebView beside the view that the application draws into. All calls come on the main thread.</summary>
-internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
+internal sealed partial class OpenAvalonAndroidWebViewBackend : IWebViewBackend
 {
     private const string BlankPage = "about:blank";
 
     // window.chrome.webview of WebView2. Values cross as JSON text. The page's address goes first: a message says where it came from.
-    private const string BridgeScript = """
-        (send => {
+    // A new window is announced first: Android does not tell its address.
+    private const string BridgeScript = $$"""
+        ((send, ask) => {
             if (window.top !== window || window.chrome?.webview) return;
             const target = new EventTarget();
             const webview = {
@@ -60,6 +61,16 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
             Object.defineProperty(webview, "__deliver", {
                 value: json => { target.dispatchEvent(new MessageEvent("message", { data: JSON.parse(json) })); },
             });
+            const objects = {{WebViewHostObjects.Script}}(text => send("{{HostMark}}" + text), ask);
+            webview.hostObjects = objects.hostObjects;
+            Object.defineProperty(webview, "__answer", { value: objects.answer });
+            const open = window.open;
+            window.open = function (url, name, features) {
+                try {
+                    send("{{WindowMark}}" + new URL(url === undefined || url === "" ? "about:blank" : url, document.baseURI).href + "\n" + (features ?? ""));
+                } catch { }
+                return open.apply(this, arguments);
+            };
             window.chrome = window.chrome || {};
             window.chrome.webview = webview;
         })
@@ -69,8 +80,8 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
     // The view outlives an activity that Android recreates, and its dialogs and lists need the activity that shows it.
     private readonly MutableContextWrapper _context = new(Android.App.Application.Context);
     private readonly Handler _handler = new(Looper.MainLooper!);
-    private readonly ScriptBridge _bridge;
-    private readonly string? _lateBridgeScript; // where the system cannot run a script before those of the page
+    private ScriptBridge _bridge = null!;
+    private string? _lateBridgeScript; // where the system cannot run a script before those of the page
     private readonly Dictionary<string, (string Script, Java.Lang.Object? Handle)> _documentScripts = [];
     private readonly FrameLayout _clip; // shows a part of the web view, which keeps its whole size inside it
     private AndroidWebView? _view;
@@ -96,6 +107,13 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
     internal OpenAvalonAndroidWebViewBackend(nint parent, IWebViewBackendClient client)
     {
         _client = client;
+        _clip = new FrameLayout(_context);
+        _clip.AddView(CreateView());
+        SetParent(parent);
+    }
+
+    private AndroidWebView CreateView()
+    {
         _view = new AndroidWebView(_context);
         WebSettings settings = _view.Settings!;
         settings.JavaScriptEnabled = true;
@@ -104,15 +122,15 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
         settings.BuiltInZoomControls = true;
         settings.DisplayZoomControls = false;
         settings.SetSupportMultipleWindows(true); // for OnCreateWindow
+        settings.JavaScriptCanOpenWindowsAutomatically = true; // the host decides (NewWindowRequested), as with WebView2
         _view.SetWebViewClient(new PageClient(this));
         _view.SetWebChromeClient(new WindowClient(this));
+        _view.SetDownloadListener(new DownloadStarter(this));
         _view.FocusChange += (_, e) => Guard(() => _client.FocusChanged(e.HasFocus));
-        _bridge = new ScriptBridge(_view, _handler, static (_, _) => null, OnMessage);
-        string script = BridgeScript + "(" + _bridge.GetNotifyFunction() + ");";
+        _bridge = new ScriptBridge(_view, _handler, OnHostCall, OnMessage);
+        string script = BridgeScript + "(" + _bridge.GetNotifyFunction() + ", " + _bridge.GetAskFunction() + ");";
         if (DocumentStartScript.Add(_view, script) == null) _lateBridgeScript = script;
-        _clip = new FrameLayout(_context);
-        _clip.AddView(_view);
-        SetParent(parent);
+        return _view;
     }
 
     private AndroidWebView View => _view ?? throw new ObjectDisposedException(nameof(IWebViewBackend));
@@ -170,7 +188,12 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
     public void NavigateToString(string html) =>
         Start(BlankPage, view => view.LoadDataWithBaseURL(BlankPage, html, "text/html", "utf-8", null));
 
-    public void Reload() => Start(View.Url ?? BlankPage, view => view.Reload());
+    public void Reload() => Start(View.Url ?? _endedUrl ?? BlankPage, view =>
+    {
+        if (_endedUrl == null) view.Reload();
+        else view.LoadUrl(_endedUrl); // the page of a process that has ended, in the web view that took its place
+        _endedUrl = null;
+    });
 
     public void GoBack() => GoInHistory(-1);
 
@@ -272,6 +295,7 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
         Cancel(ref _activeId);
         (_activeId, _pendingId) = (_pendingId, 0);
         Source = url;
+        _endedUrl = null;
         _hasDocument = true;
         if (_lateBridgeScript != null) _view.EvaluateJavascript(_lateBridgeScript, null);
         foreach ((string script, Java.Lang.Object? handle) in _documentScripts.Values)
@@ -386,6 +410,17 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
     private void OnMessage(string text)
     {
         if (_view == null) return;
+        if (text.StartsWith(HostMark, StringComparison.Ordinal))
+        {
+            string? answer = _hostObjects.Receive(text[HostMark.Length..], "window.chrome.webview.__answer");
+            if (answer != null) _view?.EvaluateJavascript(answer, null);
+            return;
+        }
+        if (text.StartsWith(WindowMark, StringComparison.Ordinal))
+        {
+            OnWindowAnnounced(text[WindowMark.Length..]);
+            return;
+        }
         int end = text.IndexOf('\n');
         _client.WebMessageReceived(text[..end], text[(end + 1)..]);
     }
@@ -396,6 +431,8 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
 
     public void ApplySettings(CoreWebView2Settings settings)
     {
+        _settings = settings;
+        _hostObjects.IsAllowed = settings.AreHostObjectsAllowed;
         WebSettings target = View.Settings!;
         target.JavaScriptEnabled = settings.IsScriptEnabled;
         target.UserAgentString = settings.UserAgent; // empty: the system's own
@@ -498,6 +535,7 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
     public void Dispose()
     {
         if (_view is not { } view) return;
+        CancelDownloads();
         _isVisible = false;
         Layout();
         _view = null;
@@ -564,10 +602,13 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
         // Without this, Android ends the application when the process of the page has ended.
         public override bool OnRenderProcessGone(AndroidWebView? view, RenderProcessGoneDetail? detail)
         {
-            LibreWpfAndroidWebViewService.Report(new InvalidOperationException("The process of the page has ended."));
-            owner.Dispose();
+            owner.Guard(owner.OnProcessEnded);
             return true;
         }
+
+        // On a thread of the WebView.
+        public override WebResourceResponse? ShouldInterceptRequest(AndroidWebView? view, IWebResourceRequest? request) =>
+            request == null ? null : owner.OnRequest(request);
     }
 
     private sealed class WindowClient(OpenAvalonAndroidWebViewBackend owner) : WebChromeClient
@@ -603,30 +644,23 @@ internal sealed class OpenAvalonAndroidWebViewBackend : IWebViewBackend
             return true;
         }
 
-        // Android tells the address of a new window only to the view of that window.
         public override bool OnCreateWindow(AndroidWebView? view, bool isDialog, bool isUserGesture, Message? resultMsg)
         {
-            if (view == null || resultMsg?.Obj is not { } transport) return false;
-            var window = new AndroidWebView(view.Context!);
-            window.SetWebViewClient(new NewWindowClient(owner, isUserGesture));
-            transport.JavaCast<AndroidWebView.WebViewTransport>()!.WebView = window;
-            resultMsg.SendToTarget();
+            if (view == null || resultMsg?.Obj == null) return false;
+            owner.Guard(() => owner.OnCreateWindow(view, resultMsg, isUserGesture));
             return true;
         }
-    }
 
-    private sealed class NewWindowClient(OpenAvalonAndroidWebViewBackend owner, bool isUserGesture) : WebViewClient
-    {
-        public override bool ShouldOverrideUrlLoading(AndroidWebView? view, IWebResourceRequest? request)
+        public override void OnCloseWindow(AndroidWebView? window) => owner.Guard(owner._client.WindowCloseRequested);
+
+        public override void OnPermissionRequest(PermissionRequest? request)
         {
-            if (request?.Url is { } address)
-                owner.Guard(() =>
-                {
-                    if (!owner._client.NewWindowRequested(address.ToString()!, isUserGesture) && isUserGesture)
-                        LibreWpfAndroidWebViewService.OpenExternally(address);
-                });
-            view?.Post(view.Destroy);
-            return true;
+            if (request != null) owner.Guard(() => owner.OnPermissionRequest(request));
+        }
+
+        public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
+        {
+            if (callback != null) owner.Guard(() => owner.OnPlaceRequest(origin ?? string.Empty, callback));
         }
     }
 }
