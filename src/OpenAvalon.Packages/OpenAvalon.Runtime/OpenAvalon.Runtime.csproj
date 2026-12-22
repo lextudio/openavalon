@@ -137,6 +137,7 @@
     <PackageReference Include="Silk.NET.Windowing.Common" />
     <PackageReference Include="Silk.NET.Windowing.Glfw" />
     <PackageReference Include="StbImageSharp" />
+    <PackageReference Include="Tmds.DBus.Protocol" />
     <PackageReference Include="WebGPUSharp" />
   </ItemGroup>
 </Project>

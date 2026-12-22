@@ -60,6 +60,5 @@
     <PackageReference Include="System.Formats.Nrbf" />
     <PackageReference Include="System.Resources.Extensions" />
     <PackageReference Include="System.Windows.Extensions" />
-    <PackageReference Include="Tmds.DBus.Protocol" />
   </ItemGroup>
 </Project>

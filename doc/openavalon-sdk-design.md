@@ -281,7 +281,10 @@ Windows Forms builds and runs on macOS (arm64) from the same kind of local feed,
   drawing, dialogs, the Linux file chooser portal) under its new name. Applications reach it only through the startup
   code the SDK links in, which calls `LibreWinForms.ProGPU.ProGpuPlatform.Register()`, so its namespaces stay; no
   assembly grants internals to it by its old name. Splitting it between `OpenAvalon.Desktop` and `.WinForms`, as
-  planned above, is later work.
+  planned above, has begun: since 2026-12-21 the input method, the macOS file panels, the Linux file chooser portal
+  and the Windows file dialogs are one copy of code in `OpenAvalon.Desktop` for both frameworks (the sources are in
+  LibreWinForms' `src/Common/src/Desktop`). Windows and popups, monitors, the clipboard, drag and drop, and the
+  message, color and font dialogs are still separate for each framework.
 - Packages: `OpenAvalon.WinForms` ships System.Windows.Forms, .Primitives, .Design, System.Private.Windows.GdiPlus,
   LibreWinForms.Platform, System.Drawing.Common, SkiaSharp, Microsoft.VisualBasic(.Forms) and `OpenAvalon.WinForms`,
   with reference assemblies for the public ones and satellites. System.Private.Windows.Core (11.0.0.0 from the Forms

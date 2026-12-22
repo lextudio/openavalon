@@ -3,12 +3,16 @@
     <AssemblyName>OpenAvalon.Desktop</AssemblyName>
     <RootNamespace>System.Windows.Media.ProGPU.Platform</RootNamespace>
     <IsAotCompatible>false</IsAotCompatible>
-    <OpenAvalonFriendAssemblies>OpenAvalon.Wpf;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+    <OpenAvalonFriendAssemblies>OpenAvalon.Wpf;OpenAvalon.WinForms;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <!-- The platform services of the old ProGPU.Wpf host (its Platform folder) and the window enums they use. -->
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/Platform/**/*.cs" />
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/ProGpuWpfWindowState.cs" />
+    <!-- What Windows Forms uses too: the input method, the macOS file panels and the Linux file chooser portal. -->
+    <Compile Include="$(LibreWinFormsRoot)src/Common/src/Desktop/**/*.cs" />
+    <AdditionalFiles Include="$(LibreWinFormsRoot)src/Common/src/Desktop/Portal/org.freedesktop.portal.FileChooser.xml"
+                     Namespace="OpenAvalon.Desktop.Portal.Generated" DBusGeneratorMode="Proxy" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" />
@@ -21,5 +25,7 @@
     <PackageReference Include="Silk.NET.Input" />
     <PackageReference Include="Silk.NET.Windowing" />
     <PackageReference Include="Silk.NET.WebGPU" />
+    <PackageReference Include="Tmds.DBus.Generator" PrivateAssets="all" />
+    <PackageReference Include="Tmds.DBus.Protocol" />
   </ItemGroup>
 </Project>
