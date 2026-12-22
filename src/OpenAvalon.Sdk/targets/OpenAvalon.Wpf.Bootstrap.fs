@@ -87,6 +87,18 @@ module PortableBootstrap =
     [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     let private registerGlyphOutlines () : unit =
         System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register()
+
+    // The feature flag of OpenAvalon.Wpf.Bootstrap.cs (see UseWindowsMil there): the managed ProGPU renderer instead of the real MIL on
+    // Windows. The environment variable, 1 or 0, wins over the AppContext switch.
+    let private useWindowsMil () : bool =
+        if not (System.OperatingSystem.IsWindows()) then false
+        else
+            match System.Environment.GetEnvironmentVariable "OPENAVALON_WINDOWS_MANAGED_RENDERER" with
+            | "1" -> false
+            | "0" -> true
+            | _ ->
+                let mutable managed = false
+                not (System.AppContext.TryGetSwitch("OpenAvalon.Windows.UseManagedRenderer", &managed) && managed)
 #endif
 
     let mutable private started = false
@@ -117,9 +129,9 @@ module PortableBootstrap =
 #if PROGPU_WPF_BOOTSTRAP_WPF
             let enableNativeModalSessions = readWpfStartupOptions ()
 #if !PROGPU_WPF_NATIVE_MIL
-            // On Windows the real MIL draws the window.
+            // On Windows the real MIL draws the window, unless useWindowsMil says otherwise.
             // MIL has no DirectWrite face for a portable font, so it draws glyph runs as outline geometry from this provider.
-            if System.OperatingSystem.IsWindows() then
+            if useWindowsMil () then
                 registerGlyphOutlines ()
                 initializeWindowsForms enableNativeModalSessions
             else

@@ -182,6 +182,13 @@ first version needs no further change in LibreWPF and no external tool. An appli
 composition stages there. The tab and the verdict then say that layout is not available. The routes set `hasWpfStages` to false and still
 carry zeros for those stages, which a client must ignore.
 
+The native MIL draws there by default, and it has no `OpenAvalon-WPF-Composition` source. The recorder then builds frames from WPF's own
+events: Precompute (11055, 11056) is "find changes" and Compile (11057, 11058) is "replay". The commit to MIL's thread (11060) ends the
+UI thread's work for a frame, and MIL's answer (11061) counts the frame, unless its result is `NOPRESENT`. One answer is for all windows
+of a UI thread, so they count as one window with a negative number. Rendering and presenting happen on MIL's thread and their time is
+unknown: `hasRendererStages` is false. With the managed renderer (`OPENAVALON_WINDOWS_MANAGED_RENDERER=1`, see
+[openavalon-sdk-design.md](openavalon-sdk-design.md)) every stage is there, as on macOS and Linux.
+
 | Mode | Event level | Used for |
 |---|---|---|
 | Off (default) | None | Nobody is looking |
@@ -300,7 +307,7 @@ Overlays in the application's own window (repaint flashing, changed areas, cache
 | Platform | Reaching the data | Extra work |
 |---|---|---|
 | macOS, Linux | Directly | Screenshots on Linux through `capture` |
-| Windows | Directly | None left; not tested there yet |
+| Windows | Directly | None left. Tested with both renderers; `capture` needs the managed one |
 | iOS simulator | `localhost` | Present event in the entry code; event sources kept in Release |
 | iOS device | Needs a tunnel | Same |
 | Android | `adb forward` | Same |

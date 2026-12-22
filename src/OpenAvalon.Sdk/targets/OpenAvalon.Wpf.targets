@@ -65,6 +65,12 @@
   <PropertyGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(PublishAot)' == 'true'">
     <DefineConstants>$(DefineConstants);OPENAVALON_BOOTSTRAP_NATIVEAOT</DefineConstants>
   </PropertyGroup>
+  <!-- Windows only: OpenAvalonWindowsManagedRenderer=true draws with the managed ProGPU renderer that macOS and Linux use,
+       instead of the real MIL. The bootstrap reads it as an AppContext switch from the runtimeconfig.json, and the variable
+       OPENAVALON_WINDOWS_MANAGED_RENDERER (1 or 0) overrides it at run time. -->
+  <ItemGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(OpenAvalonWindowsManagedRenderer)' != ''">
+    <RuntimeHostConfigurationOption Include="OpenAvalon.Windows.UseManagedRenderer" Value="$(OpenAvalonWindowsManagedRenderer)" />
+  </ItemGroup>
   <ItemGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
     <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.Wpf.Bootstrap.cs" Link="OpenAvalon.Wpf.Bootstrap.cs" Visible="false" />
   </ItemGroup>

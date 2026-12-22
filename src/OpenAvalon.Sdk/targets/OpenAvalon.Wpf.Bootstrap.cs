@@ -31,9 +31,9 @@ internal static class OpenAvalonWpfBootstrap
     // PresentationFramework's module initializer, which this start waits for.
     private static void Start()
     {
-        // On Windows the real MIL draws the window. MIL has no DirectWrite face for a portable font, so it draws glyph runs
-        // as outline geometry from this provider.
-        if (global::System.OperatingSystem.IsWindows())
+        // On Windows the real MIL draws the window, unless UseWindowsMil says otherwise. MIL has no DirectWrite face for a
+        // portable font, so it draws glyph runs as outline geometry from this provider.
+        if (UseWindowsMil())
         {
             RegisterGlyphOutlines();
 #if OPENAVALON_BOOTSTRAP_WINFORMS
@@ -50,6 +50,25 @@ internal static class OpenAvalonWpfBootstrap
 #else
         InitializeWpf();
 #endif
+    }
+
+    // A feature flag can draw a Windows app with the managed ProGPU renderer that macOS and Linux use, instead of the real
+    // MIL: for comparing the two, and for measuring frames the way the other platforms do (MIL traces its frames to ETW only).
+    // The project property OpenAvalonWindowsManagedRenderer sets the AppContext switch; the environment variable, 1 or 0,
+    // wins over it, so a built app can be switched without a rebuild. Keep the .vb and .fs bootstraps in step.
+    internal const string ManagedRendererSwitch = "OpenAvalon.Windows.UseManagedRenderer";
+    internal const string ManagedRendererVariable = "OPENAVALON_WINDOWS_MANAGED_RENDERER";
+
+    private static bool UseWindowsMil()
+    {
+        if (!global::System.OperatingSystem.IsWindows())
+            return false;
+        switch (global::System.Environment.GetEnvironmentVariable(ManagedRendererVariable))
+        {
+            case "1": return false;
+            case "0": return true;
+        }
+        return !(global::System.AppContext.TryGetSwitch(ManagedRendererSwitch, out bool managed) && managed);
     }
 
 #if OPENAVALON_BOOTSTRAP_NATIVEAOT

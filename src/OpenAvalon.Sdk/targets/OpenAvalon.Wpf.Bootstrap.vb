@@ -27,9 +27,9 @@ Namespace Global.ProGPU.Wpf.Sdk
 #If PROGPU_WPF_BOOTSTRAP_WPF Then
             Dim enableNativeModalSessions = Global.System.Windows.Media.ProGPU.ProGpuWpfStartupOptions.FromCommandLine().EnableNativeModalSessions
 #If Not PROGPU_WPF_NATIVE_MIL Then
-            ' On Windows the real MIL draws the window.
+            ' On Windows the real MIL draws the window, unless UseWindowsMil says otherwise.
             ' MIL has no DirectWrite face for a portable font, so it draws glyph runs as outline geometry from this provider.
-            If Global.System.OperatingSystem.IsWindows() Then
+            If UseWindowsMil() Then
                 RegisterGlyphOutlines()
                 InitializeWindowsForms(enableNativeModalSessions)
                 Return
@@ -42,6 +42,20 @@ Namespace Global.ProGPU.Wpf.Sdk
         End Sub
 
 #If PROGPU_WPF_BOOTSTRAP_WPF AndAlso Not PROGPU_WPF_NATIVE_MIL Then
+        ' The feature flag of OpenAvalon.Wpf.Bootstrap.cs (see UseWindowsMil there): the managed ProGPU renderer instead of the
+        ' real MIL on Windows. The environment variable, 1 or 0, wins over the AppContext switch.
+        Private Shared Function UseWindowsMil() As Boolean
+            If Not Global.System.OperatingSystem.IsWindows() Then Return False
+            Select Case Global.System.Environment.GetEnvironmentVariable("OPENAVALON_WINDOWS_MANAGED_RENDERER")
+                Case "1"
+                    Return False
+                Case "0"
+                    Return True
+            End Select
+            Dim managed As Boolean
+            Return Not (Global.System.AppContext.TryGetSwitch("OpenAvalon.Windows.UseManagedRenderer", managed) AndAlso managed)
+        End Function
+
         <Global.System.Runtime.CompilerServices.MethodImpl(Global.System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>
         Private Shared Sub RegisterGlyphOutlines()
             Global.System.Windows.Media.ProGPU.ProGpuWpfGlyphOutlines.Register()

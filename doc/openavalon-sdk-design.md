@@ -339,6 +339,15 @@ Windows Forms builds and runs on macOS (arm64) from the same kind of local feed,
   - Samples, each built from its own package folder and run on macOS: `samples/WpfXsgHello` (C#, XSG, no BAML),
     `samples/FSharpWpfHello` (F#, generated `MainWindow` class) and `samples/VbWpfHello` (Visual Basic, BAML) open and
     render their window.
+- **The renderer on Windows.** The native MIL draws by default. A WPF executable can draw with the managed ProGPU renderer that
+  macOS and Linux use instead, to compare the two or to get the renderer's own trace events:
+  - `<OpenAvalonWindowsManagedRenderer>true</OpenAvalonWindowsManagedRenderer>` in the project writes the AppContext switch
+    `OpenAvalon.Windows.UseManagedRenderer` into `runtimeconfig.json`.
+  - The environment variable `OPENAVALON_WINDOWS_MANAGED_RENDERER` (`1` or `0`) wins over the switch, without a rebuild.
+  - The choice is made once, in the bootstrap (C#, Visual Basic and F#). Other systems ignore it.
+  - It is a tool for tests, not a supported way to ship. Seen with 12.0.0-preview.199 on one Windows 11 virtual machine: an
+    animated window presents about 20 frames a second (MIL: 56) and none under a modal dialog, and a Windows Forms `Form` shown
+    from a WPF application is not painted before something invalidates it. `WindowsFormsHost` content is painted.
 - Not done yet in stage 3: the Windows Forms analyzers, the drawing identity checks of the old SDK, Simpler XAML /
   Fluent-only themes / ReadyToRun options of the old SDK, and the phone and browser hosts.
 
