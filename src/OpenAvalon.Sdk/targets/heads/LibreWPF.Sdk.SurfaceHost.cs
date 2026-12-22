@@ -145,8 +145,16 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         foreach (IPortablePresentationSourceHost source in _windowSources.Values)
             SetNativeView(source);
 
-        void SetNativeView(IPortablePresentationSourceHost source) =>
-            ((IPortableNativeViewHost)source).NativeViewProvider = ReferenceEquals(source, active) ? _nativeView : null;
+        void SetNativeView(IPortablePresentationSourceHost source)
+        {
+            var host = (IPortableNativeViewHost)source;
+            Func<nint>? view = ReferenceEquals(source, active) ? _nativeView : null;
+            if (host.NativeViewProvider == view)
+                return;
+            host.NativeViewProvider = view;
+            // The web views in it look at that when the layout is updated.
+            (source.RootVisual as UIElement)?.InvalidateArrange();
+        }
     }
 
     public ProGpuWpfCompositionTarget Target => _target;
