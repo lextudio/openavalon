@@ -822,6 +822,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// <summary>What the platform keyboard should look like; null when no editable element has keyboard focus.</summary>
     public TextInputOptions? TextInput { get; private set; }
 
+    /// <summary>The element being edited was tapped before the last <see cref="UpdateTextInput"/>: its caret may have moved.</summary>
+    public bool TextTapped { get; private set; }
+
     /// <summary>
     /// Re-reads the keyboard focus after the dispatcher ran. Returns true when the editable target changed (gained, lost or
     /// moved to another element): the head then shows, reconfigures or hides its keyboard. Otherwise a keyboard the user
@@ -831,6 +834,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     public bool UpdateTextInput()
     {
         ApplyInputPane();
+        TextTapped = false;
         if (_touch.IsTouching)
             return false;
         IInputElement? focused = System.Windows.Input.Keyboard.FocusedElement;
@@ -847,7 +851,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             _ => null,
         };
         IInputElement? target = options == null ? null : focused;
-        bool tapped = _textTapped;
+        bool tapped = TextTapped = _textTapped;
         _textTapped = false;
         if (ReferenceEquals(target, _textTarget))
             return tapped && target != null && _inputPaneHeight <= 0;

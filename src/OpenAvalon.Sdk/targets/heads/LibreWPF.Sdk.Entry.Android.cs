@@ -723,7 +723,11 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         LibreWpfSurfaceHost.PumpDispatcher();
         // A text box or an editor gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         if (host.UpdateTextInput()) _view?.SetTextInput(host.TextInput);
-        else _view?.SyncTextDocument();
+        else
+        {
+            if (host.TextTapped) _view?.EndUnseenComposition();
+            _view?.SyncTextDocument();
+        }
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (host.UpdateTextSelection()) _view?.SetEditMenu(host.EditMenu);
         _view?.UpdateAccessibility(host);
@@ -790,6 +794,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             }
             else if (input is KeyEvent key && Host is { } host)
             {
+                if (key.Action == KeyEventActions.Down && !KeyEvent.IsModifierKey(key.KeyCode)) _view?.EndUnseenComposition();
                 LibreWpfInputConnection.TrySendKey(host, key);
             }
         }
@@ -977,8 +982,31 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
         }
         RequestFocus();
         // A new editor configuration (another field, a password box): the keyboard reconnects and reads it.
-        Ime.RestartInput(this);
+        Restart();
         Ime.ShowSoftInput(this, Android.Views.InputMethods.ShowFlags.Implicit);
+    }
+
+    // All WPF elements are this one view, so an input method takes the new connection for the same text and puts what it was
+    // composing there. Without a connection in between, it ends the composition first.
+    private void Restart()
+    {
+        if (_connection is { IsComposing: true })
+        {
+            _connection = null;
+            _disconnected = true;
+            Ime.RestartInput(this);
+            _disconnected = false;
+        }
+        Ime.RestartInput(this);
+    }
+
+    private bool _disconnected;
+
+    // The caret of an element whose text the keyboard does not see (a code editor) was moved: what was being composed stays
+    // where it is. Otherwise the keyboard would replace that many characters before the new caret.
+    internal void EndUnseenComposition()
+    {
+        if (_connection is { IsComposingUnseen: true }) Restart();
     }
 
     public override bool OnCheckIsTextEditor() => _textInput != null;
@@ -1063,7 +1091,7 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
 
     public override Android.Views.InputMethods.IInputConnection? OnCreateInputConnection(Android.Views.InputMethods.EditorInfo? outAttrs)
     {
-        if (_textInput is not { } options || outAttrs == null || _owner.Host is not { } host)
+        if (_disconnected || _textInput is not { } options || outAttrs == null || _owner.Host is not { } host)
             return null;
         var type = options.Scope switch
         {
@@ -1141,6 +1169,9 @@ internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost sur
 
     private string _composing = "";
     private int _composeStart = -1, _composeLength;
+
+    internal bool IsComposingUnseen => _composing.Length > 0;
+    internal bool IsComposing => IsComposingUnseen || _composeStart >= 0;
     private TextDocumentState? _known;
 
     private Android.Views.InputMethods.InputMethodManager Ime =>
