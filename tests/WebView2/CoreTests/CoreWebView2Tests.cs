@@ -34,6 +34,27 @@ public sealed class CoreWebView2Tests : IDisposable
             return;
         }
 
+        if (OperatingSystem.IsWindows() && WebViewBackends.Current is { } windows)
+        {
+            // The WebView2 runtime of the system, where it is installed.
+            string? version = null;
+            try
+            {
+                version = windows.BrowserVersionString;
+            }
+            catch (PlatformNotSupportedException)
+            {
+            }
+
+            if (version != null)
+            {
+                Assert.True(Version.TryParse(version, out _), version);
+                Assert.Equal(version, (await CoreWebView2Environment.CreateAsync()).BrowserVersionString);
+                await Assert.ThrowsAsync<PlatformNotSupportedException>(() => CoreWebView2Environment.CreateAsync(AppContext.BaseDirectory));
+                return;
+            }
+        }
+
         await Assert.ThrowsAsync<PlatformNotSupportedException>(() => CoreWebView2Environment.CreateAsync());
     }
 
@@ -263,6 +284,56 @@ public sealed class CoreWebView2Tests : IDisposable
         controller.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = e.IsUserInitiated;
         Assert.True(backend.Client.NewWindowRequested("https://example.test/new", true));
         Assert.False(backend.Client.NewWindowRequested("https://example.test/new", false));
+    }
+
+    [Fact]
+    public async Task ABackendWithoutAFeatureSaysSo()
+    {
+        var (controller, backend) = await CreateAsync();
+        CoreWebView2 webView = controller.CoreWebView2;
+        Assert.Throws<PlatformNotSupportedException>(() => webView.CookieManager);
+        Assert.Throws<PlatformNotSupportedException>(() => webView.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All));
+        Assert.Throws<PlatformNotSupportedException>(() => webView.AddHostObjectToScript("host", new object()));
+        bool refused = false;
+        webView.NewWindowRequested += (_, e) =>
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => e.NewWindow = webView);
+            refused = true;
+        };
+        backend.Client.NewWindowRequested("https://example.test/new", true);
+        Assert.True(refused);
+    }
+
+    [Fact]
+    public async Task ADeferralPutsTheAnswerOff()
+    {
+        var (controller, backend) = await CreateAsync();
+        var deferrals = new List<CoreWebView2Deferral>();
+        controller.CoreWebView2.PermissionRequested += (_, e) => deferrals.Add(e.GetDeferral());
+        controller.CoreWebView2.PermissionRequested += (_, e) => deferrals.Add(e.GetDeferral());
+        var args = new CoreWebView2PermissionRequestedEventArgs("https://example.test/", CoreWebView2PermissionKind.Camera, true);
+        backend.Client.PermissionRequested(args);
+        int completed = 0;
+        args.WhenCompleted(() => completed++);
+        Assert.Throws<InvalidOperationException>(() => args.GetDeferral()); // too late
+        deferrals[0].Complete();
+        deferrals[0].Complete();
+        Assert.Equal(0, completed);
+        deferrals[1].Dispose();
+        Assert.Equal(1, completed);
+    }
+
+    [Fact]
+    public async Task TheZoomOfTheUserIsReportedOnceAndThatOfTheHostNotAgain()
+    {
+        var (controller, backend) = await CreateAsync();
+        int changed = 0;
+        controller.ZoomFactorChanged += (_, _) => changed++;
+        controller.ZoomFactor = 1.5;
+        backend.Client.ZoomFactorChanged(1.5);
+        Assert.Equal(1, changed);
+        backend.Client.ZoomFactorChanged(2);
+        Assert.Equal((2, 2.0), (changed, controller.ZoomFactor));
     }
 
     [Fact]

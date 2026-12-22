@@ -54,17 +54,16 @@
        every OS. Defined after the base SDK's targets, so this definition wins. -->
   <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />
 
-  <!-- OpenAvalon's WebView2 assemblies declare Microsoft's types (Microsoft.Web.WebView2.*). A desktop project that
-       references Microsoft's own package compiles against that one, or every use of a type would be ambiguous. -->
-  <Target Name="_OpenAvalonPreferMicrosoftWebView2" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfDesktop)' == 'true'">
+  <!-- OpenAvalon has WebView2 itself, in Microsoft's namespaces (Microsoft.Web.WebView2.*) and on every system. Microsoft's own
+       assemblies declare the same types and work on Windows only, so a project cannot have both: say so, whether the package is
+       referenced here or comes with another package or project. -->
+  <Target Name="_OpenAvalonRejectMicrosoftWebView2" AfterTargets="ResolvePackageAssets">
     <PropertyGroup>
-      <_OpenAvalonCompileNames>;@(Reference->'%(Filename)%(Extension)');@(ResolvedCompileFileDefinitions->'%(Filename)%(Extension)');</_OpenAvalonCompileNames>
-      <_OpenAvalonHasMicrosoftWebView2 Condition="$(_OpenAvalonCompileNames.Contains(';Microsoft.Web.WebView2.Core.dll;'))">true</_OpenAvalonHasMicrosoftWebView2>
+      <_OpenAvalonCompileNames>;@(Reference->'%(Filename)%(Extension)');@(ResolvedCompileFileDefinitions->'%(Filename)%(Extension)');@(PackageReference->'%(Identity)');</_OpenAvalonCompileNames>
     </PropertyGroup>
-    <ItemGroup Condition="'$(_OpenAvalonHasMicrosoftWebView2)' == 'true'">
-      <_OpenAvalonWebView2Reference Include="@(ResolvedCompileFileDefinitions)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('OpenAvalon.Web.WebView2.'))" />
-      <ResolvedCompileFileDefinitions Remove="@(_OpenAvalonWebView2Reference)" />
-    </ItemGroup>
+    <Error Code="OPENAVALON0001"
+           Condition="$(_OpenAvalonCompileNames.Contains(';Microsoft.Web.WebView2.Core.dll;')) Or $(_OpenAvalonCompileNames.Contains(';Microsoft.Web.WebView2;'))"
+           Text="OpenAvalon has the WebView2 API built in and cannot be used with the package Microsoft.Web.WebView2. Remove the package: code in the Microsoft.Web.WebView2 namespaces compiles without it. If the project does not reference it itself, 'dotnet nuget why' shows which package brings it." />
   </Target>
 
   <!-- A package or project built for classic WPF or Windows Forms (a library on Microsoft.NET.Sdk with UseWPF, a NuGet

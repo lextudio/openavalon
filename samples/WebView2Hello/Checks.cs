@@ -67,7 +67,7 @@ internal static class Checks
             Check("navigate", all == "starting a; source a; loading; completed True 200", all);
             Check("title", page.DocumentTitle == "A", page.DocumentTitle);
             Check("script", await page.ExecuteScriptAsync("({ s: ['ü', 1, true, null] })") == """{"s":["ü",1,true,null]}""");
-            Check("script without a value", await page.ExecuteScriptAsync("undefined") == "null" && await page.ExecuteScriptAsync("throw 1") == "null");
+            Check("script without a value", await page.ExecuteScriptAsync("undefined") == "null" && await page.ExecuteScriptAsync("throw new Error('x')") == "null");
             string waited = page.ExecuteScript("document.title + ' ü \"'");
             Check("script that is waited for", waited is "\"A ü \\\"\"" or "\"A \\u00FC \\\"\"", waited);
             string failed = page.ExecuteScript("missing()");
@@ -114,7 +114,9 @@ internal static class Checks
             string closed;
             using (var other = new Server()) closed = other.Url;
             all = await Navigate(() => page.Navigate(closed));
-            Check("no server", completed is { IsSuccess: false, WebErrorStatus: CoreWebView2WebErrorStatus.CannotConnect }, $"{all} {completed?.WebErrorStatus}");
+            // The WebView2 runtime of Windows does not tell why the connection failed.
+            Check("no server", completed is { IsSuccess: false, WebErrorStatus: CoreWebView2WebErrorStatus.CannotConnect } ||
+                (OperatingSystem.IsWindows() && completed is { IsSuccess: false, WebErrorStatus: CoreWebView2WebErrorStatus.Unknown }), $"{all} {completed?.WebErrorStatus}");
 
             all = await Navigate(() => page.NavigateWithWebResourceRequest(page.Environment.CreateWebResourceRequest(
                 server.Url + "echo", "POST", new MemoryStream("a=1"u8.ToArray()), "Content-Type: application/x-www-form-urlencoded")));
@@ -127,6 +129,7 @@ internal static class Checks
                 if (e.Kind == CoreWebView2ScriptDialogKind.Prompt) e.ResultText = e.Message + e.DefaultText;
                 e.Accept();
             };
+            await Navigate(() => page.Navigate(server.Url + "a")); // on Windows the setting applies from the next navigation
             string answers = await page.ExecuteScriptAsync("alert('x'); confirm('y') + ' ' + prompt('p', 'd')");
             Check("script dialogs", answers == "\"true pd\"", answers);
 

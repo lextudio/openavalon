@@ -19,6 +19,11 @@ public class CoreWebView2 : IWebViewBackendClient
 
     internal Func<CoreWebView2MoveFocusReason, bool>? MoveFocusRequested { get; set; }
 
+    internal Action<double>? ZoomFactorChanged { get; set; }
+
+    // Null when the web view is closed.
+    internal IWebViewBackend? AttachedBackend => _backend;
+
     /// <summary>The environment that created this web view.</summary>
     public CoreWebView2Environment Environment { get; }
 
@@ -70,6 +75,31 @@ public class CoreWebView2 : IWebViewBackendClient
     /// backend decides: WebKit backends open an http or https link the user clicked in the system's browser.
     /// </summary>
     public event EventHandler<CoreWebView2NewWindowRequestedEventArgs>? NewWindowRequested;
+
+    /// <summary>A script closes the window (<c>window.close</c>). Raised on Windows only so far.</summary>
+    public event EventHandler<object>? WindowCloseRequested;
+
+    /// <summary>
+    /// A process of the engine ended or hangs. After <see cref="CoreWebView2ProcessFailedKind.BrowserProcessExited"/> this web view does
+    /// nothing any more: close it and make another. After the others <see cref="Reload"/> helps. Raised on Windows only so far.
+    /// </summary>
+    public event EventHandler<CoreWebView2ProcessFailedEventArgs>? ProcessFailed;
+
+    /// <summary>The page asks to be allowed something. Left alone, the engine asks the user. Raised on Windows only so far.</summary>
+    public event EventHandler<CoreWebView2PermissionRequestedEventArgs>? PermissionRequested;
+
+    /// <summary>A download starts: a handler may refuse it or choose the file. Raised on Windows only so far.</summary>
+    public event EventHandler<CoreWebView2DownloadStartingEventArgs>? DownloadStarting;
+
+    /// <summary>
+    /// The page loads something that a filter of <see cref="AddWebResourceRequestedFilter"/> lets through to here: a handler may
+    /// change the request or answer in place of the server.
+    /// </summary>
+    public event EventHandler<CoreWebView2WebResourceRequestedEventArgs>? WebResourceRequested;
+
+    /// <summary>The cookies.</summary>
+    /// <exception cref="PlatformNotSupportedException">The backend of this system has no access to them yet.</exception>
+    public CoreWebView2CookieManager CookieManager => new(Backend.Cookies);
 
     private IWebViewBackend Backend => _backend ?? throw new InvalidOperationException("The web view is closed.");
 
@@ -159,6 +189,50 @@ public class CoreWebView2 : IWebViewBackendClient
     {
         ArgumentNullException.ThrowIfNull(id);
         Backend.RemoveDocumentCreatedScript(id);
+    }
+
+    /// <summary>Raises <see cref="WebResourceRequested"/> for the addresses of a pattern.</summary>
+    /// <param name="uri">The address, with <c>*</c> for any text and <c>?</c> for one character.</param>
+    /// <param name="resourceContext">What the page loads it as.</param>
+    /// <exception cref="PlatformNotSupportedException">The backend of this system cannot see the requests yet.</exception>
+    public void AddWebResourceRequestedFilter(string uri, CoreWebView2WebResourceContext resourceContext)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        Backend.AddRequestFilter(uri, resourceContext);
+    }
+
+    /// <summary>Takes back a filter, given as it was added.</summary>
+    public void RemoveWebResourceRequestedFilter(string uri, CoreWebView2WebResourceContext resourceContext)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        Backend.RemoveRequestFilter(uri, resourceContext);
+    }
+
+    /// <summary>
+    /// Gives the scripts of every page an object of the host as <c>chrome.webview.hostObjects.name</c>: its public properties and
+    /// methods, whose results come as promises, or at once through <c>chrome.webview.hostObjects.sync.name</c>. Any page that is
+    /// shown can use it, so check where the web view goes when the object can do harm.
+    /// </summary>
+    /// <param name="name">The name in the scripts.</param>
+    /// <param name="rawObject">
+    /// An object of a type with <c>[ComVisible(true)]</c> or <see cref="HostObjectAttribute"/> (the latter for NativeAOT); so must be
+    /// the types of the objects that its members return.
+    /// </param>
+    /// <exception cref="ArgumentException">The type is not visible.</exception>
+    /// <exception cref="PlatformNotSupportedException">The backend of this system does not have it yet.</exception>
+    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The members of the object are found by reflection: keep them when trimming.")]
+    public void AddHostObjectToScript(string name, object rawObject)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(rawObject);
+        Backend.AddHostObject(name, rawObject);
+    }
+
+    /// <summary>Takes back an object that <see cref="AddHostObjectToScript"/> gave.</summary>
+    public void RemoveHostObjectFromScript(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        Backend.RemoveHostObject(name);
     }
 
     /// <summary>
@@ -252,6 +326,20 @@ public class CoreWebView2 : IWebViewBackendClient
     {
         var args = new CoreWebView2NewWindowRequestedEventArgs(uri, isUserInitiated);
         NewWindowRequested?.Invoke(this, args);
-        return args.Handled;
+        return args.Handled || args.IsDeferred; // a handler that answers later deals with it
     }
+
+    void IWebViewBackendClient.NewWindowRequested(CoreWebView2NewWindowRequestedEventArgs args) => NewWindowRequested?.Invoke(this, args);
+
+    void IWebViewBackendClient.WindowCloseRequested() => WindowCloseRequested?.Invoke(this, EventArgs.Empty);
+
+    void IWebViewBackendClient.ProcessFailed(CoreWebView2ProcessFailedKind kind) => ProcessFailed?.Invoke(this, new CoreWebView2ProcessFailedEventArgs(kind));
+
+    void IWebViewBackendClient.PermissionRequested(CoreWebView2PermissionRequestedEventArgs args) => PermissionRequested?.Invoke(this, args);
+
+    void IWebViewBackendClient.DownloadStarting(CoreWebView2DownloadStartingEventArgs args) => DownloadStarting?.Invoke(this, args);
+
+    void IWebViewBackendClient.WebResourceRequested(CoreWebView2WebResourceRequestedEventArgs args) => WebResourceRequested?.Invoke(this, args);
+
+    void IWebViewBackendClient.ZoomFactorChanged(double zoomFactor) => ZoomFactorChanged?.Invoke(zoomFactor);
 }

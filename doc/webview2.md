@@ -19,13 +19,32 @@ unchanged. A project with `OpenAvalon.Sdk` needs no other package:
 | macOS | WKWebView | works |
 | iOS | WKWebView | works on the simulator; no device yet |
 | Android | the system's WebView | works on the emulator; no device yet |
-| Windows | the WebView2 runtime | not written: use Microsoft's packages in the Windows build |
+| Windows | the WebView2 runtime | works (x64); arm64 and a scaled display not run yet |
 | Linux | WebKitGTK or WPE WebKit | not written |
 | Browser | | no |
 
-On Windows reference `Microsoft.Web.WebView2`. A desktop project with that package compiles against Microsoft's assemblies,
-and the SDK leaves OpenAvalon's out of the references, because both declare the same types; so one build of a project
-uses one of the two on every system. Whether Microsoft's controls work inside OpenAvalon's windows has not been checked.
+Microsoft's `Microsoft.Web.WebView2` package cannot be used with `OpenAvalon.Sdk`: it declares the same types and works on Windows
+only. The build fails with `OPENAVALON0001` when a project references it, itself or through another package or project;
+`dotnet nuget why <project> Microsoft.Web.WebView2` shows which one brings it.
+
+| Feature | Windows | macOS, iOS, Android |
+|---|---|---|
+| Navigation, scripts, messages, dialogs, settings, zoom, clipping | yes | yes |
+| Cookies (`CookieManager`) | yes | `PlatformNotSupportedException` |
+| Requests (`WebResourceRequested` with `AddWebResourceRequestedFilter`) | yes | `PlatformNotSupportedException` |
+| Objects of the host (`AddHostObjectToScript`) | yes | `PlatformNotSupportedException` |
+| `NewWindowRequestedEventArgs.NewWindow` | yes | `PlatformNotSupportedException` |
+| `PermissionRequested`, `DownloadStarting`, `WindowCloseRequested`, `ProcessFailed` | yes | never raised |
+| `ZoomFactorChanged` when the user zooms | yes | never raised |
+
+## Objects of the host
+
+`AddHostObjectToScript("name", value)` gives the pages `chrome.webview.hostObjects.name` (promises) and
+`chrome.webview.hostObjects.sync.name`. A page reaches only types with `[ComVisible(true)]` or `[HostObject]`
+(`OpenAvalon.Web.WebView2.Core`), also for what the members return, and none of the members of `object`. NativeAOT removes
+`[ComVisible]` from an application, so there a type needs `[HostObject]`, and a member to be hidden `[HostObject(false)]`; the
+members must also be kept from trimming. Numbers, texts, dates, booleans, arrays and visible objects cross. An object or a function of
+the page as an argument, indexers, generic methods and methods that return a `Task` do not.
 
 Without a backend `CoreWebView2Environment.CreateAsync` throws `PlatformNotSupportedException`, unless the application
 registers its own (`WebViewBackends.Register`, `IWebViewBackend`). The web view lies above everything the framework draws
@@ -75,7 +94,44 @@ Differences from WebView2:
 - A new window that no handler takes opens in the system's browser when the user clicked an http or https link;
   WebView2 opens a window of its own.
 
-Not there yet: focus events on iOS, `AreDefaultContextMenusEnabled`, `window.open`, downloads, request interception, cookies, host objects, permissions.
+Not there yet: focus events on iOS, `AreDefaultContextMenusEnabled`, `window.open`, and what the table above says.
+
+## WebView2 runtime (Windows)
+
+The backend calls the COM interfaces of the WebView2 runtime itself: no assembly of Microsoft's package and no
+`WebView2Loader.dll` is shipped, and it works with NativeAOT. Windows 11 has the runtime; without it
+`CoreWebView2Environment.CreateAsync` throws `PlatformNotSupportedException`. `samples/WebView2Hello` checks the WPF control
+(30 checks), `tests/WebView2/WindowsProbe` the Core API without a UI framework (41 checks), also as a NativeAOT executable. All that is
+listed for WKWebView is there.
+
+- `browserExecutableFolder` takes a fixed version of the runtime. The variables `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` and
+  `WEBVIEW2_USER_DATA_FOLDER` win over the arguments, as with Microsoft's loader.
+- The default user data folder is `%LOCALAPPDATA%\OpenAvalon\WebView2\<application>-<hash of its folder>`. Microsoft's is
+  beside the executable, which cannot be written under Program Files.
+- Windows Forms needs a LibreWinForms that gives out the window (`ILibreNativeViewWindow.NativeViewHost`) on Windows and keeps
+  the form active while the page has the keyboard. With an older one the control waits for ever.
+- WPF's `WebBrowser` stays the ActiveX control on Windows.
+
+Differences from Microsoft's assemblies:
+
+- Events that need no answer (`SourceChanged`, `ContentLoading`, `NavigationCompleted`, `WebMessageReceived`, ...) are raised
+  from the message loop, in their order, after the call of the engine has returned. So a handler may wait for a script
+  (`ExecuteScript`), which the engine does not answer while one of its events is being handled. In `NavigationStarting`,
+  `ScriptDialogOpening` and `NewWindowRequested` it cannot, and throws `InvalidOperationException`.
+- Handlers of `PermissionRequested`, `DownloadStarting` and `WebResourceRequested` are called within the call of the engine too.
+- The body of a request and of a response is held in memory.
+- When the main process of the engine ends (`ProcessFailed` with `BrowserProcessExited`), placing, hiding and focusing the web view do
+  nothing, so that the layout of the host goes on; other calls throw. Close the web view and make another.
+- `ScriptDialogOpening` has no deferral.
+
+Differences of the engine from the other systems:
+
+- `AreDefaultScriptDialogsEnabled` and other settings apply from the next navigation.
+- Cookies are deleted a moment after the call.
+- `ExecuteScriptAsync` gives the value for a script that throws something other than an `Error` (`throw 1` gives `1`).
+- A refused connection has the status `Unknown`, not `CannotConnect`.
+- `NavigateToString` takes at most 2 MB.
+- A new window that no handler takes opens in a window of the engine.
 
 ## Android WebView
 
@@ -105,4 +161,4 @@ Differences from WebView2:
   `INTERNET` permission.
 - When the system ends the process of the page, the web view is closed.
 
-Not there yet: downloads, request interception, cookies, host objects, permissions.
+Not there yet: what the table above says.

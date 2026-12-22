@@ -20,7 +20,7 @@ Do not reference this package directly: `OpenAvalon.Sdk` adds it.
 ## WebView2
 
 The `Microsoft.Web.WebView2.Wpf.WebView2` control is in the assembly `OpenAvalon.Web.WebView2.Wpf` of this package. It shows
-pages with the web view of the system on macOS, iOS and Android; on Windows use Microsoft's package. See
+pages with the web view of the system on Windows (the WebView2 runtime), macOS, iOS and Android. See
 [what works](https://github.com/lextudio/openavalon/blob/main/doc/webview2.md).
 
 ## More

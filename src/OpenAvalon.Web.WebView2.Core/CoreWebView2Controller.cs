@@ -31,6 +31,15 @@ public class CoreWebView2Controller
         CoreWebView2 = webView;
         _backend = backend;
         _parentWindow = parentWindow;
+        webView.ZoomFactorChanged = zoomFactor =>
+        {
+            // The engine also reports what the host has set.
+            if (Math.Abs(zoomFactor - _zoomFactor) > 0.0001)
+            {
+                _zoomFactor = zoomFactor;
+                ZoomFactorChanged?.Invoke(this, EventArgs.Empty);
+            }
+        };
         webView.FocusChanged = focused => (focused ? GotFocus : LostFocus)?.Invoke(this, EventArgs.Empty);
         webView.MoveFocusRequested = reason =>
         {

@@ -4,12 +4,13 @@
 
 - `CoreTests`: the API over a fake engine. `dotnet test tests/WebView2/CoreTests`.
 - `MacProbe`: WKWebView in a window that is never shown (macOS), against a web server on the same machine.
+- `WindowsProbe`: the WebView2 runtime in a plain window (Windows), also with `dotnet publish -r win-x64 -p:PublishAot=true`.
 - `WpfProbe`: the WebView2 control and WPF's `WebBrowser` on the same engine, in a real window.
 - `WinFormsProbe`: the same for Windows Forms, with Tab, Shift+Tab and clicks through the system's event queue (it is the
   active application for a moment).
 
-The probes print a line for each check, and their exit code is the number of failures. `MacProbe` references the project;
-the other two build with `OpenAvalon.Sdk` from the local feed (`src/OpenAvalon.Packages`). `WPFPROBE_HOLD=<seconds>` and
+The probes print a line for each check, and their exit code is the number of failures. `MacProbe` and `WindowsProbe` reference the
+project; the other two build with `OpenAvalon.Sdk` from the local feed (`src/OpenAvalon.Packages`). `WPFPROBE_HOLD=<seconds>` and
 `WINFORMSPROBE_HOLD=<seconds>` keep the window open after the checks. On the phones, `samples/WebView2Hello` checks itself.
 
 `-p:ProbeDevFlow=true` adds the DevFlow agent to `WpfProbe` (then `WPFPROBE_DEVFLOW=<port>` starts it). DevFlow's packages

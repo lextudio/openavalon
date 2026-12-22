@@ -15,7 +15,7 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
 | Touch, manipulation, hardware keyboard and mouse | not checked | n/a | not checked | yes | yes | mouse and keyboard yes; touch is forwarded, not checked |
 | App lifecycle, safe area, soft keyboard, dark mode | n/a | n/a | n/a | yes | yes | no |
 | `WebBrowser` | the ActiveX control, as in WPF | yes (WKWebView) | no | yes (WKWebView) | yes (Android WebView) | no |
-| WebView2 control (WPF; Windows Forms on the desktop) | no: use Microsoft's package | yes (WKWebView) | no | yes (WKWebView), simulator | yes (Android WebView), emulator | no |
+| WebView2 control (WPF; Windows Forms on the desktop) | yes (WebView2 runtime, x64) | yes (WKWebView) | no | yes (WKWebView), simulator | yes (Android WebView), emulator | no |
 | File and folder dialogs | the system's; compiled, **not run** | the system's panels | the desktop's own (XDG portal; checked against a stand-in portal only); zenity or kdialog where there is no portal | the system's picker | the system's picker | no |
 | Message, color and font dialogs | WPF: through PowerShell; Windows Forms draws its own | WPF: through `osascript`; Windows Forms draws its own | WPF: zenity or kdialog; Windows Forms draws its own | `MessageBox` yes; color and font not checked | `MessageBox` yes; color and font not checked | not checked |
 | Sound and video | not checked | yes (local files) | sound through ALSA; video not checked | yes (local files) | yes (local files) | not checked |
@@ -36,8 +36,8 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
   renders and counts a click in Chromium (2026-12-21). What was tried in detail is in
   [samples/XsgApp/WASM.md](../samples/XsgApp/WASM.md). Firefox has not been tried.
 - **WebView2.** In the packages from the first version published after preview.193. What works, and what differs
-  from Microsoft's, is in [webview2.md](webview2.md). Windows and Linux have no backend: creating the web view throws
-  `PlatformNotSupportedException`.
+  from Microsoft's, is in [webview2.md](webview2.md). Windows needs the WebView2 runtime, which Windows 11 has.
+  Linux has no backend: creating the web view throws `PlatformNotSupportedException`.
 - **Dialogs.** The input method and the file dialogs are one copy of code for WPF and Windows Forms.
 - **`WebBrowser`.** The page lies above everything WPF draws in the window, so a popup cannot cover it. There is
   no `Document`.

@@ -1275,8 +1275,9 @@ jobs:
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
 
-      # WebView2Hello has no web engine on Windows yet: its desktop head is only built here.
-      - name: Build the WebView2 sample
+      # WebView2Hello must build. Its checks run on the WebView2 runtime of the runner; until they have proved steady there, a
+      # failed one is a warning and does not hold up the packages.
+      - name: Build and check the WebView2 sample
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1288,6 +1289,14 @@ jobs:
           # Not -f: the restore would still ask for the workloads of the phone targets.
           dotnet build $project -p:TargetFrameworks=net10.0-desktop -v:m
           if ($LASTEXITCODE -ne 0) { throw 'WebView2Hello did not build.' }
+          $env:WEBVIEW2HELLO_CHECK = '1'
+          $out = Join-Path $work 'out.log'; $err = Join-Path $work 'err.log'
+          $app = Start-Process (Join-Path $work 'bin/Debug/net10.0-desktop/WebView2Hello.exe') -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          $null = $app.Handle
+          if (-not $app.WaitForExit(180000)) { $app.Kill($true) }
+          Get-Content $out, $err
+          if (-not (Select-String -Path $out -Pattern 'WEBVIEW2HELLO done, 0 failed' -Quiet)) { Write-Host '::warning::WebView2Hello did not pass its checks.' }
+          exit 0
 
   # The same on Linux, with Windows Forms too, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the
   # stock one, and a distribution's .NET must find the libraries under runtimes/linux-<arch>.

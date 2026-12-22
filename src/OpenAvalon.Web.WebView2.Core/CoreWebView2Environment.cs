@@ -24,16 +24,20 @@ public class CoreWebView2Environment
 {
     private readonly IWebViewBackendFactory _factory;
     private readonly CoreWebView2EnvironmentOptions? _options;
+    private readonly string? _browserExecutableFolder;
 
-    private CoreWebView2Environment(IWebViewBackendFactory factory, string? userDataFolder, CoreWebView2EnvironmentOptions? options)
+    private CoreWebView2Environment(
+        IWebViewBackendFactory factory, string? browserExecutableFolder, string? userDataFolder, CoreWebView2EnvironmentOptions? options)
     {
         _factory = factory;
+        _browserExecutableFolder = string.IsNullOrEmpty(browserExecutableFolder) ? null : browserExecutableFolder;
+        BrowserVersionString = factory.GetBrowserVersionString(_browserExecutableFolder); // throws where the engine is missing
         UserDataFolder = userDataFolder ?? string.Empty;
         _options = options;
     }
 
     /// <summary>The engine and its version.</summary>
-    public string BrowserVersionString => _factory.BrowserVersionString;
+    public string BrowserVersionString { get; }
 
     /// <summary>Where the engine keeps cookies and storage; empty for its default.</summary>
     public string UserDataFolder { get; }
@@ -48,14 +52,14 @@ public class CoreWebView2Environment
     {
         IWebViewBackendFactory factory = WebViewBackends.Current ?? throw new PlatformNotSupportedException(
             "No web view backend is registered for this platform (WebViewBackends.Register).");
-        return Task.FromResult(new CoreWebView2Environment(factory, userDataFolder, options));
+        return Task.FromResult(new CoreWebView2Environment(factory, browserExecutableFolder, userDataFolder, options));
     }
 
     /// <summary>The version of the engine this process would use.</summary>
     /// <exception cref="PlatformNotSupportedException">No web view backend is available in this process.</exception>
     public static string GetAvailableBrowserVersionString(string? browserExecutableFolder = null) =>
         (WebViewBackends.Current ?? throw new PlatformNotSupportedException(
-            "No web view backend is registered for this platform (WebViewBackends.Register).")).BrowserVersionString;
+            "No web view backend is registered for this platform (WebViewBackends.Register).")).GetBrowserVersionString(browserExecutableFolder);
 
     /// <summary>Makes a request for <see cref="CoreWebView2.NavigateWithWebResourceRequest"/>.</summary>
     /// <param name="uri">The address.</param>
@@ -69,6 +73,17 @@ public class CoreWebView2Environment
         return new CoreWebView2WebResourceRequest(uri, method, postData, headers);
     }
 
+    /// <summary>Makes a response for <see cref="CoreWebView2WebResourceRequestedEventArgs.Response"/>.</summary>
+    /// <param name="content">The body; null for none.</param>
+    /// <param name="statusCode">The HTTP status.</param>
+    /// <param name="reasonPhrase">The text of the status.</param>
+    /// <param name="headers">The headers, one a line as <c>Name: value</c>; null or empty for none.</param>
+    public CoreWebView2WebResourceResponse CreateWebResourceResponse(Stream? content, int statusCode, string reasonPhrase, string? headers)
+    {
+        ArgumentNullException.ThrowIfNull(reasonPhrase);
+        return new CoreWebView2WebResourceResponse(content, statusCode, reasonPhrase, headers);
+    }
+
     /// <summary>Creates a web view inside a native parent view (an HWND on Windows, an NSView on macOS, ...).</summary>
     public async Task<CoreWebView2Controller> CreateCoreWebView2ControllerAsync(IntPtr parentWindow)
     {
@@ -79,7 +94,7 @@ public class CoreWebView2Environment
 
         var webView = new CoreWebView2(this);
         IWebViewBackend backend = await _factory
-            .CreateAsync(new WebViewBackendRequest(parentWindow, UserDataFolder.Length == 0 ? null : UserDataFolder, _options), webView)
+            .CreateAsync(new WebViewBackendRequest(parentWindow, UserDataFolder.Length == 0 ? null : UserDataFolder, _options, _browserExecutableFolder), webView)
             .ConfigureAwait(true);
         webView.Attach(backend);
         return new CoreWebView2Controller(webView, backend, parentWindow);

@@ -63,7 +63,7 @@ public sealed class App : System.Windows.Application
         }
         catch (PlatformNotSupportedException e)
         {
-            // Windows and Linux: OpenAvalon has no backend for them yet.
+            // Linux: OpenAvalon has no backend for it yet. Windows: the WebView2 runtime is not installed.
             status.Text = e.Message;
             Console.WriteLine("WEBVIEW2HELLO no engine: " + e.Message);
         }

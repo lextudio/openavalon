@@ -10,6 +10,7 @@ public class CoreWebView2Settings
     private bool _areDevToolsEnabled = true;
     private bool _areDefaultContextMenusEnabled = true;
     private bool _isZoomControlEnabled = true;
+    private bool _areHostObjectsAllowed = true;
     private string _userAgent = string.Empty;
 
     internal CoreWebView2Settings(Action changed) => _changed = changed;
@@ -31,6 +32,9 @@ public class CoreWebView2Settings
 
     /// <summary>Whether the user can zoom the page (Ctrl with the wheel, pinch).</summary>
     public bool IsZoomControlEnabled { get => _isZoomControlEnabled; set => Set(ref _isZoomControlEnabled, value); }
+
+    /// <summary>Whether the page can use the objects of <see cref="CoreWebView2.AddHostObjectToScript"/>.</summary>
+    public bool AreHostObjectsAllowed { get => _areHostObjectsAllowed; set => Set(ref _areHostObjectsAllowed, value); }
 
     /// <summary>The <c>User-Agent</c> header; empty for the engine's own.</summary>
     public string UserAgent

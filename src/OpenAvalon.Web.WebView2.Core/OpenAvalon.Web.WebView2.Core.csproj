@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The counterpart of Microsoft.Web.WebView2.Core: the WebView2 API over the system's own web view, for any UI framework.
        It came from lextudio/WebView2Core at 3b0d994. The namespace is Microsoft's, so code written for WebView2 compiles
-       unchanged. WKWebView (macOS, iOS) is in here, through the Objective-C runtime; the Android backend needs the Android SDK
+       unchanged. WKWebView (macOS, iOS) is in here, through the Objective-C runtime, and so is the WebView2 runtime of Windows,
+       through its COM interfaces; the Android backend needs the Android SDK
        and is compiled into the application (OpenAvalon.Sdk/targets/heads/OpenAvalon.WebView2.Android.cs). -->
   <PropertyGroup>
     <AssemblyName>OpenAvalon.Web.WebView2.Core</AssemblyName>

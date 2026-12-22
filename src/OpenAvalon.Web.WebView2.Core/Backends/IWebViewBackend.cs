@@ -106,6 +106,27 @@ public interface IWebViewBackend : IDisposable
 
     /// <summary>Gives the keyboard focus back to the parent view when the web view has it.</summary>
     void ReleaseFocus();
+
+    // What a backend may lack.
+
+    /// <summary>The cookies.</summary>
+    IWebViewCookies Cookies => throw Lacks("cookies");
+
+    /// <summary>Reports the requests for the addresses of a pattern (<see cref="IWebViewBackendClient.WebResourceRequested"/>).</summary>
+    void AddRequestFilter(string uri, CoreWebView2WebResourceContext context) => throw Lacks("the requests of the page");
+
+    /// <summary>Takes back a filter.</summary>
+    void RemoveRequestFilter(string uri, CoreWebView2WebResourceContext context) => throw Lacks("the requests of the page");
+
+    /// <summary>Gives the scripts of the pages an object.</summary>
+    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The members of the object are found by reflection.")]
+    void AddHostObject(string name, object value) => throw Lacks("objects of the host");
+
+    /// <summary>Takes back an object.</summary>
+    void RemoveHostObject(string name) => throw Lacks("objects of the host");
+
+    private static PlatformNotSupportedException Lacks(string what) =>
+        new("OpenAvalon's web view has no support for " + what + " on this system yet.");
 }
 
 /// <summary>What a backend reports back; <see cref="CoreWebView2"/> turns it into the WebView2 events.</summary>
@@ -150,19 +171,62 @@ public interface IWebViewBackendClient
     /// <summary>The page wants an address in a new window.</summary>
     /// <returns>True when the host deals with it; false leaves it to the backend.</returns>
     bool NewWindowRequested(string uri, bool isUserInitiated);
+
+    // What a backend may not report. The handlers may answer later (WebViewDeferrableEventArgs.WhenCompleted).
+
+    /// <summary>The same, from a backend that can show the page in another web view.</summary>
+    void NewWindowRequested(CoreWebView2NewWindowRequestedEventArgs args)
+    {
+    }
+
+    /// <summary>A script closes the window.</summary>
+    void WindowCloseRequested()
+    {
+    }
+
+    /// <summary>A process of the engine ended or hangs.</summary>
+    void ProcessFailed(CoreWebView2ProcessFailedKind kind)
+    {
+    }
+
+    /// <summary>The page asks to be allowed something.</summary>
+    void PermissionRequested(CoreWebView2PermissionRequestedEventArgs args)
+    {
+    }
+
+    /// <summary>A download starts.</summary>
+    void DownloadStarting(CoreWebView2DownloadStartingEventArgs args)
+    {
+    }
+
+    /// <summary>The page loads something that a filter lets through.</summary>
+    void WebResourceRequested(CoreWebView2WebResourceRequestedEventArgs args)
+    {
+    }
+
+    /// <summary>The zoom of the page changed, by the user or the host.</summary>
+    void ZoomFactorChanged(double zoomFactor)
+    {
+    }
 }
 
 /// <summary>What a backend is created with.</summary>
 /// <param name="ParentView">The native view to put the web view in (an HWND, an NSView, a UIView, an Android View...).</param>
 /// <param name="UserDataFolder">Where the engine keeps cookies and storage; null for its default.</param>
 /// <param name="Options">The environment's options; null for the defaults.</param>
-public sealed record WebViewBackendRequest(nint ParentView, string? UserDataFolder, CoreWebView2EnvironmentOptions? Options);
+/// <param name="BrowserExecutableFolder">A fixed version of the WebView2 runtime (Windows only); null for the one of the system.</param>
+public sealed record WebViewBackendRequest(
+    nint ParentView, string? UserDataFolder, CoreWebView2EnvironmentOptions? Options, string? BrowserExecutableFolder = null);
 
 /// <summary>Creates the platform's web views.</summary>
 public interface IWebViewBackendFactory
 {
     /// <summary>What <see cref="CoreWebView2Environment.BrowserVersionString"/> returns, such as <c>WebKit 619.1</c>.</summary>
     string BrowserVersionString { get; }
+
+    /// <summary>The version of the engine in a folder; an engine that has no such folders gives its own.</summary>
+    /// <param name="browserExecutableFolder">A fixed version of the WebView2 runtime (Windows only); null for the one of the system.</param>
+    string GetBrowserVersionString(string? browserExecutableFolder) => BrowserVersionString;
 
     /// <summary>Creates a web view inside a native parent view.</summary>
     Task<IWebViewBackend> CreateAsync(WebViewBackendRequest request, IWebViewBackendClient client);
@@ -175,7 +239,7 @@ public static class WebViewBackends
     private static IWebViewBackendFactory? s_platform;
 
     /// <summary>
-    /// The registered factory, else the platform's own (WKWebView on macOS and iOS; the Android head registers its own), or null
+    /// The registered factory, else the platform's own (WKWebView on macOS and iOS, the WebView2 runtime on Windows; the Android head registers its own), or null
     /// where no backend is available.
     /// </summary>
     public static IWebViewBackendFactory? Current => Volatile.Read(ref s_factory) ?? Platform;
@@ -187,6 +251,10 @@ public static class WebViewBackends
             if (s_platform == null && (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()))
             {
                 s_platform = new Apple.AppleWebViewBackendFactory();
+            }
+            else if (s_platform == null && OperatingSystem.IsWindows())
+            {
+                s_platform = new Windows.WindowsWebViewBackendFactory();
             }
 
             return s_platform;

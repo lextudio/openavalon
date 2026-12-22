@@ -1,8 +1,8 @@
 # WebView2Hello: the WebView2 control on the desktop, iOS and Android
 
 One OpenAvalon project whose window shows a page in Microsoft's `WebView2` API for WPF. The page and the application send
-each other messages. The web view of the system draws the page: WKWebView on macOS and iOS, the Android WebView on Android.
-OpenAvalon has no backend for Windows and Linux yet; there the window shows the message of the exception. See
+each other messages. The web view of the system draws the page: the WebView2 runtime on Windows, WKWebView on macOS and iOS,
+the Android WebView on Android. OpenAvalon has no backend for Linux yet; there the window shows the message of the exception. See
 [doc/webview2.md](../../doc/webview2.md).
 
 ```bash
@@ -18,4 +18,5 @@ With `WEBVIEW2HELLO_CHECK=1` the application goes through `Checks.cs` first and 
 
 Checked on 2026-12-21: 30 checks on the iOS simulator (iPhone 17, iOS 26.5) and on the Android emulator (API 36, arm64), and
 on macOS arm64. macOS reports a page as hidden while its window is covered or the screen is locked; the check for hiding
-is then skipped, as it was in the last run there.
+is then skipped, as it was in the last run there. Windows 11 x64 (WebView2 runtime 159) passed the 30 checks too, with the
+sources of the controls compiled against the preview.193 packages.
