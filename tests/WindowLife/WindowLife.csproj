@@ -39,6 +39,19 @@
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
 
+  <!-- For debugging: -p:DevFlowAgent=<folder> puts the DevFlow agent of that folder (the build output of
+       LeXtudio.DevFlow.Agent.LibreWpf in lextudio/ui-labs) into the app; README.md says how to use it. -->
+  <PropertyGroup Condition="'$(DevFlowAgent)' != ''">
+    <DefineConstants>$(DefineConstants);DEVFLOW</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DevFlowAgent)' != ''">
+    <Reference Include="$(DevFlowAgent)/LeXtudio.DevFlow.Agent.LibreWpf.dll" />
+    <Reference Include="$(DevFlowAgent)/LeXtudio.DevFlow.Agent.Core.dll" />
+    <!-- What the agent's package brings by itself. -->
+    <PackageReference Include="Fizzler" Version="1.3.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.5" />
+  </ItemGroup>
+
   <!-- A browser has no system fonts: the app brings its own. An application outside this repository references a font
        package instead: <PackageReference Include="LeXtudio.Fonts.Inter" Version="4.1.0" />. The sample takes the same file
        from the submodule, because the package needs a published OpenAvalon.Runtime and the sample builds with preview.0. -->

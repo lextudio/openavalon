@@ -20,10 +20,14 @@ public sealed class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+#if DEVFLOW
+        LeXtudio.DevFlow.Agent.Wpf.WpfAgentServiceExtensions.AddWpfDevFlowAgent(
+            this, new Microsoft.Maui.DevFlow.Agent.Core.AgentOptions { Port = 9355 });
+#endif
         var turn = new RotateTransform();
         var square = new Rectangle { Width = 60, Height = 60, Margin = new Thickness(40), Fill = Brushes.SteelBlue, RenderTransform = turn };
-        var box = new TextBox { Text = "main", Width = 200, Margin = new Thickness(8) };
-        var open = new Button { Content = "Open dialog", Padding = new Thickness(24, 12, 24, 12) };
+        var box = new TextBox { Name = "MainBox", Text = "main", Width = 200, Margin = new Thickness(8) };
+        var open = new Button { Name = "OpenDialog", Content = "Open dialog", Padding = new Thickness(24, 12, 24, 12) };
         var page = new StackPanel { Margin = new Thickness(32), Children = { box, open, square } };
         var main = new Window { Title = "WindowLife", Width = 480, Height = 400, Content = page };
         var events = new Events(main, page, box);
@@ -38,8 +42,8 @@ public sealed class App : Application
         int taps = 0;
         open.Click += (_, _) =>
         {
-            var text = new TextBox { Width = 160 };
-            var close = new Button { Content = "Close", Padding = new Thickness(24, 12, 24, 12) };
+            var text = new TextBox { Name = "DialogBox", Width = 160 };
+            var close = new Button { Name = "CloseDialog", Content = "Close", Padding = new Thickness(24, 12, 24, 12) };
             var dialog = new Window { Owner = main, Width = 260, Height = 200, Content = new StackPanel { Margin = new Thickness(16), Children = { text, close } } };
             close.Click += (_, _) => dialog.Close();
             dialog.SizeChanged += (_, _) => Log($"SIZE dialog {dialog.ActualWidth:0}x{dialog.ActualHeight:0}");
