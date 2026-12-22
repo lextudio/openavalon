@@ -11,7 +11,8 @@ namespace FramePacing;
 internal static class Program
 {
     // A busy machine loses some refreshes. A timer instead of the display's beat reaches 52% at 120 Hz.
-    private const double LeastShare = 0.8;
+    // The software renderer of linux.sh loses more.
+    private static readonly double LeastShare = OperatingSystem.IsMacOS() ? 0.8 : 0.65;
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Watched = TimeSpan.FromSeconds(3);
     private static readonly FrameLog s_log = new();
@@ -20,9 +21,9 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        if (!OperatingSystem.IsMacOS())
+        if (Display.All().Count == 0)
         {
-            Console.WriteLine("SKIP: only macOS follows the display so far.");
+            Console.WriteLine("SKIP: only macOS and Wayland follow the display so far.");
             return 0;
         }
 

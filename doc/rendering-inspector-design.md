@@ -218,25 +218,28 @@ The recorder keeps the last 600 frames as fixed-size records in a preallocated r
 - **Missed refreshes** are those that got no frame although an animation wanted one. A gap alone means nothing, because WPF draws on
   demand. So a gap counts only when WPF had scheduled its next animation step for the next refresh (`WClientScheduleRender`), and only
   since the window's last pass that found nothing to draw.
-- **Late is not slow.** A refresh missed before a frame whose work fitted into the budget points at the frame pacing, garbage collection or
-  a busy system, not at the application. When most of the missed refreshes are of this kind, and at least 2% of all refreshes, the verdict
-  says "Late, not slow".
+- **Late is not slow.** A refresh missed before a frame whose work fitted into the budget points at the frame pacing or a busy system, not at
+  the application. When most of the missed refreshes are of this kind, and at least 2% of all refreshes, the verdict says "Late, not slow".
+- **Garbage collection** stops every thread, so its time hides in whatever stage was running. Each frame carries the pauses since the window's
+  previous present (`GC.GetTotalPauseDuration`). The verdict blames them when pauses of at least half the lost time precede most late refreshes,
+  when most slow frames would have fitted without them and they are at least 25% of those frames, or when they are at least 40% of the time in slow frames.
 - **No frames is not a problem.** An idle window shows "Idle", not "0 fps".
 - **The verdict names one cause:** the stage with the largest share of the over-budget time. Below 40% it says "mixed" and lists
   the top two.
 
 | Verdict | Where to look first |
 |---|---|
-| Layout | Elements arranged most often; what invalidated them |
+| Layout | Elements arranged most often; what started the layouts (5.4, `details`) |
+| Garbage collection | What the application allocates in every frame |
 | Other UI work | The dispatcher callbacks that took longest (their names are in the events) |
 | Replay | Visuals that change every frame |
 | Render | Draw calls, cache misses, atlas use |
-| Late | The frame pacing (section 9), garbage collection, the load of the system |
+| Late | The frame pacing (section 9), the load of the system |
 | Waiting for a surface | The GPU or the display. We cannot tell which without GPU time |
 
 Two events of our own in `OpenAvalon-WPF-Composition` carry the refreshes. `FrameRefresh` (20001) follows a present with the display, its
-period and the number of the refresh. `FrameSkipped` (20002) is a pass that found nothing to draw. Only macOS writes `FrameRefresh`; elsewhere
-the summary gives no display rate and no missed refreshes, instead of zero.
+period and the number of the refresh. `FrameSkipped` (20002) is a pass that found nothing to draw. Only macOS and Linux
+(Wayland) write `FrameRefresh`; elsewhere the summary gives no display rate and no missed refreshes, instead of zero.
 
 ### 5.3 The tab
 
@@ -245,7 +248,8 @@ the summary gives no display rate and no missed refreshes, instead of zero.
 | Top line | The verdict in words, for example "Slow because of layout", the display's rate, missed refreshes, and how many recent frames were over budget |
 | Buttons | Pause, Record details, Save trace |
 | Frame strip | One bar per frame, coloured by stage, with a line at the budget. A mark at the top means that refreshes were missed before the frame. Click to select |
-| Selected frame | Time per stage |
+| Selected frame | Time per stage, and the garbage collection within it |
+| What started a layout | The application's method, what it set, the first element, and how often. Part of a details recording |
 | Most expensive elements | Grouped by type, then by element. Needs a details recording; until then it offers to make one |
 
 Selecting an element selects it in the existing tree, outlines it in the preview and explains its drawing (5.5). Marking the frames that
@@ -269,7 +273,7 @@ A DevFlow extension named `openavalon.rendering`, so there is no second server o
 |---|---|
 | `summary` | Verdict, display rate, missed refreshes, over-budget count, longest frame, time per stage |
 | `frames?after=N&limit=M` | Frame records, and the last sequence number **actually returned** |
-| `details` start/stop | Per-element totals for one recording |
+| `details` start/stop | Per-element totals for one recording, and `layoutStarts` |
 | `trace` | A Chrome-format JSON trace that Perfetto opens |
 | `explain?element=…` | See 5.5 |
 | `capture` | The window's content as the renderer draws it, without the title bar (`ProGpuWpfDiagnostics.TryCaptureContentPng`) |
@@ -277,6 +281,10 @@ A DevFlow extension named `openavalon.rendering`, so there is no second server o
 - **The tab polls `frames` four times a second.** Extensions have no WebSocket, and this rate is enough for a bar chart.
 - **AI agents get three tools:** `devflow_rendering_summary`, `devflow_rendering_details` and `devflow_rendering_explain`. They return conclusions with numbers and
   element IDs, not thousands of events.
+- **`layoutStarts` names the code, not only the element,** for example `MainWindow.OnTick` → `FrameworkElement.Width`. WPF writes
+  `WClientLayoutInvalidated` inside the call that makes its empty measure queue non-empty, so the recorder reads the stack there and takes the first
+  method that belongs to neither .NET nor OpenAvalon. Without one it says "An animation" or "WPF itself". Limits: only the first invalidation of each
+  layout is seen, an arrange that was invalidated alone writes no event, and a method that the JIT inlined is reported as its caller.
 - **Trace format:** Chrome JSON first, because it is simple. Perfetto treats it as a legacy format and recommends
   [TrackEvent](https://perfetto.dev/docs/getting-started/other-formats), so move there if we outgrow it.
 - **Do not store stages as DevFlow profiler spans.** Reading the upstream code found two faults: `ProfilerSessionStore.AddSpan`
@@ -423,6 +431,9 @@ draws, or when a modal dialog stops the animation below it. It reads the display
 half a minute and runs only on a workstation, because GitHub's macOS machines are scarce and have no real display. With the pacing
 switched off, 7 of its 14 checks failed: 62 frames per second on the 120 Hz display.
 
+On Linux `linux.sh` runs the same checks in a sway without a screen. Until December 2026 a modal dialog could stop the animation below it for good
+there (4 of 5 runs): the dialog's loop never took up a frame request that the window had refused.
+
 ### 9.5 What is left
 
 - Animation, layout and drawing share the UI thread. At 120 a frame has 8.3 ms; the rotating shape needs 3 to 5 ms of it, a layout storm about 30 ms.
@@ -432,6 +443,7 @@ switched off, 7 of its 14 checks failed: 62 frames per second on the 120 Hz disp
 | Platform | Source of the beat | State |
 |---|---|---|
 | macOS | `CVDisplayLink` | Done |
-| Linux (Wayland) | Surface frame callbacks; `wl_output` reports the rate | Both already arrive. Frame callbacks only guard presenting today, and the rate is ignored |
+| Linux (Wayland) | Surface frame callbacks; `wl_output` reports the rate | Done, checked with sway only: 62 before and 88 to 111 now at 120 Hz with software rendering. A compositor reports only after a frame, so the refreshes in between are counted from the time |
+| Linux (X11) | The Present extension | Not examined |
 | Windows | The composition clock of the desktop window manager | Not examined |
 | iOS, Android | `CADisplayLink` and `Choreographer` already drive the frames | Whether `MediaContext`'s 10 ms also limits them was not measured. iPhones need `CADisableMinimumFrameDurationOnPhone` for more than 60, and we do not set it |

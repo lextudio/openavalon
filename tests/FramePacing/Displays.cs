@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace FramePacing;
@@ -7,7 +8,18 @@ internal sealed record Display(double Left, double Top, double Width, double Hei
 {
     private const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
 
-    public static unsafe List<Display> All()
+    public static List<Display> All()
+    {
+        if (OperatingSystem.IsMacOS())
+            return ReadMac();
+
+        // linux.sh sets up the compositor, so it knows the rate. A Wayland window cannot choose its place.
+        return double.TryParse(Environment.GetEnvironmentVariable("FRAMEPACING_HERTZ"), CultureInfo.InvariantCulture, out var hertz)
+            ? [new(0, 0, 1280, 1024, hertz)]
+            : [];
+    }
+
+    private static unsafe List<Display> ReadMac()
     {
         var ids = stackalloc uint[16];
         uint count;
