@@ -1285,7 +1285,8 @@ jobs:
           $project = Join-Path $work 'WebView2Hello.csproj'
           (Get-Content $project -Raw) -replace 'OpenAvalon\.Sdk/[^"]*"', 'OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"' | Set-Content $project
           Copy-Item (Join-Path $env:RUNNER_TEMP 'oa-samples/WpfHello/nuget.config') $work -Force
-          dotnet build $project -f net10.0-desktop -v:m
+          # Not -f: the restore would still ask for the workloads of the phone targets.
+          dotnet build $project -p:TargetFrameworks=net10.0-desktop -v:m
           if ($LASTEXITCODE -ne 0) { throw 'WebView2Hello did not build.' }
 
   # The same on Linux, with Windows Forms too, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the
@@ -1334,16 +1335,17 @@ jobs:
           for sample in WpfHello WinFormsHello WpfWinFormsHello WpfXsgHello VbWpfHello VbWpfXsgHello FSharpWpfHello; do
             cp -R "samples/${sample}" "${work}/${sample}"
             cp "${work}/nuget.config" "${work}/${sample}/nuget.config"
-            project="$(ls "${work}/${sample}/${sample}".?sproj)"
+            project="$(ls "${work}/${sample}/${sample}".??proj)"
             sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${project}"
             dotnet build "${project}" -v:m
             outputs+=("${work}/${sample}/bin/Debug/net10.0/${sample}.dll")
           done
-          # WebView2Hello has no web engine on Linux yet: its desktop head is only built.
+          # WebView2Hello has no web engine on Linux yet: its desktop head is only built. Not with -f:
+          # the restore would still ask for the workloads of the phone targets.
           cp -R samples/WebView2Hello "${work}/WebView2Hello"
           cp "${work}/nuget.config" "${work}/WebView2Hello/nuget.config"
           sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/WebView2Hello/WebView2Hello.csproj"
-          dotnet build "${work}/WebView2Hello/WebView2Hello.csproj" -f net10.0-desktop -v:m
+          dotnet build "${work}/WebView2Hello/WebView2Hello.csproj" -p:TargetFrameworks=net10.0-desktop -v:m
           cp -R tools/startup-race "${work}/startup-race"
           dotnet build "${work}/startup-race/StartupRaceHook.csproj" -v:m
           ./tools/check-samples-linux.sh "${work}/startup-race/bin/Debug/net10.0/StartupRaceHook.dll" "${outputs[@]}"
