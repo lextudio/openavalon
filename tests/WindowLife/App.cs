@@ -109,7 +109,44 @@ public sealed class App : Application
             }
             await HideAndShow();
             await OpenPopup();
+            await Placed();
             Check("the first window is still loaded once at the end", events.Is(1, 0), events);
+        }
+
+        // Windows that say where they go, as an editor's completion list and a floated docking pane do: they keep their size and
+        // leave the first window usable, on a phone and in a browser too.
+        async Task Placed()
+        {
+            box.Focus();
+            var list = new ListBox { ItemsSource = new[] { "one", "two" } };
+            var quiet = new Window { WindowStyle = WindowStyle.None, ShowActivated = false, Left = 60, Top = 80, Width = 160, Height = 120, Content = list };
+            var quietEvents = new Events(quiet, list);
+            quiet.Show();
+            await Task.Delay(500);
+            Check("a placed window: it is loaded once and has its size", quietEvents.Is(1, 0) && quiet.ActualWidth == 160 && quiet.ActualHeight == 120, $"{quietEvents}, {quiet.ActualWidth}x{quiet.ActualHeight}");
+            Check("a placed window: the first one stays active and keeps the focus", main.IsActive && !quiet.IsActive && Keyboard.FocusedElement == box, $"first {main.IsActive}, placed {quiet.IsActive}, {Keyboard.FocusedElement}");
+            Point before = list.PointToScreen(default);
+            quiet.Left += 50;
+            await Task.Delay(300);
+            Check("a placed window: it moves", list.PointToScreen(default).X > before.X, $"{before} to {list.PointToScreen(default)}");
+
+            var text = new TextBox { Text = "pane", Width = 100 };
+            var pane = new Window { WindowStyle = WindowStyle.None, Left = 80, Top = 200, Width = 160, Height = 120, Content = text };
+            pane.Show();
+            await Task.Delay(500);
+            text.Focus();
+            await Task.Delay(100);
+            Check("a placed window that activates: it is active and has the focus", pane.IsActive && !main.IsActive && Keyboard.FocusedElement == text, $"placed {pane.IsActive}, first {main.IsActive}, {Keyboard.FocusedElement}");
+            main.Activate();
+            await Task.Delay(300);
+            Check("a placed window: the first one can be active below it", main.IsActive && !pane.IsActive && pane.IsVisible, $"first {main.IsActive}, placed {pane.IsActive}");
+            pane.Activate();
+            await Task.Delay(300);
+            pane.Close();
+            quiet.Close();
+            await Task.Delay(500);
+            Check("a placed window: closed and unloaded once", quietEvents.Is(1, 1), quietEvents);
+            Check("a placed window: the first one is active, and its box has the focus again", main.IsActive && Keyboard.FocusedElement == box, $"active {main.IsActive}, {Keyboard.FocusedElement}");
         }
 
         // A window over the first one, shown with Show.

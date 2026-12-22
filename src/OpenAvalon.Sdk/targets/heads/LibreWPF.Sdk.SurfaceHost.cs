@@ -235,6 +235,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             source.SetClientSize(_pixelWidth, _pixelHeight);
         // The occluded rect is in the window's units, so it follows the size.
         ApplyInsets();
+        foreach (var (window, placed) in _placed.ToArray())
+            UpdatePlacement(window, placed);
     }
 
     private Thickness _safeArea;
@@ -372,6 +374,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     internal void ReleaseWindow(Window window)
     {
         RemoveWindow(window);
+        ReleasePlacedWindow(window);
         if (_windowSources.Remove(window, out IPortablePresentationSourceHost? source))
         {
             source.RootVisual = null;
@@ -450,6 +453,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// </summary>
     public void CloseWindows()
     {
+        foreach (Window window in _placed.Keys.ToArray())
+            window.Close();
         for (int i = _windows.Count - 1; i >= 0; i--)
         {
             if (i < _windows.Count)
@@ -458,7 +463,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     }
 
     /// <summary>Whether <paramref name="window"/> is shown on this surface.</summary>
-    public bool Contains(Window window) => _windows.Contains(window);
+    public bool Contains(Window window) =>
+        _windows.Contains(window) || (_placed.TryGetValue(window, out HostedPopup? placed) && placed.Visible);
 
     /// <summary>The last window on this surface was closed or hidden (a scene of its own then goes away).</summary>
     public event EventHandler? Emptied;
@@ -517,6 +523,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     internal void ShowWindow(Window window)
     {
         LibreWpfWindowRouter.EnsureMediaContextRender(window);
+        if (_placed.ContainsKey(window) || IsPlacedByApplication(window))
+        {
+            PlaceWindow(window);
+            return;
+        }
         if (!_windows.Contains(window) && _windows.Count > 0 && !_floating.ContainsKey(window) &&
             (window.Owner != null || !double.IsNaN(window.Width) || !double.IsNaN(window.Height) ||
              window.SizeToContent != SizeToContent.Manual))
@@ -535,7 +546,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     internal void RemoveWindow(Window window)
     {
-        if (!_windows.Remove(window))
+        if (HidePlacedWindow(window) || !_windows.Remove(window))
             return;
         if (_limits.Remove(window, out SizeLimits limits))
             limits.ApplyTo(window);
@@ -926,7 +937,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             top = parent;
         try
         {
-            return ReferenceEquals(top, visual) ? local : visual.TransformToAncestor((Visual)top).TransformBounds(local);
+            Rect rect = ReferenceEquals(top, visual) ? local : visual.TransformToAncestor((Visual)top).TransformBounds(local);
+            // A placed window or a popup has units and an origin of its own.
+            return _popups.Find(popup => ReferenceEquals(popup.Source.RootVisual, top)) is { } hosted
+                ? new Rect(hosted.X + rect.X * hosted.Scale, hosted.Y + rect.Y * hosted.Scale, rect.Width * hosted.Scale, rect.Height * hosted.Scale)
+                : rect;
         }
         catch (InvalidOperationException)
         {
@@ -999,7 +1014,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private bool Send(PortableWindowInputEvent input)
     {
         _needsRender = true;
-        return _input.TryProcessPresentationSourceInputEvent(ActiveSource, input);
+        return _input.TryProcessPresentationSourceInputEvent(
+            _activePlaced != null && _placed.TryGetValue(_activePlaced, out HostedPopup? placed) ? placed.Source : ActiveSource, input);
     }
 
     // A touch is the left mouse button, except where the touch text selection (below) takes it (a long press, or a
@@ -1054,7 +1070,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         _needsRender = true;
         UpdateLayoutForInput();
-        if (kind != KindMouseLeave && PopupAt(x, y) is { } popup)
+        if (MovePlacedWindow(kind, x, y))
+            return true;
+        HostedPopup? target = kind == KindMouseLeave ? null : PopupAt(x, y);
+        if (kind == KindMouseDown)
+            ActivateUnderPointer(target);
+        if (target is { } popup)
         {
             Point local = popup.ToLocal(x, y);
             return SendTo(popup.Source, kind, local.X, local.Y, button, modifiers, wheel);
@@ -1224,14 +1245,20 @@ internal static class LibreWpfWindowRouter
         hide: activation => Hide((Window)activation),
         close: activation => Release((Window)activation),
         dispose: activation => Release((Window)activation),
-        // A phone has no window frame, position or title bar: those requests are accepted and ignored.
+        // A phone has no window frame or title bar, and a window that fills the surface has no position: those requests are
+        // accepted and ignored. A window the application placed itself moves and resizes.
         setTitle: static (_, _) => { },
-        setClientSize: static (_, _, _) => { },
-        setPosition: static (_, _, _) => { },
+        setClientSize: static (window, width, height) => HostOf((Window)window)?.ResizePlacedWindow((Window)window, width, height),
+        setPosition: static (window, _, _) => HostOf((Window)window)?.OnPlacedWindowMoved((Window)window),
         setTopmost: static (_, _) => { },
         setWindowState: static (_, _) => { },
         setWindowBorder: static (_, _, _) => { },
-        requestActivation: static _ => true,
+        dragMove: static window => HostOf((Window)window)?.BeginMove((Window)window) == true,
+        requestActivation: static window =>
+        {
+            HostOf((Window)window)?.ActivateWindow((Window)window);
+            return true;
+        },
         setIcon: static (_, _) => { })
     {
         RunDialog = LibreWpfSurfaceHost.RunDialog,
@@ -1300,7 +1327,7 @@ internal static class LibreWpfWindowRouter
             s_appActive = true;
             input.TrySetApplicationActivationState(true);
         }
-        Window? target = focus?.ActiveWindow;
+        Window? target = focus?.FocusWindow;
         if (!ReferenceEquals(target, s_activatedWindow))
         {
             if (s_activatedWindow is { } previous &&
@@ -2680,6 +2707,8 @@ internal sealed class HostedPopup(LibreWpfSurfaceHost owner, object ownerSource,
     public object OwnerSource { get; } = ownerSource;
     public IPortablePresentationSourceHost Source { get; } = source;
     public bool Transparent { get; } = transparent;
+    // The window, when this is a placed window and not a popup.
+    public Window? Window { get; init; }
     // Position in the owner's pixels; size in the popup source's own units (Scale pixels each).
     public int X { get; set; }
     public int Y { get; set; }
@@ -2705,10 +2734,12 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     internal IReadOnlyList<HostedPopup> Popups => _popups;
 
     internal bool OwnsSource(object? source) =>
-        ReferenceEquals(source, _contentSource) || _windowSources.Values.Any(window => ReferenceEquals(source, window));
+        ReferenceEquals(source, _contentSource) || _windowSources.Values.Any(window => ReferenceEquals(source, window)) ||
+        PlacedWindowOf(source) != null;
 
     // A popup of a window that is covered or hidden waits until its window is on top again.
-    internal bool IsShown(HostedPopup popup) => popup.Visible && ReferenceEquals(popup.OwnerSource, ActiveSource);
+    internal bool IsShown(HostedPopup popup) => popup.Visible &&
+        (ReferenceEquals(popup.OwnerSource, ActiveSource) || (PlacedWindowOf(popup.OwnerSource) is { } placed && IsShown(placed)));
 
     internal double PopupDeviceScale => PixelsPerUnit;
 
@@ -2765,6 +2796,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             if (!IsShown(popup) || popup.Source.RootVisual is not UIElement root)
                 continue;
             root.UpdateLayout();
+            if (popup.Window is { } window)
+                FitToContent(window, popup);
             _popupOverlays.Add(new WpfOverlayRoot(root, popup.X, popup.Y, popup.Width, popup.Height, popup.Scale));
         }
         return _popupOverlays;
@@ -2802,6 +2835,205 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
                 return true;
         }
         return false;
+    }
+}
+
+// ---- Placed windows ----------------------------------------------------------------------------------------------------
+// A window the application puts somewhere itself: one that says where it goes (Left and Top), or that must not take the
+// activation (ShowActivated=false), such as an editor's completion list, a floated docking pane or the drop targets shown
+// while one is dragged. It is neither a page nor a dialog, so it does not fill the surface or dim the window below: it is
+// drawn over it like a popup, on a portable PresentationSource of its own, at its position and size, and takes the pointer
+// where it is. While a page or a card covers its window it waits, as a popup does. A window larger than the surface (a desktop
+// window on a phone) stays a page or a card.
+//
+// Units: Left and Top are in the surface's pixels, as is every point WPF calls a screen point here (Visual.PointToScreen).
+// Its size and content are in device-independent units, and its source carries the device scale, like a ContextMenu's.
+internal sealed unsafe partial class LibreWpfSurfaceHost
+{
+    private const double DefaultWindowWidth = 640, DefaultWindowHeight = 480;
+
+    // From the first time the window is shown until it is closed.
+    private readonly Dictionary<Window, HostedPopup> _placed = new();
+    // The placed window that is active; null while the window filling the surface is.
+    private Window? _activePlaced;
+    // The placed window that follows the pointer (Window.DragMove), and where in it the pointer holds it, in pixels.
+    private Window? _moving;
+    private double _movingX, _movingY, _pointerX, _pointerY;
+
+    /// <summary>The window that has the keyboard: an active placed window, else the one that fills the surface.</summary>
+    internal Window? FocusWindow =>
+        _activePlaced != null && _placed.TryGetValue(_activePlaced, out HostedPopup? placed) && IsShown(placed) ? _activePlaced : ActiveWindow;
+
+    internal HostedPopup? PlacedWindowOf(object? source) =>
+        source == null ? null : _popups.Find(popup => popup.Window != null && ReferenceEquals(popup.Source, source));
+
+    // WPF multiplies a popup's screen position by the device scale of its owner's source. A placed window's source has one, and
+    // a screen point is in pixels already.
+    internal int ToSurface(int position, object ownerSource) =>
+        PlacedWindowOf(ownerSource) is { } placed ? (int)Math.Round(position / placed.Scale) : position;
+
+    private bool IsPlacedByApplication(Window window)
+    {
+        if (_windows.Count == 0 || _windowSources.ContainsKey(window) || window.WindowState != WindowState.Normal)
+            return false;
+        bool positioned = window.WindowStartupLocation == WindowStartupLocation.Manual && !double.IsNaN(window.Left) && !double.IsNaN(window.Top);
+        if (window.ShowActivated && !positioned)
+            return false;
+        double scale = PixelsPerUnit;
+        return !(Math.Max(window.Width, window.MinWidth) * scale > _pixelWidth) &&
+            !(Math.Max(window.Height, window.MinHeight) * scale > _pixelHeight);
+    }
+
+    private void PlaceWindow(Window window)
+    {
+        if (!_placed.TryGetValue(window, out HostedPopup? placed))
+        {
+            // Hidden on another surface and shown again on this one.
+            foreach (LibreWpfSurfaceHost host in LibreWpfWindowRouter.Hosts)
+            {
+                if (host != this)
+                    host.ReleaseWindow(window);
+            }
+            IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
+            source.RenderRequested += (_, _) => _needsRender = true;
+            source.CursorRequested += (_, _) => RequestCursor(source);
+            placed = new HostedPopup(this, ActiveSource, source, window.AllowsTransparency) { Window = window };
+            _placed.Add(window, placed);
+            AddPopup(placed);
+        }
+        // Visible first: the layout reports the size of a window that sizes to its content (ResizePlacedWindow).
+        placed.Visible = true;
+        double scale = PixelsPerUnit;
+        placed.Width = Math.Min(double.IsNaN(window.Width) ? DefaultWindowWidth : window.Width, _pixelWidth / scale);
+        placed.Height = Math.Min(double.IsNaN(window.Height) ? DefaultWindowHeight : window.Height, _pixelHeight / scale);
+        UpdatePlacement(window, placed);
+        if (placed.Source.RootVisual == null)
+            placed.Source.RootVisual = window;
+        window.UpdateLayout();
+        FitToContent(window, placed);
+        BringPopupToFront(placed);
+        if (window.ShowActivated)
+            ActivateWindow(window);
+    }
+
+    private bool HidePlacedWindow(Window window)
+    {
+        if (!_placed.TryGetValue(window, out HostedPopup? placed))
+            return false;
+        placed.Visible = false;
+        _needsRender = true;
+        if (ReferenceEquals(_moving, window))
+            _moving = null;
+        if (ReferenceEquals(_activePlaced, window))
+            _activePlaced = null;
+        LibreWpfWindowRouter.UpdateActivation();
+        return true;
+    }
+
+    private void ReleasePlacedWindow(Window window)
+    {
+        if (!_placed.Remove(window, out HostedPopup? placed))
+            return;
+        RemovePopup(placed);
+        placed.Source.RootVisual = null;
+        LibreWpfPopupService.DestroyPopupsOf(this, placed.Source);
+        placed.Source.Dispose();
+    }
+
+    // Puts the window where it asks to be, with a part of its top edge always on the surface: there is no other way to reach it.
+    private void UpdatePlacement(Window window, HostedPopup placed)
+    {
+        double scale = placed.Scale = PixelsPerUnit;
+        double width = placed.Width * scale, reachable = Math.Min(48 * scale, width);
+        double left = double.IsNaN(window.Left) ? 0 : window.Left, top = double.IsNaN(window.Top) ? 0 : window.Top;
+        placed.X = (int)Math.Round(Math.Clamp(left, reachable - width, Math.Max(reachable - width, _pixelWidth - reachable)));
+        placed.Y = (int)Math.Round(Math.Clamp(top, 0, Math.Max(0, _pixelHeight - Math.Min(24, placed.Height) * scale)));
+        placed.Source.SetDeviceScale(scale, scale);
+        if (placed.Source is IPortableDesktopGeometryHost geometry)
+            geometry.SetDesktopTransform(new PortableDesktopTransform(placed.X, placed.Y, scale, scale));
+        else
+            placed.Source.SetClientOrigin(placed.X / scale, placed.Y / scale);
+        // A window that sizes to its content has the whole surface to do so; what it takes is known after its layout.
+        placed.Source.SetClientSize(
+            SizesToContent(window, SizeToContent.Width) ? _pixelWidth / scale : placed.Width,
+            SizesToContent(window, SizeToContent.Height) ? _pixelHeight / scale : placed.Height);
+        _needsRender = true;
+    }
+
+    private static bool SizesToContent(Window window, SizeToContent dimension) =>
+        window.SizeToContent == dimension || window.SizeToContent == SizeToContent.WidthAndHeight;
+
+    // After a layout: the pointer reaches what is beside the window's content, so its size is not only for the drawing.
+    private static void FitToContent(Window window, HostedPopup placed)
+    {
+        if (SizesToContent(window, SizeToContent.Width) && window.ActualWidth > 0)
+            placed.Width = window.ActualWidth;
+        if (SizesToContent(window, SizeToContent.Height) && window.ActualHeight > 0)
+            placed.Height = window.ActualHeight;
+    }
+
+    internal void ResizePlacedWindow(Window window, double width, double height)
+    {
+        if (!_placed.TryGetValue(window, out HostedPopup? placed) || !double.IsFinite(width) || !double.IsFinite(height))
+            return;
+        placed.Width = Math.Max(1, width);
+        placed.Height = Math.Max(1, height);
+        UpdatePlacement(window, placed);
+    }
+
+    internal void OnPlacedWindowMoved(Window window)
+    {
+        if (_placed.TryGetValue(window, out HostedPopup? placed))
+            UpdatePlacement(window, placed);
+    }
+
+    internal void ActivateWindow(Window window)
+    {
+        if (_placed.TryGetValue(window, out HostedPopup? placed))
+        {
+            _activePlaced = window;
+            BringPopupToFront(placed);
+        }
+        else if (ReferenceEquals(window, ActiveWindow))
+            _activePlaced = null;
+        else
+            return;
+        LibreWpfWindowRouter.UpdateActivation();
+    }
+
+    // A press activates the window it lands in. One on a popup leaves the activation as it is.
+    private void ActivateUnderPointer(HostedPopup? target)
+    {
+        Window? window = target == null ? ActiveWindow : target.Window;
+        if (window != null && !ReferenceEquals(window, FocusWindow))
+            ActivateWindow(window);
+    }
+
+    internal bool BeginMove(Window window)
+    {
+        if (!_placed.TryGetValue(window, out HostedPopup? placed))
+            return false;
+        _moving = window;
+        _movingX = _pointerX - placed.X;
+        _movingY = _pointerY - placed.Y;
+        return true;
+    }
+
+    // Moves the window being dragged with the pointer. The release ends the move and still reaches WPF, which saw the press.
+    private bool MovePlacedWindow(int kind, double x, double y)
+    {
+        if (kind == KindMouseLeave)
+            return false;
+        (_pointerX, _pointerY) = (x, y);
+        if (_moving is not { } window)
+            return false;
+        if (kind == KindMouseUp)
+            _moving = null;
+        if (kind != KindMouseMove)
+            return false;
+        window.Left = x - _movingX;
+        window.Top = y - _movingY;
+        return true;
     }
 }
 
@@ -2846,8 +3078,8 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
         var popup = new HostedPopup(owner, request.OwnerPresentationSource, source, request.IsTransparent)
         {
-            X = request.PopupScreenDeviceX,
-            Y = request.PopupScreenDeviceY,
+            X = owner.ToSurface(request.PopupScreenDeviceX, request.OwnerPresentationSource),
+            Y = owner.ToSurface(request.PopupScreenDeviceY, request.OwnerPresentationSource),
         };
         popup.RenderRequested = (_, _) => owner.InvalidateRender();
         source.RenderRequested += popup.RenderRequested;
@@ -2863,8 +3095,8 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
     {
         if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
             return false;
-        popup.X = x;
-        popup.Y = y;
+        popup.X = popup.Owner.ToSurface(x, popup.OwnerSource);
+        popup.Y = popup.Owner.ToSurface(y, popup.OwnerSource);
         UpdateGeometry(popup);
         popup.Owner.InvalidateRender();
         return true;
@@ -2942,7 +3174,7 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
     {
         // Until WPF gives the source its root the scale is unknown: 1 then, so the first measure is not limited to a screen
         // the device scale smaller than the surface.
-        double scale = popup.Source.RootVisual is not Visual root || InheritsDeviceScale(root) ? 1 : popup.Owner.PopupDeviceScale;
+        double scale = popup.Source.RootVisual is not Visual root || (popup.Owner.PlacedWindowOf(popup.OwnerSource) == null && InheritsDeviceScale(root)) ? 1 : popup.Owner.PopupDeviceScale;
         if (popup.Scale != scale)
         {
             popup.Scale = scale;

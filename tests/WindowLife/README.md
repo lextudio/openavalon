@@ -7,7 +7,9 @@ Checks what happens to windows when others open over them and close, with one ap
 - the window below stays animated, also when `ShowDialog` is called from `CompositionTarget.Rendering`, an animation's
   `Completed` or `SizeChanged`;
 - the window on top is active and its box has the focus; when it closes or hides, the window below is active again;
-- a popup that stays open outlives a dialog.
+- a popup that stays open outlives a dialog;
+- a window that says where it goes (`Left` and `Top`, or `ShowActivated="False"`) keeps its size, moves, and leaves the first
+  window active below it.
 
 It prints `WINDOWLIFE PASS ...` or `WINDOWLIFE FAIL ...` for each check, then `WINDOWLIFE ALL PASSED` or
 `WINDOWLIFE <n> FAILED`. With `WINDOWLIFE_EXIT=1` it exits after that, with the number of failed checks.
