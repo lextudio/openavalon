@@ -932,21 +932,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             _ => Rect.Empty,
         };
         Rect local = caret.IsEmpty ? new Rect(((UIElement)visual).RenderSize) : caret;
-        DependencyObject top = visual;
-        while (VisualTreeHelper.GetParent(top) is { } parent)
-            top = parent;
-        try
-        {
-            Rect rect = ReferenceEquals(top, visual) ? local : visual.TransformToAncestor((Visual)top).TransformBounds(local);
-            // A placed window or a popup has units and an origin of its own.
-            return _popups.Find(popup => ReferenceEquals(popup.Source.RootVisual, top)) is { } hosted
-                ? new Rect(hosted.X + rect.X * hosted.Scale, hosted.Y + rect.Y * hosted.Scale, rect.Width * hosted.Scale, rect.Height * hosted.Scale)
-                : rect;
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
+        return ToSurface(visual, local);
     }
 
     /// <summary>
@@ -2249,7 +2235,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     private Rect ElementBounds(FrameworkElement element) =>
         ToSurface(element, new Rect(element.RenderSize)) ?? Rect.Empty;
 
-    // Surface pixels are the source root's space (the device scale sits below the root).
+    // Surface pixels are the space of a page's source root (the device scale sits below the root). A placed window or a popup
+    // has units and an origin of its own.
+    private HostedPopup? PopupOf(Visual root) => _popups.Find(popup => ReferenceEquals(popup.Source.RootVisual, root));
+
     private static Visual? SurfaceRoot(Visual visual)
     {
         DependencyObject top = visual;
@@ -2258,13 +2247,16 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         return top as Visual;
     }
 
-    private static Rect? ToSurface(Visual visual, Rect local)
+    private Rect? ToSurface(Visual visual, Rect local)
     {
         if (SurfaceRoot(visual) is not { } root)
             return null;
         try
         {
-            return ReferenceEquals(root, visual) ? local : visual.TransformToAncestor(root).TransformBounds(local);
+            Rect rect = ReferenceEquals(root, visual) ? local : visual.TransformToAncestor(root).TransformBounds(local);
+            return PopupOf(root) is { } hosted
+                ? new Rect(hosted.X + rect.X * hosted.Scale, hosted.Y + rect.Y * hosted.Scale, rect.Width * hosted.Scale, rect.Height * hosted.Scale)
+                : rect;
         }
         catch (InvalidOperationException)
         {
@@ -2272,13 +2264,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         }
     }
 
-    private static Point? ToElement(Visual visual, double x, double y)
+    private Point? ToElement(Visual visual, double x, double y)
     {
         if (SurfaceRoot(visual) is not { } root)
             return null;
         try
         {
-            return ReferenceEquals(root, visual) ? new Point(x, y) : root.TransformToDescendant(visual)?.Transform(new Point(x, y));
+            Point point = PopupOf(root) is { } hosted ? hosted.ToLocal(x, y) : new Point(x, y);
+            return ReferenceEquals(root, visual) ? point : root.TransformToDescendant(visual)?.Transform(point);
         }
         catch (InvalidOperationException)
         {
@@ -2823,9 +2816,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     // editor (whose press and hold selects a word) and no element whose style turns press and hold off (a Thumb) comes first.
     private bool HasContextMenuAt(double x, double y)
     {
-        if (ActiveSource.RootVisual is not Visual root)
+        HostedPopup? hosted = PopupAt(x, y);
+        if ((hosted?.Source.RootVisual ?? ActiveSource.RootVisual) is not Visual root)
             return false;
-        for (DependencyObject? element = VisualTreeHelper.HitTest(root, new Point(x, y))?.VisualHit; element != null;
+        Point point = hosted?.ToLocal(x, y) ?? new Point(x, y);
+        for (DependencyObject? element = VisualTreeHelper.HitTest(root, point)?.VisualHit; element != null;
              element = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element))
         {
             if (element is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox ||
