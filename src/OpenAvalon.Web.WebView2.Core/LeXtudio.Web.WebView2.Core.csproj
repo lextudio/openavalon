@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Microsoft's namespace, so code written for WebView2 compiles unchanged; the assembly name is ours. -->
+    <RootNamespace>Microsoft.Web.WebView2.Core</RootNamespace>
+    <AssemblyName>LeXtudio.Web.WebView2.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>LeXtudio.Web.WebView2.Core</PackageId>
+    <Version>0.1.0-preview.3</Version>
+    <Authors>LeXtudio</Authors>
+    <Company>LeXtudio</Company>
+    <Description>An open-source counterpart of Microsoft.Web.WebView2.Core for every platform: the WebView2 API over the platform's own web view (WebView2 runtime, WKWebView, Android WebView, WebKit on Linux). No dependency on a UI framework.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- GitHub Packages files the package under the repository it names. -->
+    <RepositoryUrl>https://github.com/lextudio/WebView2Core</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="LeXtudio.Web.WebView2.Core.Tests" />
+  </ItemGroup>
+</Project>

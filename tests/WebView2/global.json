@@ -1,0 +1,9 @@
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestFeature"
+  },
+  "msbuild-sdks": {
+    "OpenAvalon.Sdk": "12.0.0-preview.193"
+  }
+}
