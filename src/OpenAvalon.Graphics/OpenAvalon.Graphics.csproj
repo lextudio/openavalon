@@ -8,6 +8,10 @@
     <DefineConstants>$(DefineConstants);PROGPU_USE_WINRT_CONTRACTS</DefineConstants>
     <IsAotCompatible>false</IsAotCompatible>
     <OpenAvalonFriendAssemblies>OpenAvalon.Rendering;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
+    <!-- As in ProGPU.Backend.csproj: Win32PopupCommonControls loads common controls v6 through this manifest, which must be the
+         Win32 resource 2 of the assembly it is compiled into. Without it no popup window opens on Windows, so no Windows Forms
+         menu does. The embedded copy below is only for single-file and NativeAOT applications. -->
+    <ApplicationManifest>$(ProGpuSrc)ProGPU.Backend/Win32PopupCommonControls.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>
