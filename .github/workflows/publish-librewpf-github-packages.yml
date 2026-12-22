@@ -255,15 +255,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Initialize nested submodules with long paths
+      # The marker's key needs only ProGPU's own files, and most runs stop there; the build needs every submodule.
+      - name: Check out ProGPU
         shell: bash
         run: |
           git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
+          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos ("could not read Username");
+          # authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive --depth 1 --jobs 8
+          git submodule update --init --depth 1 LibreWPF
+          git -C LibreWPF submodule update --init --depth 1 external/ProGPU
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
       # Qualification of an input that already passed is skipped: the marker is cached only when
@@ -276,6 +277,18 @@ jobs:
         with:
           path: artifacts/native-qualified-${{ matrix.rid }}.txt
           key: progpu-native-qualified-${{ matrix.rid }}-v1-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/src/ProGPU.Backend/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Compute/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Scene/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Vector/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Browser/BrowserAssets/**', 'LibreWPF/external/ProGPU/eng/**') }}
+      - name: Initialize nested submodules with long paths
+        if: steps.qualified.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
+          # ("could not read Username"); authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-dotnet@v6
         if: steps.qualified.outputs.cache-hit != 'true'
         with:
@@ -520,6 +533,15 @@ jobs:
           name: progpu-xlib-linux-${{ matrix.rid }}
           path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
           if-no-files-found: error
+      # OpenAvalon's Win32 compatibility shim. The macOS one comes from stage-macos-native.
+      - name: Build the OpenAvalon Win32 shim
+        run: ./tools/build-win32-shim.sh ${{ matrix.rid }} "${{ runner.temp }}/win32-shim"
+      - name: Upload the OpenAvalon Win32 shim
+        uses: actions/upload-artifact@v4
+        with:
+          name: openavalon-win32-shim-${{ matrix.rid }}
+          path: ${{ runner.temp }}/win32-shim
+          if-no-files-found: error
 
   # These payloads have no dependency on the Windows/Linux artifacts. Build
   # them from the same preflighted source revision, in parallel with them.
@@ -759,154 +781,6 @@ jobs:
           path: ${{ runner.temp }}/win32-shim
           if-no-files-found: error
 
-  # ProGPU.Backend.Native, which carries every desktop RID's native payload for the OpenAvalon packages.
-  stage-managed-closure:
-    name: Pack ProGPU.Backend.Native
-    needs:
-      - preflight
-      - stage-windows-native
-      - stage-linux-native
-      - stage-macos-native
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Initialize nested submodules
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive --depth 1 --jobs 8
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            11.0.101
-            10.0.x
-          architecture: arm64
-      - name: Show the pinned .NET 11 SDK
-        run: dotnet --info
-      - name: Download the Windows native payloads
-        uses: actions/download-artifact@v4
-        with:
-          pattern: progpu-native-windows-*
-          merge-multiple: true
-          path: LibreWPF/external/ProGPU/artifacts
-      - name: Download the Linux wgpu runtimes
-        uses: actions/download-artifact@v4
-        with:
-          pattern: progpu-xlib-linux-*
-          merge-multiple: true
-          path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
-      - name: Download the Linux native payloads
-        uses: actions/download-artifact@v4
-        with:
-          pattern: progpu-native-linux-*
-          merge-multiple: true
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-      - name: Download the macOS native payload
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-native-macos-osx-arm64
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
-      - name: Aggregate native package input diagnostics
-        run: python3 LibreWPF/external/ProGPU/eng/progpu-preflight-native-package.py --root LibreWPF/external/ProGPU/artifacts --rids win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-      - name: Verify the supported native payloads
-        shell: bash
-        run: |
-          native_root=LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes
-          dx12_root=LibreWPF/external/ProGPU/artifacts/progpu-dx12/package
-          for path in \
-            win-x64/native/progpu_native.dll \
-            win-x64/native/progpu_native_dawn.dll \
-            win-x64/native/progpu_native_direct2d.dll \
-            win-arm64/native/progpu_native.dll \
-            win-arm64/native/progpu_native_dawn.dll \
-            win-arm64/native/progpu_native_direct2d.dll \
-            linux-x64/native/libprogpu_native.so \
-            linux-x64/native/libprogpu_native_dawn.so \
-            linux-arm64/native/libprogpu_native.so \
-            linux-arm64/native/libprogpu_native_dawn.so \
-            osx-arm64/native/libprogpu_native.dylib \
-            osx-arm64/native/libprogpu_native_dawn.dylib; do
-            test -s "${native_root}/${path}"
-          done
-          for rid in win-x64 win-arm64; do
-            for name in wgpu_native.dll dxcompiler.dll dxil.dll; do
-              test -s "${dx12_root}/${rid}/native/${name}"
-            done
-          done
-          # ProGPU.Backend packs the default Windows WebGPU runtime for both RIDs and refuses to pack
-          # without a verified one.
-          for rid in win-x64 win-arm64; do
-            python3 LibreWPF/external/ProGPU/eng/progpu-wgpu-windows-runtime.py --rid "${rid}" \
-              --verify "LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${rid}/native"
-          done
-          for excluded_rid in osx-x64; do
-            test ! -e "${native_root}/${excluded_rid}"
-          done
-          for path in win-x64/native/progpu_native.dll win-x64/native/progpu_native_dawn.dll win-x64/native/progpu_native_direct2d.dll; do
-            file "${native_root}/${path}" | grep -Eq 'x86-64|x86_64'
-          done
-          for path in win-arm64/native/progpu_native.dll win-arm64/native/progpu_native_dawn.dll win-arm64/native/progpu_native_direct2d.dll; do
-            file "${native_root}/${path}" | grep -Eqi 'Aarch64|ARM64'
-          done
-          for path in linux-x64/native/libprogpu_native.so linux-x64/native/libprogpu_native_dawn.so; do
-            file "${native_root}/${path}" | grep -Eq 'x86-64|x86_64'
-          done
-          for path in linux-arm64/native/libprogpu_native.so linux-arm64/native/libprogpu_native_dawn.so; do
-            file "${native_root}/${path}" | grep -Eqi 'Aarch64|ARM64'
-          done
-      # Only ProGPU.Backend.Native is consumed (by pack-openavalon); pack it alone, with the arguments
-      # eng/progpu-pack.sh uses, and with its every-desktop-RID runtime validation on.
-      - name: Pack ProGPU.Backend.Native
-        shell: bash
-        env:
-          ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
-        run: |
-          set -euo pipefail
-          version="$(./dist.local.sh --print-progpu-version)"
-          progpu="${GITHUB_WORKSPACE}/LibreWPF/external/ProGPU"
-          dotnet pack "${progpu}/src/ProGPU.Backend.Native/ProGPU.Backend.Native.csproj" \
-            --configuration Release --output "${RUNNER_TEMP}/managed-feed" --verbosity minimal \
-            -p:Platform=AnyCPU -p:PlatformTarget=AnyCPU -p:ContinuousIntegrationBuild=true \
-            -p:Version="${version}" -p:PackageVersion="${version}" \
-            -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg -p:ProGpuSourceRoot="${progpu}/"
-          test -s "${RUNNER_TEMP}/managed-feed/ProGPU.Backend.Native.${version}.nupkg"
-      - name: Upload ProGPU.Backend.Native
-        uses: actions/upload-artifact@v4
-        with:
-          name: progpu-managed-feed
-          path: ${{ runner.temp }}/managed-feed
-          if-no-files-found: error
-      # OpenAvalon.Runtime ships ProGPU's own wgpu-native builds for Windows (verified above) and Linux.
-      - name: Collect ProGPU's wgpu-native builds
-        shell: bash
-        run: |
-          set -euo pipefail
-          artifacts=LibreWPF/external/ProGPU/artifacts
-          mkdir -p "${RUNNER_TEMP}/wgpu"
-          for rid in linux-x64 linux-arm64; do
-            python3 LibreWPF/external/ProGPU/eng/build-wgpu-native-linux.py --rid "${rid}" \
-              --verify "${artifacts}/progpu-xlib/package/${rid}/native"
-            cp -R "${artifacts}/progpu-xlib/package/${rid}" "${RUNNER_TEMP}/wgpu/"
-          done
-          for rid in win-x64 win-arm64; do
-            cp -R "${artifacts}/progpu-wgpu-windows/package/${rid}" "${RUNNER_TEMP}/wgpu/"
-          done
-      - name: Upload ProGPU's wgpu-native builds
-        uses: actions/upload-artifact@v4
-        with:
-          name: openavalon-wgpu
-          path: ${{ runner.temp }}/wgpu
-          if-no-files-found: error
-
   # LibreWinForms' own CI runs only on upstream's branch, so nothing else runs its lifecycle suite on
   # the openavalon branch. Run it here, with the native edit tests (RichTextBox, word selection) that
   # need this run's ProGPU native library, and keep a failure from publishing.
@@ -959,31 +833,6 @@ jobs:
           cp "${RUNNER_TEMP}"/progpu-native/runtimes/linux-x64/native/libprogpu_native*.so "${out}/"
           cp "$(find "${RUNNER_TEMP}/progpu-xlib" -name libwgpu_native.so | head -1)" "${out}/"
           dotnet run --project "${project}" "${args[@]}" --no-build
-
-  # OpenAvalon's Win32 compatibility shim for the Linux RIDs. The macOS one comes from stage-macos-native.
-  build-openavalon-linux-shims:
-    name: Build the ${{ matrix.rid }} OpenAvalon Win32 shim
-    needs: preflight
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: linux-x64
-            runner: ubuntu-24.04
-          - rid: linux-arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check out LibreWPF (the shim source)
-        run: git submodule update --init --depth 1 LibreWPF
-      - name: Build the shim
-        run: ./tools/build-win32-shim.sh ${{ matrix.rid }} "${{ runner.temp }}/win32-shim"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: openavalon-win32-shim-${{ matrix.rid }}
-          path: ${{ runner.temp }}/win32-shim
 
   # The WPF and Windows Forms assemblies the packages ship, built from the pinned sources by the three compatibility
   # projects. They need no native payload, so they build while the payloads stage. OpenAvalon.Packages.proj reads only
@@ -1085,19 +934,18 @@ jobs:
 
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
   # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
-  # packages stage-managed-closure and stage-macos-native built for this run (artifacts; they are not published).
+  # packages of this run: ProGPU.Backend.Native, packed here from the staged payloads, and the mobile ones of
+  # stage-macos-native. They are not published.
   # The packages target net10.0.
   pack-openavalon:
     name: OpenAvalon packages
     runs-on: ubuntu-24.04-arm
-    # The ProGPU native packages come straight from the staging jobs. LibreWinForms' lifecycle tests and the Windows
-    # native qualification gate the packing, and so the publish.
+    # Only what the packages are made of. The jobs that merely check (LibreWinForms' lifecycle tests, the Windows native
+    # qualification, the samples) gate publish-openavalon.
     needs:
-      - test-librewinforms
-      - stage-managed-closure
+      - stage-windows-native
+      - stage-linux-native
       - stage-macos-native
-      - verify-windows-native
-      - build-openavalon-linux-shims
       - build-openavalon-compat
       - build-progpu-wasm
     timeout-minutes: 60
@@ -1119,6 +967,108 @@ jobs:
             11.0.101
             10.0.x
           architecture: arm64
+      - name: Download the Windows native payloads
+        uses: actions/download-artifact@v4
+        with:
+          pattern: progpu-native-windows-*
+          merge-multiple: true
+          path: LibreWPF/external/ProGPU/artifacts
+      - name: Download the Linux wgpu runtimes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: progpu-xlib-linux-*
+          merge-multiple: true
+          path: LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
+      - name: Download the Linux native payloads
+        uses: actions/download-artifact@v4
+        with:
+          pattern: progpu-native-linux-*
+          merge-multiple: true
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
+      - name: Download the macOS native payload
+        uses: actions/download-artifact@v4
+        with:
+          name: progpu-native-macos-osx-arm64
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
+      - name: Aggregate native package input diagnostics
+        run: python3 LibreWPF/external/ProGPU/eng/progpu-preflight-native-package.py --root LibreWPF/external/ProGPU/artifacts --rids win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
+      - name: Verify the supported native payloads
+        shell: bash
+        run: |
+          native_root=LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes
+          dx12_root=LibreWPF/external/ProGPU/artifacts/progpu-dx12/package
+          for path in \
+            win-x64/native/progpu_native.dll \
+            win-x64/native/progpu_native_dawn.dll \
+            win-x64/native/progpu_native_direct2d.dll \
+            win-arm64/native/progpu_native.dll \
+            win-arm64/native/progpu_native_dawn.dll \
+            win-arm64/native/progpu_native_direct2d.dll \
+            linux-x64/native/libprogpu_native.so \
+            linux-x64/native/libprogpu_native_dawn.so \
+            linux-arm64/native/libprogpu_native.so \
+            linux-arm64/native/libprogpu_native_dawn.so \
+            osx-arm64/native/libprogpu_native.dylib \
+            osx-arm64/native/libprogpu_native_dawn.dylib; do
+            test -s "${native_root}/${path}"
+          done
+          for rid in win-x64 win-arm64; do
+            for name in wgpu_native.dll dxcompiler.dll dxil.dll; do
+              test -s "${dx12_root}/${rid}/native/${name}"
+            done
+          done
+          # ProGPU.Backend packs the default Windows WebGPU runtime for both RIDs and refuses to pack
+          # without a verified one.
+          for rid in win-x64 win-arm64; do
+            python3 LibreWPF/external/ProGPU/eng/progpu-wgpu-windows-runtime.py --rid "${rid}" \
+              --verify "LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${rid}/native"
+          done
+          for excluded_rid in osx-x64; do
+            test ! -e "${native_root}/${excluded_rid}"
+          done
+          for path in win-x64/native/progpu_native.dll win-x64/native/progpu_native_dawn.dll win-x64/native/progpu_native_direct2d.dll; do
+            file "${native_root}/${path}" | grep -Eq 'x86-64|x86_64'
+          done
+          for path in win-arm64/native/progpu_native.dll win-arm64/native/progpu_native_dawn.dll win-arm64/native/progpu_native_direct2d.dll; do
+            file "${native_root}/${path}" | grep -Eqi 'Aarch64|ARM64'
+          done
+          for path in linux-x64/native/libprogpu_native.so linux-x64/native/libprogpu_native_dawn.so; do
+            file "${native_root}/${path}" | grep -Eq 'x86-64|x86_64'
+          done
+          for path in linux-arm64/native/libprogpu_native.so linux-arm64/native/libprogpu_native_dawn.so; do
+            file "${native_root}/${path}" | grep -Eqi 'Aarch64|ARM64'
+          done
+      # Only ProGPU.Backend.Native is consumed (by OpenAvalon.Runtime below); pack it alone, with the arguments
+      # eng/progpu-pack.sh uses, and with its every-desktop-RID runtime validation on.
+      - name: Pack ProGPU.Backend.Native
+        shell: bash
+        env:
+          ProGpuNativePackageRids: win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64
+        run: |
+          set -euo pipefail
+          version="$(./dist.local.sh --print-progpu-version)"
+          progpu="${GITHUB_WORKSPACE}/LibreWPF/external/ProGPU"
+          dotnet pack "${progpu}/src/ProGPU.Backend.Native/ProGPU.Backend.Native.csproj" \
+            --configuration Release --output "${RUNNER_TEMP}/progpu-feed" --verbosity minimal \
+            -p:Platform=AnyCPU -p:PlatformTarget=AnyCPU -p:ContinuousIntegrationBuild=true \
+            -p:Version="${version}" -p:PackageVersion="${version}" \
+            -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg -p:ProGpuSourceRoot="${progpu}/"
+          test -s "${RUNNER_TEMP}/progpu-feed/ProGPU.Backend.Native.${version}.nupkg"
+      # OpenAvalon.Runtime ships ProGPU's own wgpu-native builds for Windows (verified above) and Linux.
+      - name: Collect ProGPU's wgpu-native builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifacts=LibreWPF/external/ProGPU/artifacts
+          mkdir -p artifacts/wgpu-native
+          for rid in linux-x64 linux-arm64; do
+            python3 LibreWPF/external/ProGPU/eng/build-wgpu-native-linux.py --rid "${rid}" \
+              --verify "${artifacts}/progpu-xlib/package/${rid}/native"
+            cp -R "${artifacts}/progpu-xlib/package/${rid}" artifacts/wgpu-native/
+          done
+          for rid in win-x64 win-arm64; do
+            cp -R "${artifacts}/progpu-wgpu-windows/package/${rid}" artifacts/wgpu-native/
+          done
       # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS (stage-macos-native).
       - name: Download the Dawn provider for iOS
         uses: actions/download-artifact@v4
@@ -1141,18 +1091,8 @@ jobs:
           pattern: openavalon-win32-shim-*
           merge-multiple: true
           path: artifacts/win32-shim
-      - name: Download ProGPU's wgpu-native builds
-        uses: actions/download-artifact@v4
-        with:
-          name: openavalon-wgpu
-          path: artifacts/wgpu-native
-      # OpenAvalon packs ProGPU's native libraries from four packages of this run: ProGPU.Backend.Native from the
-      # desktop closure staging and the three mobile ones.
-      - name: Download ProGPU's desktop packages of this run
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-managed-feed
-          path: ${{ runner.temp }}/progpu-feed
+      # OpenAvalon packs ProGPU's native libraries from four packages of this run: ProGPU.Backend.Native, packed above,
+      # and the three mobile ones.
       - name: Download ProGPU's mobile packages of this run
         uses: actions/download-artifact@v4
         with:
@@ -1366,6 +1306,8 @@ jobs:
       - pack-openavalon
       - check-openavalon-windows
       - check-openavalon-linux
+      - test-librewinforms
+      - verify-windows-native
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

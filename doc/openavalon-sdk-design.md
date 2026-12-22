@@ -443,6 +443,8 @@ key, a timer and after an `await`.
    `check-openavalon-windows` and `check-openavalon-linux` open sample windows from those packages (x64 and arm64;
    Linux also runs Windows Forms, on Wayland and on X11, and with a distribution's runtime identifier and with
    another thread inside the framework's module initializer), and
-   `publish-openavalon` pushes them only if that passes.)
+   `publish-openavalon` pushes them only if that passes. 2026-12-22: `pack-openavalon` packs `ProGPU.Backend.Native`
+   itself and no longer waits for LibreWinForms' lifecycle tests and the Windows native qualification, which gate
+   `publish-openavalon` instead; `stage-linux-native` builds the Linux Win32 shims.)
 6. Consumers move their pins (OpenDevelop first), each through its own review and commit.
 7. README and docs describe OpenAvalon as the product; the LibreXXX names appear only as the source repositories.
