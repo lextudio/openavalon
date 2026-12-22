@@ -524,13 +524,16 @@ jobs:
   # These payloads have no dependency on the Windows/Linux artifacts. Build
   # them from the same preflighted source revision, in parallel with them.
   stage-macos-native:
-    name: Stage macOS ARM64 native payload
+    name: Stage macOS, iOS and Android native payloads
     needs: preflight
+    # One job, so that a publish run waits for one macOS machine: GitHub cancels a job that gets none in 15 minutes.
     runs-on: macos-latest
-    timeout-minutes: 45
+    # A few minutes with the caches. Without them Dawn is built for iOS and for two Android ABIs, one after the other.
+    timeout-minutes: 300
     env:
-      # Without it the libraries would need the macOS version of the runner, and macos-latest moves on.
-      MACOSX_DEPLOYMENT_TARGET: '15.0'
+      # The oldest macOS for the macOS libraries. Without it they would need the version of the runner, and macos-latest
+      # moves on. MACOSX_DEPLOYMENT_TARGET is set only where they are built: the iOS builds have their own.
+      MACOS_MINIMUM: '15.0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -546,6 +549,141 @@ jobs:
           git submodule update --init --force --recursive --depth 1 --jobs 8
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
+      # Dawn for iOS, which no ProGPU package carries, for OpenAvalon.iOS. It is pinned, so it changes only with its build
+      # script and its inputs: a cache hit takes seconds, a miss builds two slices of Dawn.
+      - name: Restore the Dawn provider for iOS
+        id: dawn-ios
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          key: dawn-ios-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh', 'LibreWPF/external/ProGPU/eng/dawn-ios/**') }}
+      - name: Build the Dawn provider for iOS
+        if: steps.dawn-ios.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh
+      - name: Keep the Dawn provider for iOS
+        if: steps.dawn-ios.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          key: ${{ steps.dawn-ios.outputs.cache-primary-key }}
+      - name: Check the Dawn provider for iOS
+        run: test -f LibreWPF/external/ProGPU/artifacts/dawn-ios/webgpu_dawn.xcframework/Info.plist
+      - name: Hand the Dawn provider to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawn-ios
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/setup-dotnet@v6
+        with:
+          # Pack with the same SDK family and targeting packs as the final
+          # closure, but do it while the native mobile build is in flight.
+          dotnet-version: |
+            11.0.101
+            10.0.x
+          architecture: arm64
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Apple and Android workloads
+        shell: bash
+        run: dotnet workload install android ios macos
+      - name: Select the preinstalled Android NDK
+        shell: bash
+        run: |
+          for ndk_root in "${ANDROID_NDK_ROOT:-}" "${ANDROID_NDK_HOME:-}"; do
+            if [[ -n "${ndk_root}" && -f "${ndk_root}/build/cmake/android.toolchain.cmake" ]]; then
+              echo "ANDROID_NDK_ROOT=${ndk_root}" >> "${GITHUB_ENV}"
+              exit 0
+            fi
+          done
+          echo "Neither ANDROID_NDK_ROOT nor ANDROID_NDK_HOME names an Android NDK." >&2
+          exit 1
+      # The cache keys below carry the pinned ProGPU commit, the runner image and its compiler (Xcode on macOS, clang on
+      # Linux): ImageOS is a runner variable, which the env expression context does not see, so it goes through here.
+      - name: Read the pinned ProGPU commit and the toolchain
+        id: progpu
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "commit=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
+          toolchain="$( (xcodebuild -version 2>/dev/null || clang --version) | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
+          echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
+      # The Android and iOS renderer builds depend only on ProGPU's sources and the NDK and Xcode of the image.
+      - name: Restore the Android and iOS native payloads
+        id: mobile-payload
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: progpu-mobile-payload-v1-${{ steps.progpu.outputs.image }}-${{ env.ANDROID_NDK_ROOT }}-${{ steps.progpu.outputs.commit }}
+      - name: Build the ProGPU Android and iOS native payloads
+        if: steps.mobile-payload.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
+      - name: Keep the Android and iOS native payloads
+        if: steps.mobile-payload.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: ${{ steps.mobile-payload.outputs.cache-primary-key }}
+      - name: Check the Android and iOS native payloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mobile=LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          test -s "${mobile}/android/BUILD-MANIFEST.txt"
+          test -s "${mobile}/ios/BUILD-MANIFEST.txt"
+          test -d "${mobile}/ios/progpu_native_dawn.xcframework"
+      # ProGPU.Backend.Dawn.Android packs these libraries. Dawn is pinned, so they only change with
+      # its build script, its patches and the NDK.
+      - name: Restore the Dawn provider for Android
+        id: dawn-android
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          key: dawn-android-${{ env.ANDROID_NDK_ROOT }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh', 'LibreWPF/external/ProGPU/eng/dawn-android/**') }}
+      - name: Build the Dawn provider for Android
+        if: steps.dawn-android.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh all
+      - name: Keep the Dawn provider for Android
+        if: steps.dawn-android.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          key: ${{ steps.dawn-android.outputs.cache-primary-key }}
+      - name: Pack the ProGPU mobile package closure
+        shell: bash
+        env:
+          PROGPU_PACKAGE_OUTPUT: ${{ runner.temp }}/progpu-mobile-feed
+          PROGPU_PACKAGE_GROUP: mobile
+          # progpu-pack verifies every shipping project, including the LibreWPF/LibreWinForms ones it
+          # resolves through these roots. dist.local.sh normally exports them (and its source-first
+          # preparation leaves the links in the work tree), but this job never runs dist.local.sh.
+          LibreWpfSourceRoot: ${{ github.workspace }}/LibreWPF
+          LibreWinFormsSourceRoot: ${{ github.workspace }}/LibreWPF/external/LibreWinForms
+          ProGpuNativeRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-native/package
+        run: |
+          set -euo pipefail
+          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-progpu-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
+      - name: Upload mobile package closure
+        uses: actions/upload-artifact@v4
+        with:
+          name: progpu-mobile-packages
+          path: ${{ runner.temp }}/progpu-mobile-feed
+          if-no-files-found: error
+      # The macOS libraries come last: the mobile packing must not find them in the native runtime root.
       # The FreeType producer verifies the release signature with gpg.  Cache
       # object files only; the staged payload is always transferred by artifact
       # so the packing jobs see the exact output this job verified.
@@ -565,6 +703,7 @@ jobs:
       - name: Build the ProGPU macOS ARM64 native payload
         shell: bash
         env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM }}
           CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
           CCACHE_MAXSIZE: 1G
           CCACHE_COMPRESS: 'true'
@@ -593,6 +732,8 @@ jobs:
         run: ccache --show-stats --verbose
       # Here, not in the packing job, so that packing needs no macOS machine.
       - name: Build the osx-arm64 OpenAvalon Win32 shim
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM }}
         run: ./tools/build-win32-shim.sh osx-arm64 "${{ runner.temp }}/win32-shim"
       - name: Check the oldest macOS version the libraries run on
         shell: bash
@@ -603,7 +744,7 @@ jobs:
               "${RUNNER_TEMP}/win32-shim/osx-arm64/libopenavalon_win32.dylib"; do
             minimum="$(otool -l "${library}" | awk '$1 == "minos" {print $2}')"
             echo "$(basename "${library}") runs on macOS ${minimum} or later"
-            test "${minimum}" = "${MACOSX_DEPLOYMENT_TARGET}"
+            test "${minimum}" = "${MACOS_MINIMUM}"
           done
       - name: Upload macOS native payload
         uses: actions/upload-artifact@v4
@@ -766,120 +907,6 @@ jobs:
           path: ${{ runner.temp }}/wgpu
           if-no-files-found: error
 
-  stage-mobile-native:
-    name: Stage Android and iOS native payloads
-    needs: preflight
-    runs-on: macos-latest
-    # Dawn for two Android ABIs is about 2000 compile steps when its cache entry is missing.
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Initialize nested submodules
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive --depth 1 --jobs 8
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      - uses: actions/setup-dotnet@v6
-        with:
-          # Pack with the same SDK family and targeting packs as the final
-          # closure, but do it while the native mobile build is in flight.
-          dotnet-version: |
-            11.0.101
-            10.0.x
-          architecture: arm64
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install Apple and Android workloads
-        shell: bash
-        run: dotnet workload install android ios macos
-      - name: Select the preinstalled Android NDK
-        shell: bash
-        run: |
-          for ndk_root in "${ANDROID_NDK_ROOT:-}" "${ANDROID_NDK_HOME:-}"; do
-            if [[ -n "${ndk_root}" && -f "${ndk_root}/build/cmake/android.toolchain.cmake" ]]; then
-              echo "ANDROID_NDK_ROOT=${ndk_root}" >> "${GITHUB_ENV}"
-              exit 0
-            fi
-          done
-          echo "Neither ANDROID_NDK_ROOT nor ANDROID_NDK_HOME names an Android NDK." >&2
-          exit 1
-      # The cache keys below carry the pinned ProGPU commit, the runner image and its compiler (Xcode on macOS, clang on
-      # Linux): ImageOS is a runner variable, which the env expression context does not see, so it goes through here.
-      - name: Read the pinned ProGPU commit and the toolchain
-        id: progpu
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "commit=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
-          toolchain="$( (xcodebuild -version 2>/dev/null || clang --version) | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
-          echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
-      # The Android and iOS renderer builds depend only on ProGPU's sources and the NDK and Xcode of the image.
-      - name: Restore the Android and iOS native payloads
-        id: mobile-payload
-        uses: actions/cache@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
-          key: progpu-mobile-payload-v1-${{ steps.progpu.outputs.image }}-${{ env.ANDROID_NDK_ROOT }}-${{ steps.progpu.outputs.commit }}
-      - name: Build the ProGPU Android and iOS native payloads
-        if: steps.mobile-payload.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
-      - name: Check the Android and iOS native payloads
-        shell: bash
-        run: |
-          set -euo pipefail
-          mobile=LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
-          test -s "${mobile}/android/BUILD-MANIFEST.txt"
-          test -s "${mobile}/ios/BUILD-MANIFEST.txt"
-          test -d "${mobile}/ios/progpu_native_dawn.xcframework"
-      # ProGPU.Backend.Dawn.Android packs these libraries. Dawn is pinned, so they only change with
-      # its build script, its patches and the NDK.
-      - name: Restore the Dawn provider for Android
-        id: dawn-android
-        uses: actions/cache@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/dawn-android
-          key: dawn-android-${{ env.ANDROID_NDK_ROOT }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh', 'LibreWPF/external/ProGPU/eng/dawn-android/**') }}
-      - name: Build the Dawn provider for Android
-        if: steps.dawn-android.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v ninja >/dev/null || brew install ninja
-          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh all
-      - name: Pack the ProGPU mobile package closure
-        shell: bash
-        env:
-          PROGPU_PACKAGE_OUTPUT: ${{ runner.temp }}/progpu-mobile-feed
-          PROGPU_PACKAGE_GROUP: mobile
-          # progpu-pack verifies every shipping project, including the LibreWPF/LibreWinForms ones it
-          # resolves through these roots. dist.local.sh normally exports them (and its source-first
-          # preparation leaves the links in the work tree), but this job never runs dist.local.sh.
-          LibreWpfSourceRoot: ${{ github.workspace }}/LibreWPF
-          LibreWinFormsSourceRoot: ${{ github.workspace }}/LibreWPF/external/LibreWinForms
-          ProGpuNativeRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-native/package
-        run: |
-          set -euo pipefail
-          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-progpu-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
-      - name: Upload mobile package closure
-        uses: actions/upload-artifact@v4
-        with:
-          name: progpu-mobile-packages
-          path: ${{ runner.temp }}/progpu-mobile-feed
-          if-no-files-found: error
-
   # LibreWinForms' own CI runs only on upstream's branch, so nothing else runs its lifecycle suite on
   # the openavalon branch. Run it here, with the native edit tests (RichTextBox, word selection) that
   # need this run's ProGPU native library, and keep a failure from publishing.
@@ -957,46 +984,6 @@ jobs:
         with:
           name: openavalon-win32-shim-${{ matrix.rid }}
           path: ${{ runner.temp }}/win32-shim
-
-  # Dawn for iOS, which no ProGPU package carries, for OpenAvalon.iOS. It is pinned, so it changes only with its build
-  # script and its inputs: a cache hit takes seconds, a miss builds two slices of Dawn while the native payloads stage.
-  build-dawn-ios:
-    name: Build the Dawn provider for iOS
-    needs: preflight
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - name: Initialize the ProGPU submodule (the Dawn script fetches its own sources)
-        shell: bash
-        run: |
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --depth 1 LibreWPF
-          git -C LibreWPF submodule update --init --force --depth 1 external/ProGPU
-          git config --global --unset-all http.https://github.com/.extraheader
-      - name: Restore the Dawn provider for iOS
-        id: dawn-ios
-        uses: actions/cache@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
-          key: dawn-ios-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh', 'LibreWPF/external/ProGPU/eng/dawn-ios/**') }}
-      - name: Build the Dawn provider for iOS
-        if: steps.dawn-ios.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v ninja >/dev/null || brew install ninja
-          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-ios.sh
-      - name: Check the Dawn provider for iOS
-        run: test -f LibreWPF/external/ProGPU/artifacts/dawn-ios/webgpu_dawn.xcframework/Info.plist
-      - name: Hand the Dawn provider to the OpenAvalon job
-        uses: actions/upload-artifact@v4
-        with:
-          name: dawn-ios
-          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
-          if-no-files-found: error
-          retention-days: 7
 
   # The WPF and Windows Forms assemblies the packages ship, built from the pinned sources by the three compatibility
   # projects. They need no native payload, so they build while the payloads stage. OpenAvalon.Packages.proj reads only
@@ -1098,7 +1085,7 @@ jobs:
 
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
   # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
-  # packages stage-managed-closure and stage-mobile-native built for this run (artifacts; they are not published).
+  # packages stage-managed-closure and stage-macos-native built for this run (artifacts; they are not published).
   # The packages target net10.0.
   pack-openavalon:
     name: OpenAvalon packages
@@ -1108,10 +1095,9 @@ jobs:
     needs:
       - test-librewinforms
       - stage-managed-closure
-      - stage-mobile-native
+      - stage-macos-native
       - verify-windows-native
       - build-openavalon-linux-shims
-      - build-dawn-ios
       - build-openavalon-compat
       - build-progpu-wasm
     timeout-minutes: 60
@@ -1133,7 +1119,7 @@ jobs:
             11.0.101
             10.0.x
           architecture: arm64
-      # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS (build-dawn-ios).
+      # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS (stage-macos-native).
       - name: Download the Dawn provider for iOS
         uses: actions/download-artifact@v4
         with:
