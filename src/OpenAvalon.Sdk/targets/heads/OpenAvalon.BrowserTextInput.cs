@@ -28,6 +28,7 @@ internal sealed class BrowserTextInput
     private readonly CoreTextEditContext _context;
     private string _text = string.Empty;
     private bool _isComposing;
+    private System.Windows.IInputElement? _target;
     private bool _focused;
     private System.Windows.Rect? _caret;
 
@@ -38,6 +39,7 @@ internal sealed class BrowserTextInput
         context.CompositionStarted += (_, _) =>
         {
             _isComposing = true;
+            _target = System.Windows.Input.Keyboard.FocusedElement;
             _text = string.Empty;
         };
         context.TextUpdating += (_, e) => LibreWpfBrowserEntry.Handle(() => OnTextUpdating(e));
@@ -76,13 +78,32 @@ internal sealed class BrowserTextInput
     /// <summary>Moves the textarea to the caret (device pixels), where the input method opens its candidate window.</summary>
     internal void Update(System.Windows.Rect? caret, double scale)
     {
+        if (HasLostTarget) EndComposition();
         if (caret == _caret) return;
         _caret = caret;
         if (caret is { } r) _context.NotifyCaretRectChanged(r.X / scale, r.Y / scale, 1, r.Height / scale, scale);
     }
 
+    // The application moved the focus while text was composed: the text stays in the element it is in, and what the input
+    // method still sends of it has no place any more.
+    private bool HasLostTarget => _isComposing && !ReferenceEquals(_target, System.Windows.Input.Keyboard.FocusedElement);
+
+    /// <summary>
+    /// Ends a composition where it is. For a press, before the host moves the caret: the page keeps the textarea focused, so the
+    /// input method would go on and replace as many characters before the new caret. It commits when the textarea loses the focus.
+    /// </summary>
+    internal void EndComposition()
+    {
+        if (!_isComposing) return;
+        _context.NotifyFocusLeave();
+        if (_isComposing) OnCompositionCompleted();
+        _focused = false;
+        Focus();
+    }
+
     private void OnTextUpdating(CoreTextTextUpdatingEventArgs e)
     {
+        if (HasLostTarget) return;
         if (!_isComposing)
         {
             // Text without a composition is final at once.
@@ -108,6 +129,7 @@ internal sealed class BrowserTextInput
     private void OnCompositionCompleted()
     {
         _isComposing = false;
+        _target = null;
         _host.SetComposition(0, 0);
         _text = string.Empty;
         ResetDocument();

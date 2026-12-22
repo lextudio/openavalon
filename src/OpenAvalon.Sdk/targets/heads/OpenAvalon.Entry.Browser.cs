@@ -263,7 +263,7 @@ public static partial class LibreWpfBrowserEntry
         // As the phone heads: every finger is a touch (pans, flicks, long presses), and the first one is also the pointer.
         switch (kind)
         {
-            case 0: s_textInput?.Focus(); s_host.TouchDown(id, x, y); break;
+            case 0: s_textInput?.EndComposition(); s_textInput?.Focus(); s_host.TouchDown(id, x, y); break;
             case 1: s_host.TouchMove(id, x, y); break;
             case 2 or 3: s_host.TouchUp(id, x, y); break;
         }
@@ -286,7 +286,7 @@ public static partial class LibreWpfBrowserEntry
         switch (kind)
         {
             case 0: s_host.MouseMove(x, y, keys); break;
-            case 1: s_textInput?.Focus(); s_host.MouseButton(x, y, button, down: true, keys); break;
+            case 1: s_textInput?.EndComposition(); s_textInput?.Focus(); s_host.MouseButton(x, y, button, down: true, keys); break;
             case 2: s_host.MouseButton(x, y, button, down: false, keys); break;
             case 3: s_host.MouseLeave(); break;
         }
