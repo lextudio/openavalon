@@ -1275,6 +1275,19 @@ jobs:
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
 
+      # WebView2Hello has no web engine on Windows yet: its desktop head is only built here.
+      - name: Build the WebView2 sample
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'oa-samples/WebView2Hello'
+          Copy-Item samples/WebView2Hello $work -Recurse
+          $project = Join-Path $work 'WebView2Hello.csproj'
+          (Get-Content $project -Raw) -replace 'OpenAvalon\.Sdk/[^"]*"', 'OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"' | Set-Content $project
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'oa-samples/WpfHello/nuget.config') $work -Force
+          dotnet build $project -f net10.0-desktop -v:m
+          if ($LASTEXITCODE -ne 0) { throw 'WebView2Hello did not build.' }
+
   # The same on Linux, with Windows Forms too, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the
   # stock one, and a distribution's .NET must find the libraries under runtimes/linux-<arch>.
   check-openavalon-linux:
@@ -1326,6 +1339,11 @@ jobs:
             dotnet build "${project}" -v:m
             outputs+=("${work}/${sample}/bin/Debug/net10.0/${sample}.dll")
           done
+          # WebView2Hello has no web engine on Linux yet: its desktop head is only built.
+          cp -R samples/WebView2Hello "${work}/WebView2Hello"
+          cp "${work}/nuget.config" "${work}/WebView2Hello/nuget.config"
+          sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/WebView2Hello/WebView2Hello.csproj"
+          dotnet build "${work}/WebView2Hello/WebView2Hello.csproj" -f net10.0-desktop -v:m
           cp -R tools/startup-race "${work}/startup-race"
           dotnet build "${work}/startup-race/StartupRaceHook.csproj" -v:m
           ./tools/check-samples-linux.sh "${work}/startup-race/bin/Debug/net10.0/StartupRaceHook.dll" "${outputs[@]}"
