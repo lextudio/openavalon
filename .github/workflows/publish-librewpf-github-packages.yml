@@ -1215,7 +1215,7 @@ jobs:
   # The packages are built on macOS, so nothing before this job shows that they run on Windows. Open the sample's window
   # there from this run's packages: a missing native library (WPF's own or ProGPU's) fails here, before publishing.
   check-openavalon-windows:
-    name: Run a WPF sample on ${{ matrix.rid }}
+    name: Run the samples on ${{ matrix.rid }}
     needs: pack-openavalon
     strategy:
       fail-fast: false
@@ -1239,32 +1239,41 @@ jobs:
         with:
           name: openavalon-feed
           path: ${{ runner.temp }}/openavalon-feed
-      - name: Build and run the sample
+      # Each desktop sample (C#, Visual Basic and F#; BAML and the XAML source generator; WPF, Windows Forms and both in one
+      # window) is built against the packages of this run and must show its window and close by itself.
+      - name: Build and run the samples
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $work = Join-Path $env:RUNNER_TEMP 'oa-sample'
-          Copy-Item samples/WpfHello $work -Recurse
-          $project = Join-Path $work 'WpfHello.csproj'
-          (Get-Content $project -Raw) -replace 'OpenAvalon\.Sdk/[^"]*"', 'OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"' | Set-Content $project
-          @"
+          $failed = @()
+          $null = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'oa-samples')
+          foreach ($sample in 'WpfHello', 'WinFormsHello', 'WpfWinFormsHello', 'WpfXsgHello', 'VbWpfHello', 'VbWpfXsgHello', 'FSharpWpfHello') {
+            $work = Join-Path $env:RUNNER_TEMP "oa-samples/$sample"
+            Copy-Item "samples/$sample" $work -Recurse
+            $project = Get-ChildItem $work -File | Where-Object Extension -in '.csproj', '.vbproj', '.fsproj' | Select-Object -First 1
+            (Get-Content $project.FullName -Raw) -replace 'OpenAvalon\.Sdk/[^"]*"', 'OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"' | Set-Content $project.FullName
+            @"
           <configuration><packageSources><clear />
             <add key="local" value="$env:RUNNER_TEMP/openavalon-feed" />
             <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
           </packageSources></configuration>
           "@ | Set-Content (Join-Path $work 'nuget.config')
-          Set-Location $work
-          dotnet build -v:m
-          if ($LASTEXITCODE -ne 0) { throw 'The sample did not build.' }
-          $env:WPFHELLO_EXIT_AFTER_MS = '1000'
-          $app = Start-Process (Join-Path $work 'bin/Debug/net10.0/WpfHello.exe') -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
-          $null = $app.Handle # keeps ExitCode readable after the process ends
-          $exited = $app.WaitForExit(90000)
-          if (-not $exited) { $app.Kill($true) }
-          Get-Content out.log, err.log
-          if (-not $exited) { throw 'The sample did not close within 90 seconds.' }
-          if ($app.ExitCode -ne 0) { throw "The sample exited with $($app.ExitCode)." }
-          if (-not (Select-String -Path out.log -Pattern 'WPFHELLO rendered' -Quiet)) { throw 'The sample never rendered its window.' }
+            dotnet build $project.FullName -v:m
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::$sample did not build."; $failed += $sample; continue }
+            Set-Item "env:$($sample.ToUpperInvariant())_EXIT_AFTER_MS" '1000'
+            $out = Join-Path $work 'out.log'; $err = Join-Path $work 'err.log'
+            $app = Start-Process (Join-Path $work "bin/Debug/net10.0/$sample.exe") -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            $null = $app.Handle # keeps ExitCode readable after the process ends
+            $exited = $app.WaitForExit(90000)
+            if (-not $exited) { $app.Kill($true) }
+            Get-Content $out, $err
+            $expected = if ($sample -eq 'WpfWinFormsHello') { 'WPFWINFORMSHELLO form shown' } else { 'HELLO (rendered|shown)' }
+            if (-not $exited) { Write-Host "::error::$sample did not close within 90 seconds."; $failed += $sample }
+            elseif ($app.ExitCode -ne 0) { Write-Host "::error::$sample exited with $($app.ExitCode)."; $failed += $sample }
+            elseif (-not (Select-String -Path $out -Pattern $expected -Quiet)) { Write-Host "::error::$sample never showed its window."; $failed += $sample }
+            else { Write-Host "$sample showed its window and closed." }
+          }
+          if ($failed) { throw "Failed: $($failed -join ', ')" }
 
   # The same on Linux, with Windows Forms too, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the
   # stock one, and a distribution's .NET must find the libraries under runtimes/linux-<arch>.
@@ -1309,11 +1318,12 @@ jobs:
           </packageSources></configuration>
           XML
           outputs=()
-          for sample in WpfHello WinFormsHello WpfWinFormsHello; do
+          for sample in WpfHello WinFormsHello WpfWinFormsHello WpfXsgHello VbWpfHello VbWpfXsgHello FSharpWpfHello; do
             cp -R "samples/${sample}" "${work}/${sample}"
             cp "${work}/nuget.config" "${work}/${sample}/nuget.config"
-            sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${work}/${sample}/${sample}.csproj"
-            dotnet build "${work}/${sample}/${sample}.csproj" -v:m
+            project="$(ls "${work}/${sample}/${sample}".?sproj)"
+            sed -i 's#OpenAvalon.Sdk/[^"]*"#OpenAvalon.Sdk/12.0.0-preview.${{ github.run_number }}"#' "${project}"
+            dotnet build "${project}" -v:m
             outputs+=("${work}/${sample}/bin/Debug/net10.0/${sample}.dll")
           done
           cp -R tools/startup-race "${work}/startup-race"

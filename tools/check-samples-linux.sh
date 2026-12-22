@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Opens the window of built samples (WpfHello, WinFormsHello, WpfWinFormsHello) on Linux and fails unless each run shows
-# its window and closes by itself: on Wayland (headless sway), on X11 (Xvfb), on X11 with the runtime identifier that a
-# distribution's own .NET reports, and on X11 while another thread is inside the framework's module initializer
-# (tools/startup-race). Needs sway, Xvfb, a software Vulkan driver and dotnet.
+# Opens the window of built samples (WpfHello, WinFormsHello, WpfWinFormsHello, WpfXsgHello, VbWpfHello, VbWpfXsgHello,
+# FSharpWpfHello) on Linux and fails unless each run shows its window and closes by itself: on Wayland (headless sway),
+# on X11 (Xvfb), on X11 with the runtime identifier that a distribution's own .NET reports, and on X11 while another
+# thread is inside the framework's module initializer (tools/startup-race). Needs sway, Xvfb, a software Vulkan driver
+# and dotnet.
 # Usage: check-samples-linux.sh <StartupRaceHook.dll, full path> <output folder>/<sample>.dll...
 set -euo pipefail
 race_hook="$1"; shift
 samples=("$@")
 work="$(mktemp -d)"
-export XDG_RUNTIME_DIR="${work}/runtime" WPFHELLO_EXIT_AFTER_MS=1000 WINFORMSHELLO_EXIT_AFTER_MS=1000 \
-  WPFWINFORMSHELLO_EXIT_AFTER_MS=1000
+export XDG_RUNTIME_DIR="${work}/runtime"
+for sample in "${samples[@]}"; do # Each sample closes itself a second after its window shows: <SAMPLE>_EXIT_AFTER_MS.
+  name="$(basename "${sample}" .dll)"; export "${name^^}_EXIT_AFTER_MS=1000"
+done
 mkdir -m 700 "${XDG_RUNTIME_DIR}"
 servers=()
 trap 'kill "${servers[@]}" 2>/dev/null || true' EXIT
@@ -57,7 +60,9 @@ for framework in PresentationFramework System.Windows.Forms; do
   all=("${samples[@]}"); samples=()
   for sample in "${all[@]}"; do # Each sample with the frameworks it uses.
     case "${framework}/$(basename "${sample}")" in
-      PresentationFramework/WinFormsHello.dll | System.Windows.Forms/WpfHello.dll) ;;
+      PresentationFramework/WinFormsHello.dll) ;;
+      System.Windows.Forms/*WinForms*.dll) samples+=("${sample}") ;;
+      System.Windows.Forms/*) ;;
       *) samples+=("${sample}") ;;
     esac
   done
