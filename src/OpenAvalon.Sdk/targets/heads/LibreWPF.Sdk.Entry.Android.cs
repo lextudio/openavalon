@@ -718,7 +718,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         host.Resize(_width, _height, Resources!.DisplayMetrics!.Density);
         ApplyInsets();
         LibreWpfSurfaceHost.PumpDispatcher();
-        // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
+        // A text box or an editor gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         if (host.UpdateTextInput()) _view?.SetTextInput(host.TextInput);
         else _view?.SyncTextDocument();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
@@ -1068,6 +1068,7 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
             TextInputScope.Phone => Android.Text.InputTypes.ClassPhone,
             TextInputScope.Email => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationEmailAddress,
             TextInputScope.Url => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationUri,
+            TextInputScope.Code => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagNoSuggestions,
             _ => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagCapSentences,
         };
         // Autocorrection needs the text around the caret, which the keyboard sees only in a TextBox (TextDocument).

@@ -478,7 +478,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         var (pw, ph, scale) = _view!.DrawableMetrics();
         _host.Resize(pw, ph, scale);
         LibreWpfSurfaceHost.PumpDispatcher();
-        // A TextBox or PasswordBox gained or lost keyboard focus: show, reconfigure or hide the keyboard.
+        // A text box or an editor gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         UpdateKeys();
         if (_host.UpdateTextInput()) _view.SetTextInput(_host.TextInput);
         else _view.SyncTextDocument();
@@ -1408,6 +1408,15 @@ internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
     [Export("autocapitalizationType")]
     public UITextAutocapitalizationType AutocapitalizationType =>
         _textInput is { Password: false, Scope: TextInputScope.Text } ? UITextAutocapitalizationType.Sentences : UITextAutocapitalizationType.None;
+
+    // A quote or a pair of hyphens in code stays what was typed.
+    [Export("smartQuotesType")]
+    public UITextSmartQuotesType SmartQuotesType =>
+        _textInput?.Scope == TextInputScope.Code ? UITextSmartQuotesType.No : UITextSmartQuotesType.Default;
+
+    [Export("smartDashesType")]
+    public UITextSmartDashesType SmartDashesType =>
+        _textInput?.Scope == TextInputScope.Code ? UITextSmartDashesType.No : UITextSmartDashesType.Default;
 
     [Export("returnKeyType")]
     public UIReturnKeyType ReturnKeyType => _textInput?.Multiline == true ? UIReturnKeyType.Default : UIReturnKeyType.Done;

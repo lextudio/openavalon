@@ -31,8 +31,11 @@ internal sealed record TextDocumentState(string Text, int SelectionStart, int Se
 /// <summary>The keyboard an editable element asks for (<see cref="LibreWpfSurfaceHost.TextInput"/>).</summary>
 internal sealed record TextInputOptions(bool Password, bool Multiline, TextInputScope Scope);
 
-/// <summary>The keyboard layout, from the element's <c>InputScope</c>.</summary>
-internal enum TextInputScope { Text, Number, Phone, Email, Url }
+/// <summary>
+/// The keyboard layout, from the element's <c>InputScope</c>. Code is the text of a control that draws its own (a code
+/// editor): typed as it is, without capitals, corrections or typographic quotes.
+/// </summary>
+internal enum TextInputScope { Text, Number, Phone, Email, Url, Code }
 
 /// <summary>
 /// Hosts a WPF element on one GPU surface without a WPF <see cref="Window"/> and without the Silk-bound
@@ -786,18 +789,23 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // portable key and text events as a desktop keyboard. The host only says when an editable element has keyboard focus.
 
     private IInputElement? _textTarget;
+    // The element being edited was tapped since the last UpdateTextInput.
+    private bool _textTapped;
 
     /// <summary>What the platform keyboard should look like; null when no editable element has keyboard focus.</summary>
     public TextInputOptions? TextInput { get; private set; }
 
     /// <summary>
     /// Re-reads the keyboard focus after the dispatcher ran. Returns true when the editable target changed (gained, lost or
-    /// moved to another element): the head then shows, reconfigures or hides its keyboard. Only a change is reported, so a
-    /// keyboard the user dismissed stays down until focus moves.
+    /// moved to another element): the head then shows, reconfigures or hides its keyboard. Otherwise a keyboard the user
+    /// dismissed stays down until the text is tapped again, which returns true too. Not while a finger is down: its press may still turn out to
+    /// be a pan, which gives the focus back (<see cref="IPortableTouchMouse.PressWithdrawn"/>).
     /// </summary>
     public bool UpdateTextInput()
     {
         ApplyInputPane();
+        if (_touch.IsTouching)
+            return false;
         IInputElement? focused = System.Windows.Input.Keyboard.FocusedElement;
         // With several surfaces (iPadOS scenes) the keyboard belongs to the one showing the focused element.
         if (!Owns(focused))
@@ -807,15 +815,30 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             System.Windows.Controls.Primitives.TextBoxBase { IsEnabled: true, IsReadOnly: false } box =>
                 new TextInputOptions(false, box.AcceptsReturn, ScopeOf(box)),
             PasswordBox { IsEnabled: true } => new TextInputOptions(true, false, TextInputScope.Text),
+            UIElement element when IsCustomEditor(element) => new TextInputOptions(false, true,
+                ScopeOf(element) is var scope && scope != TextInputScope.Text ? scope : TextInputScope.Code),
             _ => null,
         };
         IInputElement? target = options == null ? null : focused;
+        bool tapped = _textTapped;
+        _textTapped = false;
         if (ReferenceEquals(target, _textTarget))
-            return false;
+            return tapped && target != null && _inputPaneHeight <= 0;
         _textTarget = target;
         TextInput = options;
         return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="element"/> is no text box of WPF's but takes typing all the same: a control that draws its own
+    /// text, such as AvalonEdit's TextArea, tells UI Automation that it has text and a value that is not read-only.
+    /// </summary>
+    internal static bool IsCustomEditor(UIElement element) =>
+        element is { IsEnabled: true } and not (System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) &&
+        System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(element) is { } peer &&
+        peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Text) is System.Windows.Automation.Provider.ITextProvider &&
+        peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Value) is
+            System.Windows.Automation.Provider.IValueProvider { IsReadOnly: false };
 
     // One surface owns every element, as before scenes existed. With several, an element belongs to the surface of its
     // window; one outside any window (a popup's content) to the key surface.
@@ -1826,7 +1849,14 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IPortableTouchMouse
         _ => Send(KindMouseMove, x, y, 0),
     };
 
-    void IPortableTouchMouse.PressWithdrawn() => _touchMoved = true;
+    // The press was the beginning of a pan. It focused what it hit; a pan focuses nothing, or scrolling a page of text boxes
+    // or an editor would open the keyboard.
+    void IPortableTouchMouse.PressWithdrawn()
+    {
+        _touchMoved = true;
+        if (_touchDown && !ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _focusBeforeTouch))
+            System.Windows.Input.Keyboard.Focus(_focusBeforeTouch);
+    }
 
     /// <summary>A finger touched down: <paramref name="id"/> is the platform's identity of that finger.</summary>
     public void TouchDown(long id, double x, double y)
@@ -2073,6 +2103,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         _touchDown = false;
         if (_longPressed)
             return true;
+        _textTapped |= tap && _textTarget is FrameworkElement target && ElementBounds(target).Contains(x, y);
         // A tap on the caret of the box being edited (WPF leaves the caret where it was): the head shows Paste there.
         tappedCaret = tap && _caretBeforeTouch >= 0 &&
             ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _focusBeforeTouch) &&

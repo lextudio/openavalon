@@ -202,6 +202,7 @@ public static partial class LibreWpfBrowserEntry
         {
             System.Windows.Controls.Primitives.TextBoxBase box => box.IsEnabled && !box.IsReadOnly,
             System.Windows.Controls.PasswordBox password => password.IsEnabled,
+            System.Windows.UIElement element when LibreWpfSurfaceHost.IsCustomEditor(element) => true,
             _ => null,
         };
     }
