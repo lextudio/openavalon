@@ -225,7 +225,7 @@ public static partial class LibreWpfBrowserEntry
             case 0: s_host.PointerDown(x, y); break;
             case 1: s_host.PointerMove(x, y); break;
             case 2: s_host.PointerUp(x, y); s_host.PointerLeave(); break;
-            case 3: s_host.PointerLeave(); break;
+            case 3: s_host.PointerCancel(); break;
         }
     }
 

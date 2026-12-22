@@ -235,8 +235,6 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             source.SetClientSize(_pixelWidth, _pixelHeight);
         // The occluded rect is in the window's units, so it follows the size.
         ApplyInsets();
-        foreach (var (window, placed) in _placed.ToArray())
-            UpdatePlacement(window, placed);
     }
 
     private Thickness _safeArea;
@@ -254,6 +252,22 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             return;
         _safeArea = safeArea;
         ApplyInsets();
+    }
+
+    private Thickness _systemGestures;
+
+    /// <summary>
+    /// The edges, in points, where the system takes a drag for a gesture of its own, whatever is drawn there. Content may be
+    /// there, but nothing that has to be dragged: a placed window keeps its top edge out of them.
+    /// </summary>
+    public void SetSystemGestures(double left, double top, double right, double bottom)
+    {
+        var gestures = new Thickness(left, top, right, bottom);
+        if (_systemGestures == gestures)
+            return;
+        _systemGestures = gestures;
+        foreach (var (window, placed) in _placed.ToArray())
+            UpdatePlacement(window, placed);
     }
 
     /// <summary>
@@ -291,6 +305,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         foreach (Window window in _windows)
             PublishInsets(window);
         LayOutWindows();
+        foreach (var (window, placed) in _placed.ToArray())
+            UpdatePlacement(window, placed);
         _needsRender = true;
     }
 
@@ -1008,8 +1024,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // selection handle being dragged) or a manipulation keeps the mouse away from it ("Touch to mouse", further below).
     public bool PointerDown(double x, double y)
     {
-        // A touch on a popup (a drop-down, a menu) has no text selection: it is only the mouse.
-        if (PopupAt(x, y) != null)
+        // A touch on a popup (a drop-down, a menu) has no text selection: it is only the mouse. A placed window has.
+        if (PopupAt(x, y) is { Window: null })
         {
             HideEditMenu();
             // Where the touch began, for telling a pan from a tap.
@@ -1040,6 +1056,21 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         if (tappedCaret)
             ShowEditMenu();
         return handled;
+    }
+
+    /// <summary>
+    /// The system took the touch for something of its own (a gesture from the edge): the press ends without a click, and what
+    /// was dragged is let go. Without it the button stays down, and the next touch goes on with the drag.
+    /// </summary>
+    public bool PointerCancel()
+    {
+        if (System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed)
+        {
+            System.Windows.Input.Mouse.Capture(null);
+            // Off the surface: it is no release over an element.
+            Send(KindMouseUp, -1, -1, ButtonLeft);
+        }
+        return PointerLeave();
     }
 
     public bool PointerLeave()
@@ -2936,13 +2967,21 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     }
 
     // Puts the window where it asks to be, with a part of its top edge always on the surface: there is no other way to reach it.
+    // The system takes the touches in its own areas (a drag from the status bar opens the notifications), so that part stays
+    // out of them unless the window opted out of the safe area. A transparent window is an overlay that has to cover what is
+    // below it to the pixel (the drop targets of a docking manager): it stays where it is put.
     private void UpdatePlacement(Window window, HostedPopup placed)
     {
         double scale = placed.Scale = PixelsPerUnit;
         double width = placed.Width * scale, reachable = Math.Min(48 * scale, width);
         double left = double.IsNaN(window.Left) ? 0 : window.Left, top = double.IsNaN(window.Top) ? 0 : window.Top;
-        placed.X = (int)Math.Round(Math.Clamp(left, reachable - width, Math.Max(reachable - width, _pixelWidth - reachable)));
-        placed.Y = (int)Math.Round(Math.Clamp(top, 0, Math.Max(0, _pixelHeight - Math.Min(24, placed.Height) * scale)));
+        Thickness safe = placed.Transparent || !PlatformInsets.GetAppliesSafeArea(window) ? default : new Thickness(
+            Math.Max(_safeArea.Left, _systemGestures.Left), Math.Max(_safeArea.Top, _systemGestures.Top),
+            Math.Max(_safeArea.Right, _systemGestures.Right), Math.Max(_safeArea.Bottom, _systemGestures.Bottom));
+        double minLeft = safe.Left * scale + reachable - width, minTop = safe.Top * scale;
+        placed.X = (int)Math.Round(Math.Clamp(left, minLeft, Math.Max(minLeft, _pixelWidth - safe.Right * scale - reachable)));
+        placed.Y = (int)Math.Round(Math.Clamp(top, minTop,
+            Math.Max(minTop, _pixelHeight - safe.Bottom * scale - Math.Min(24, placed.Height) * scale)));
         placed.Source.SetDeviceScale(scale, scale);
         if (placed.Source is IPortableDesktopGeometryHost geometry)
             geometry.SetDesktopTransform(new PortableDesktopTransform(placed.X, placed.Y, scale, scale));

@@ -580,6 +580,9 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         // Insets are in pixels; the padding sits under the device-scale transform, so give it in dp.
         double d = Resources!.DisplayMetrics!.Density;
         host.SetSafeArea(bars.Left / d, bars.Top / d, bars.Right / d, bars.Bottom / d);
+        // Reaches a little further than the bars.
+        var gestures = insets.GetInsets(WindowInsets.Type.MandatorySystemGestures());
+        host.SetSystemGestures(gestures.Left / d, gestures.Top / d, gestures.Right / d, gestures.Bottom / d);
         host.SetInputPane(ime.Bottom / d);
     }
 
@@ -894,7 +897,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
                 if (_primaryPointer >= 0)
                 {
                     _primaryPointer = -1;
-                    host.PointerLeave();
+                    host.PointerCancel();
                 }
                 break;
         }

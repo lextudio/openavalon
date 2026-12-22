@@ -968,7 +968,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             case UITouchPhase.Began: _host.PointerDown(x, y); break;
             case UITouchPhase.Moved: _host.PointerMove(x, y); break;
             case UITouchPhase.Ended: _host.PointerUp(x, y); _host.PointerLeave(); break;
-            case UITouchPhase.Cancelled: _host.PointerLeave(); break;
+            case UITouchPhase.Cancelled: _host.PointerCancel(); break;
         }
     }
 }
