@@ -209,7 +209,8 @@ public static partial class LibreWpfBrowserEntry
     /// </summary>
     internal static void Handle(Action input)
     {
-        var context = SynchronizationContext.Current;
+        // The page's calls come without a synchronization context: an await would go on outside the dispatcher.
+        var context = new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher);
         System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Send, (Delegate)new Action(() =>
         {
             // An await in a handler goes on at the usual priority, not at this call's.
