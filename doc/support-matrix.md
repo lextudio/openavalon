@@ -8,19 +8,22 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
 
 | Area | Windows | macOS | Linux | iOS | Android | Browser |
 |---|---|---|---|---|---|---|
-| Windows, layout, controls, themes, data binding | yes | yes | yes (Wayland by default, X11 on request) | yes | yes | blocked |
-| `Window.Left`/`Top`, global positioning | yes | yes | X11 only; a Wayland compositor does not tell | one window per scene | one window per screen | blocked |
-| Popups, `ComboBox` drop-down, `ContextMenu` | yes | yes | yes | yes | yes; the first popup with a shadow was slow on the emulator | blocked |
-| Text input and input methods | yes | partial: a run with a real input method is still open | yes (IBus on X11 was run for the LibreWinForms editors) | yes | yes | blocked |
-| Touch, manipulation, hardware keyboard and mouse | not checked | n/a | not checked | yes | yes | blocked |
-| App lifecycle, safe area, soft keyboard, dark mode | n/a | n/a | n/a | yes | yes | blocked |
-| `WebBrowser` | the ActiveX control, as in WPF | yes (WKWebView) | no | yes (WKWebView) | yes (Android WebView) | blocked |
-| Sound and video | not checked | yes (local files) | sound through ALSA; video not checked | yes (local files) | yes (local files) | blocked |
-| Accessibility tree for screen readers | partial: UI Automation providers, audit is advisory | partial: published through AppKit | no | partial: automation peers published | partial: automation peers published | blocked |
-| Printing | Windows paths, as in WPF | yes (CUPS) | yes (CUPS) | yes (system print screen) | yes (system print screen) | blocked |
-| XAML Source Generator (XSG) | yes | yes | yes | yes | yes | builds |
-| NativeAOT | planned | prototype (arm64) | planned | ahead-of-time compiled, simulator and one iPad | not checked | blocked |
-| `WindowsFormsHost` | no | no | no | no | no | no |
+| Windows, layout, controls, themes, data binding | yes | yes | yes (Wayland by default, X11 on request) | yes | yes | yes (Chromium; Safari was run too) |
+| `Window.Left`/`Top`, global positioning | yes | yes | X11 only; a Wayland compositor does not tell | one window per scene | one window per screen | one window fills the page |
+| Popups, `ComboBox` drop-down, `ContextMenu` | yes | yes | yes | yes | yes; the first popup with a shadow was slow on the emulator | yes |
+| Text input and input methods | yes | partial: a run with a real input method is still open | yes (IBus on X11 was run for the LibreWinForms editors) | yes | yes | yes; composition was driven by scripts only, and CJK text needs a font of the application |
+| Touch, manipulation, hardware keyboard and mouse | not checked | n/a | not checked | yes | yes | mouse and keyboard yes; touch is forwarded, not checked |
+| App lifecycle, safe area, soft keyboard, dark mode | n/a | n/a | n/a | yes | yes | no |
+| `WebBrowser` | the ActiveX control, as in WPF | yes (WKWebView) | no | yes (WKWebView) | yes (Android WebView) | no |
+| WebView2 control (WPF; Windows Forms on the desktop) | no: use Microsoft's package | yes (WKWebView) | no | yes (WKWebView), simulator | yes (Android WebView), emulator | no |
+| File and folder dialogs | the system's; compiled, **not run** | the system's panels | the desktop's own (XDG portal; checked against a stand-in portal only); zenity or kdialog where there is no portal | the system's picker | the system's picker | no |
+| Message, color and font dialogs | WPF: through PowerShell; Windows Forms draws its own | WPF: through `osascript`; Windows Forms draws its own | WPF: zenity or kdialog; Windows Forms draws its own | `MessageBox` yes; color and font not checked | `MessageBox` yes; color and font not checked | not checked |
+| Sound and video | not checked | yes (local files) | sound through ALSA; video not checked | yes (local files) | yes (local files) | not checked |
+| Accessibility tree for screen readers | partial: UI Automation providers, audit is advisory | partial: published through AppKit | no | partial: automation peers published | partial: automation peers published | no |
+| Printing | Windows paths, as in WPF | yes (CUPS) | yes (CUPS) | yes (system print screen) | yes (system print screen) | no |
+| XAML Source Generator (XSG) | yes | yes | yes | yes | yes | yes |
+| NativeAOT | planned | prototype (arm64) | planned | ahead-of-time compiled, simulator and one iPad | not checked | n/a; Mono ahead-of-time compilation runs |
+| Windows Forms, `WindowsFormsHost` | not checked in this repository until the next publish run | yes | yes (Wayland and X11, arm64) | n/a | n/a | n/a |
 
 ## Notes
 
@@ -29,8 +32,13 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
   simulator or the Android emulator. Frame pacing on an Android device, media on a device and a signed store
   build have not been done, so the phones are a preview, not a supported target. Restoring state after the
   process was killed, and push, permissions and sharing, are left to the application by design.
-- **Browser.** The `net11.0-browser` target builds but does not run. It waits for CoreCLR's WebAssembly target
-  and for ProGPU's move to request structs; see [samples/XsgApp/WASM.md](../samples/XsgApp/WASM.md).
+- **Browser.** The `net11.0-browser` head runs on WebGPU with the Mono interpreter or Mono AOT. `samples/PhoneHello`
+  renders and counts a click in Chromium (2026-12-21). What was tried in detail is in
+  [samples/XsgApp/WASM.md](../samples/XsgApp/WASM.md). Firefox has not been tried.
+- **WebView2.** In the packages from the first version published after preview.193. What works, and what differs
+  from Microsoft's, is in [webview2.md](webview2.md). Windows and Linux have no backend: creating the web view throws
+  `PlatformNotSupportedException`.
+- **Dialogs.** The input method and the file dialogs are one copy of code for WPF and Windows Forms.
 - **`WebBrowser`.** The page lies above everything WPF draws in the window, so a popup cannot cover it. There is
   no `Document`.
 - **Linux.** [LibreWPF's README](../LibreWPF/README.md#linux-windowing-behavior) explains the Wayland and X11
