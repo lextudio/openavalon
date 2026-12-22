@@ -2,7 +2,8 @@
   <!--
     Single-project support: one LibreWPF.Sdk project can list desktop and mobile target frameworks, for example
     <TargetFrameworks>net10.0-desktop;net10.0-ios;net10.0-android</TargetFrameworks>, and each inner build gets the SDK its
-    platform needs. Imported by Sdk/Sdk.props before any base SDK, so only the target framework is known here.
+    platform needs. Imported by Sdk/Sdk.props before any base SDK, so only the target framework is known here. A single
+    <TargetFramework>net10.0-android</TargetFramework> works too.
 
       desktop  net10.0, net10.0-windows or net10.0-desktop: the LibreWPF desktop host (Microsoft.NET.Sdk.WindowsDesktop plus
                the portable LibreWPF targets), as before. "desktop" is a name only, like Uno's: the build is plain net10.0.
@@ -13,8 +14,19 @@
     Properties for conditions in the project: LibreWpfPlatform (desktop, ios, android or browser) and IsLibreWpfDesktop,
     IsLibreWpfIOS, IsLibreWpfAndroid, IsLibreWpfBrowser, IsLibreWpfMobile (ios or android).
   -->
+  <!-- A project with one target framework sets TargetFramework in its body, which is not evaluated yet: read it from the file,
+       or the restore would take a phone or browser project for a desktop one. What cannot be read this way (a property in the
+       value, a file imported by the project) is rejected by _OpenAvalonCheckTargetPlatform in Sdk.targets. -->
   <PropertyGroup>
-    <_LibreWpfTargetPlatform Condition="'$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').ToLowerInvariant())</_LibreWpfTargetPlatform>
+    <_LibreWpfTargetFramework>$(TargetFramework)</_LibreWpfTargetFramework>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == '' And '$(TargetFrameworks)' == '' And Exists('$(MSBuildProjectFullPath)')">
+    <_LibreWpfProjectText>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)')), '(?s)&lt;!--.*?--&gt;', ''))</_LibreWpfProjectText>
+    <_LibreWpfTargetFramework Condition="!$(_LibreWpfProjectText.Contains('&lt;TargetFrameworks'))">$([System.Text.RegularExpressions.Regex]::Match($(_LibreWpfProjectText), '(?&lt;=&lt;TargetFramework&gt;)[^&lt;$]+(?=&lt;/TargetFramework&gt;)').Value)</_LibreWpfTargetFramework>
+    <_LibreWpfProjectText />
+  </PropertyGroup>
+  <PropertyGroup>
+    <_LibreWpfTargetPlatform Condition="'$(_LibreWpfTargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(_LibreWpfTargetFramework)').ToLowerInvariant())</_LibreWpfTargetPlatform>
     <LibreWpfPlatform Condition="'$(_LibreWpfTargetPlatform)' == 'ios'">ios</LibreWpfPlatform>
     <LibreWpfPlatform Condition="'$(_LibreWpfTargetPlatform)' == 'android'">android</LibreWpfPlatform>
     <LibreWpfPlatform Condition="'$(_LibreWpfTargetPlatform)' == 'browser'">browser</LibreWpfPlatform>

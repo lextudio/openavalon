@@ -54,6 +54,18 @@
        every OS. Defined after the base SDK's targets, so this definition wins. -->
   <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />
 
+  <!-- The platform was chosen before the project body (LibreWPF.Sdk.SingleProject.props). With another one than the target
+       framework asks for, the build would succeed without the platform's packages and the application would fail at its start. -->
+  <PropertyGroup Condition="'$(TargetFramework)' != ''">
+    <_OpenAvalonTargetPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').ToLowerInvariant())</_OpenAvalonTargetPlatform>
+    <_OpenAvalonTargetPlatform Condition="'$(_OpenAvalonTargetPlatform)' != 'ios' And '$(_OpenAvalonTargetPlatform)' != 'android' And '$(_OpenAvalonTargetPlatform)' != 'browser'">desktop</_OpenAvalonTargetPlatform>
+  </PropertyGroup>
+  <Target Name="_OpenAvalonCheckTargetPlatform" BeforeTargets="CollectPackageReferences;PrepareForBuild"
+          Condition="'$(_OpenAvalonTargetPlatform)' != '' And '$(_OpenAvalonTargetPlatform)' != '$(LibreWpfPlatform)'">
+    <Error Code="OPENAVALON0002"
+           Text="OpenAvalon.Sdk set this project up for '$(LibreWpfPlatform)', but its target framework is $(TargetFramework). The SDK has to know the platform before it reads the project: write the target framework in the project file itself, without properties or a condition, or list it in &lt;TargetFrameworks&gt;." />
+  </Target>
+
   <!-- OpenAvalon has WebView2 itself, in Microsoft's namespaces (Microsoft.Web.WebView2.*) and on every system. Microsoft's own
        assemblies declare the same types and work on Windows only, so a project cannot have both: say so, whether the package is
        referenced here or comes with another package or project. -->
