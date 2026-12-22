@@ -729,7 +729,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     // ShowDialog blocks until the dialog ends, but the platform owns the event loop. On iOS the host runs the main run loop
     // nested (UIKit's own modal pattern): the display link keeps pumping WPF and rendering, touches keep arriving. Android's
-    // entry point brings a loop of its own (NestedLoop). A browser has none: show the window (it floats) and react to Closed.
+    // and the browser's entry points bring a loop of their own (NestedLoop).
     internal static void RunDialog(object activation, Func<bool> keepRunning)
     {
         if (NestedLoop != null)
@@ -745,7 +745,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     }
 
     // Dispatcher.PushFrame waits for more input in the platform's loop, as it does for Window.ShowDialog: DragDrop.DoDragDrop and
-    // an application's own DispatcherFrame would return at once otherwise. Not in a browser, whose loop cannot run nested.
+    // an application's own DispatcherFrame would return at once otherwise. Not in a browser that cannot suspend a call.
     internal static void UsePlatformLoopForFrames()
     {
         if (NestedLoop == null && !OperatingSystem.IsIOS())

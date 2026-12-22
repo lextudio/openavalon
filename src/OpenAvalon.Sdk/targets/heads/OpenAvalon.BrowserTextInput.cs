@@ -40,9 +40,9 @@ internal sealed class BrowserTextInput
             _isComposing = true;
             _text = string.Empty;
         };
-        context.TextUpdating += (_, e) => OnTextUpdating(e);
-        context.CompositionCompleted += (_, _) => OnCompositionCompleted();
-        context.CommandReceived += (_, e) => e.Handled = OnCommand(e.Command);
+        context.TextUpdating += (_, e) => LibreWpfBrowserEntry.Handle(() => OnTextUpdating(e));
+        context.CompositionCompleted += (_, _) => LibreWpfBrowserEntry.Handle(OnCompositionCompleted);
+        context.CommandReceived += (_, e) => LibreWpfBrowserEntry.Handle(() => e.Handled = OnCommand(e.Command));
         // The page took the focus away (a click on another element, another tab): Focus takes it back.
         context.FocusRemoved += (_, _) => _focused = false;
     }

@@ -6,7 +6,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using ProGPU.Backend;
 using ProGPU.Browser;
@@ -31,6 +33,7 @@ public static partial class LibreWpfBrowserEntry
     public static async Task Main()
     {
         await JSHost.ImportAsync("openavalon-input", "../openavalon-input.js");
+        await JSHost.ImportAsync("openavalon-dialogs", "../openavalon-dialogs.js");
         try
         {
             var capabilities = await BrowserGpuRuntime.InitializeAsync(new BrowserAppHostOptions
@@ -62,9 +65,17 @@ public static partial class LibreWpfBrowserEntry
                 }
             }
             var (w, h, scale) = Metrics();
+            // Before the host, which uses the loop for Dispatcher.PushFrame too.
+            string whyNoDialogs = WhyNoDialogs();
+            if (whyNoDialogs.Length == 0)
+                LibreWpfSurfaceHost.NestedLoop = keepRunning => RunNestedLoop(context, keepRunning);
             // The host takes the application's windows, as on a phone, and comes before the application, which reads what
             // the host sets up. The page owns the event loop: Run shows the main window and returns.
             s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
+            // After the host: PushFrame returns at once then, and only a dialog fails.
+            if (whyNoDialogs.Length > 0)
+                LibreWpfSurfaceHost.NestedLoop = _ => throw new PlatformNotSupportedException(
+                    "Window.ShowDialog cannot wait in this page. " + whyNoDialogs + " Call Show() and handle Closed instead.");
             s_host.Resize(w, h, scale);
             s_scale = scale;
             LibreWpfEntry.CreateApplication().Run();
@@ -90,7 +101,9 @@ public static partial class LibreWpfBrowserEntry
             {
                 // Not back through the dispatcher's synchronization context, which the host installs: its queue runs
                 // only when a frame pumps it, so the loop would wait for itself.
+                s_loopDraws = true;
                 await NextAnimationFrameAsync(true).ConfigureAwait(false);
+                s_loopDraws = false;
                 RenderFrame(context);
                 if (first)
                 {
@@ -122,6 +135,25 @@ public static partial class LibreWpfBrowserEntry
             Console.Error.WriteLine("[OpenAvalon] no text input: " + e);
         }
     }
+
+    // The loop in Main waits for its next frame. Not while a dialog opened by one of its frames holds that frame up.
+    private static bool s_loopDraws;
+
+    // Window.ShowDialog, MessageBox.Show and Dispatcher.PushFrame: the call waits here, suspended, while the page goes on.
+    private static void RunNestedLoop(WgpuContext context, Func<bool> keepRunning)
+    {
+        while (keepRunning())
+        {
+            WaitForFrame();
+            if (!s_loopDraws) RenderFrame(context);
+        }
+    }
+
+    [DllImport("openavalon_wait", EntryPoint = "openavalon_wait_for_frame")] // heads/browser/openavalon_wait.c
+    private static extern void WaitForFrame();
+
+    [JSImport("whyNot", "openavalon-dialogs")]
+    private static partial string WhyNoDialogs();
 
     private static unsafe void RenderFrame(WgpuContext context)
     {
@@ -166,6 +198,22 @@ public static partial class LibreWpfBrowserEntry
 
     // ---- Input, called by openavalon-input.js. Coordinates are device pixels.
 
+    /// <summary>
+    /// Runs what the page reports. On the desktop input is a dispatcher operation, so an exception of an application's
+    /// handler reaches <c>Application.DispatcherUnhandledException</c>; here it would go to the browser's console only.
+    /// One that nobody handles still does.
+    /// </summary>
+    internal static void Handle(Action input)
+    {
+        var context = SynchronizationContext.Current;
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Send, (Delegate)new Action(() =>
+        {
+            // An await in a handler goes on at the usual priority, not at this call's.
+            SynchronizationContext.SetSynchronizationContext(context);
+            input();
+        }));
+    }
+
     /// <summary>The focused element and the elements under a point (device pixels), innermost first: a diagnostic.</summary>
     [JSExport]
     public static string DescribeAt(double x, double y)
@@ -209,7 +257,7 @@ public static partial class LibreWpfBrowserEntry
 
     /// <summary>A finger or a pen, by the page's pointer id. kind: 0 down, 1 move, 2 up, 3 cancel.</summary>
     [JSExport]
-    public static void Pointer(int kind, int id, double x, double y, bool primary)
+    public static void Pointer(int kind, int id, double x, double y, bool primary) => Handle(() =>
     {
         if (s_host == null) return;
         // As the phone heads: every finger is a touch (pans, flicks, long presses), and the first one is also the pointer.
@@ -227,11 +275,11 @@ public static partial class LibreWpfBrowserEntry
             case 2: s_host.PointerUp(x, y); s_host.PointerLeave(); break;
             case 3: s_host.PointerCancel(); break;
         }
-    }
+    });
 
     /// <summary>A mouse. kind: 0 move, 1 button down, 2 button up, 3 leave. button: 1 left, 2 right, 3 middle.</summary>
     [JSExport]
-    public static void Mouse(int kind, double x, double y, int button, int modifiers)
+    public static void Mouse(int kind, double x, double y, int button, int modifiers) => Handle(() =>
     {
         if (s_host == null) return;
         var keys = (HardwareModifiers)modifiers;
@@ -242,45 +290,45 @@ public static partial class LibreWpfBrowserEntry
             case 2: s_host.MouseButton(x, y, button, down: false, keys); break;
             case 3: s_host.MouseLeave(); break;
         }
-    }
+    });
 
     [JSExport]
     public static void Wheel(double x, double y, double notches, int modifiers) =>
-        s_host?.MouseWheel(x, y, notches, (HardwareModifiers)modifiers);
+        Handle(() => s_host?.MouseWheel(x, y, notches, (HardwareModifiers)modifiers));
 
     /// <summary>A key by its WPF name; text is what it types when nothing handles the key.</summary>
     [JSExport]
-    public static void Key(bool down, string name, int modifiers, string? text)
+    public static void Key(bool down, string name, int modifiers, string? text) => Handle(() =>
     {
         if (s_host == null) return;
         if (down) s_host.KeyDown(name, (HardwareModifiers)modifiers, text);
         else s_host.KeyUp(name, (HardwareModifiers)modifiers);
-    }
+    });
 
     /// <summary>The browser's paste event: its text becomes WPF's clipboard, then WPF pastes with its own shortcut.</summary>
     [JSExport]
-    public static void Paste(string text)
+    public static void Paste(string text) => Handle(() =>
     {
         if (s_host == null) return;
         s_clipboard = text;
         LibreWpfSurfaceHost.PlatformClipboardChanged();
         s_host.KeyDown("V", HardwareModifiers.Control);
         s_host.KeyUp("V", HardwareModifiers.Control);
-    }
+    });
 
     [JSExport]
-    public static void Active(bool active)
+    public static void Active(bool active) => Handle(() =>
     {
         s_host?.SetActive(active);
         if (active) s_textInput?.Focus();
-    }
+    });
 
     /// <summary>The height (CSS pixels, the host's points) the on-screen keyboard covers at the bottom of the page; 0 when hidden.</summary>
     [JSExport]
-    public static void InputPane(double height) => s_host?.SetInputPane(height);
+    public static void InputPane(double height) => Handle(() => s_host?.SetInputPane(height));
 
     [JSExport]
-    public static void Theme(bool dark) => PlatformTheme.Set(dark);
+    public static void Theme(bool dark) => Handle(() => PlatformTheme.Set(dark));
 
     private static unsafe (uint Width, uint Height, double Scale) Metrics()
     {

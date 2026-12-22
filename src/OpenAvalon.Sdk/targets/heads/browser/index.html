@@ -34,6 +34,8 @@
   <!-- Elements progpu-browser.js updates; kept hidden. -->
   <aside id="diagnostics" hidden><h1 id="status-title"></h1><pre id="status-detail"></pre>
     <dd id="counter-frames"></dd><dd id="counter-dispatches"></dd><dd id="counter-bytes"></dd></aside>
+  <!-- Before main.js: Window.ShowDialog and MessageBox.Show can wait (Chrome and Edge). -->
+  <script type="module" src="openavalon-dialogs.js"></script>
   <script type="module" src="main.js"></script>
 </body>
 </html>

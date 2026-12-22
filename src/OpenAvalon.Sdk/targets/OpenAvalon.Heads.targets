@@ -29,7 +29,8 @@
     The browser head (net11.0-browser; SDK 11 builds net10.0 WebAssembly only with the wasm-tools-net10 workload). The SDK's
     entry point (heads/OpenAvalon.Entry.Browser.cs, LibreWPF.Hosting.LibreWpfBrowserEntry) runs the application on the page's
     canvas, with heads/OpenAvalon.BrowserTextInput.cs for the input method and heads/browser/openavalon-input.js for the
-    page's events. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont, the font
+    page's events. heads/browser/openavalon-dialogs.js, which the page loads before main.js, and openavalon_wait.c let
+    Window.ShowDialog wait. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont, the font
     files of LeXtudio.Fonts.* packages (data/fonts/<Family>) and the packages' LibreWPF/Fonts files are served under
     wwwroot/fonts/ and registered at startup. A browser has no system fonts and OpenAvalon brings no text font: the app
     references a font package, or the build warns (OPENAVALON1001). OpenAvalon.Browser brings the
@@ -47,6 +48,11 @@
     <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.Entry.Browser.cs" Link="OpenAvalon/OpenAvalon.Entry.Browser.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.BrowserTextInput.cs" Link="OpenAvalon/OpenAvalon.BrowserTextInput.cs" Visible="false" />
     <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-input.js" Link="wwwroot/openavalon-input.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-dialogs.js" Link="wwwroot/openavalon-dialogs.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <NativeFileReference Include="$(MSBuildThisFileDirectory)heads/browser/openavalon_wait.c" />
+    <!-- WPF loads a theme by assembly name at run time, which the trimmer cannot see: without these a published page is black.
+         Aero2 is the default theme, Fluent the one of ThemeMode. LibreWpfXsgRootThemes=false leaves it to the app, as on a phone. -->
+    <TrimmerRootAssembly Include="PresentationFramework.Aero2;PresentationFramework.Fluent" RootMode="All" Condition="'$(LibreWpfXsgRootThemes)' != 'false'" />
     <Content Include="$(MSBuildThisFileDirectory)heads/browser/index.html" Link="wwwroot/index.html" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always"
              Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/index.html')" />
   </ItemGroup>

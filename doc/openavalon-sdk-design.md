@@ -391,12 +391,19 @@ sample): it fetches the served fonts into the virtual file system, starts WebGPU
 `Application` on a `LibreWpfSurfaceHost` and renders on each animation frame. `heads/OpenAvalon.BrowserTextInput.cs` takes
 the input method through TextCore (1.3.1, from OpenAvalon.Runtime), and `heads/browser/openavalon-input.js` forwards the
 page's pointer, key, wheel, paste, focus, on-screen keyboard and color scheme events. A project without
-`wwwroot/index.html` gets `heads/browser/index.html` (a canvas and a loading line). Fonts: every `OpenAvalonFont`, the
+`wwwroot/index.html` gets `heads/browser/index.html` (a canvas and a loading line). Dialogs that block their caller
+(`Window.ShowDialog`, `MessageBox.Show`, an application's `DispatcherFrame`) wait in Chrome and Edge from version 137:
+`heads/browser/openavalon-dialogs.js` suspends the WebAssembly call (JavaScript Promise Integration) until the next frame,
+through the import in `heads/browser/openavalon_wait.c`. A project with a page of its own loads that script before
+`main.js`: `<script type="module" src="openavalon-dialogs.js"></script>`. Without it, and in a browser that cannot suspend,
+`ShowDialog` throws a `PlatformNotSupportedException` that says which of the two it is, and `Dispatcher.PushFrame` returns
+at once. An exception of an input handler goes to `Application.DispatcherUnhandledException`, as on the desktop. Fonts: every `OpenAvalonFont`, the
 font files of `LeXtudio.Fonts.*` packages and the packages' `LibreWPF/Fonts` files are served under `wwwroot/fonts/` and
 registered at startup. OpenAvalon brings no text font: an app references a font package such as `LeXtudio.Fonts.Inter`, and
 the build warns (`OPENAVALON1001`) when it has none. The SDK lifts the .NET SDK's check against
 trimming WPF (`_SuppressWpfTrimError`, Microsoft's WPF) and trims partially: OpenAvalon's assemblies are not marked
-trimmable, so only the framework is trimmed.
+trimmable, so only the framework is trimmed. WPF loads a theme by name at run time, so the head keeps the `Aero2` and
+`Fluent` theme assemblies in a published page (`LibreWpfXsgRootThemes=false` leaves that to the app).
 
 | Package | Contents |
 |---|---|
@@ -408,8 +415,9 @@ the line changes upstream): a WPF head takes input through `openavalon-input.js`
 it is set or when ProGPU's media is used.
 
 Checked on 2026-12-20: `samples/PhoneHello` with `-p:PhoneHelloBrowser=true` builds from the packages (Debug, about a
-minute), renders in Chromium and counts a click. Mono AOT publishing (see `samples/XsgApp/WASM.md`) is not checked with
-the packages yet.
+minute), renders in Chromium and counts a click. Checked on 2026-12-22 in Chromium, as a Debug build and as a publish
+with trimming and Mono AOT: a dialog, dialogs over a dialog, a message box and a `DispatcherFrame`, opened from a click, a
+key, a timer and after an `await`.
 
 ## Stages
 
