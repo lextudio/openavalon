@@ -35,9 +35,9 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
 - **Browser.** The `net11.0-browser` head runs on WebGPU with the Mono interpreter or Mono AOT. `samples/PhoneHello`
   renders and counts a click in Chromium (2026-12-21). What was tried in detail is in
   [samples/XsgApp/WASM.md](../samples/XsgApp/WASM.md). Firefox has not been tried.
-- **WebView2.** In the packages from preview.195 on; cookies, objects of the host,
-  permissions, downloads and new windows off Windows come with the first version after preview.196. What works, and what differs
-  from Microsoft's, is in [webview2.md](webview2.md). Windows needs the WebView2 runtime, which Windows 11 has.
+- **WebView2.** In the packages from preview.195 on, there without the backend for Windows. That one, and cookies, objects of the
+  host, permissions, downloads and new windows come with a later version. What works, and what differs from Microsoft's,
+  is in [webview2.md](webview2.md). Windows needs the WebView2 runtime, which Windows 11 has.
   Linux has no backend: creating the web view throws `PlatformNotSupportedException`.
 - **Dialogs.** The input method and the file dialogs are one copy of code for WPF and Windows Forms.
 - **`WebBrowser`.** The page lies above everything WPF draws in the window, so a popup cannot cover it. There is
