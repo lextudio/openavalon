@@ -481,7 +481,11 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         // A text box or an editor gained or lost keyboard focus: show, reconfigure or hide the keyboard.
         UpdateKeys();
         if (_host.UpdateTextInput()) _view.SetTextInput(_host.TextInput);
-        else _view.SyncTextDocument();
+        else
+        {
+            if (_host.TextTapped) _view.EndUnseenComposition();
+            _view.SyncTextDocument();
+        }
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (_host.UpdateTextSelection()) _view.SetEditMenu(_host.EditMenu, ToPoints(_host.EditMenu?.Target));
         CheckPasteboard();
@@ -1003,6 +1007,7 @@ internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
 
     internal void SetTextInput(TextInputOptions? options)
     {
+        bool composing = _virtual.Length > 0 || _markLength > 0;
         _textInput = options;
         _virtual = "";
         _markLength = 0;
@@ -1014,8 +1019,22 @@ internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
             return;
         }
         // The traits are read when the keyboard attaches: reload them when the responder is already up.
-        if (IsFirstResponder) ReloadInputViews();
+        if (IsFirstResponder)
+        {
+            // Text composed in the element left stays there; the keyboard would type it again into this one.
+            if (composing) RestartKeyboard();
+            ReloadInputViews();
+        }
         else BecomeFirstResponder();
+    }
+
+    // UIKit drops the composition it holds when the text and the selection change without it.
+    private void RestartKeyboard()
+    {
+        InputDelegate?.SelectionWillChange(this);
+        InputDelegate?.TextWillChange(this);
+        InputDelegate?.TextDidChange(this);
+        InputDelegate?.SelectionDidChange(this);
     }
 
     // The view is the responder of the edit menu too, also for a read-only box: then it shows no keyboard.
@@ -1098,6 +1117,16 @@ internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
             if (view._editMenu is not { } menu || view._presenting) return;
             view._owner.DismissEditMenu(menu);
         }
+    }
+
+    // A tap may have moved the caret of an element whose text the keyboard does not see: the text being composed stays where
+    // it is and the keyboard starts afresh. It would replace as many characters before the new caret otherwise.
+    internal void EndUnseenComposition()
+    {
+        if (_virtual.Length == 0 || _owner.TextDocument() != null) return;
+        _virtual = "";
+        _markSelection = default;
+        RestartKeyboard();
     }
 
     internal void SyncTextDocument()
