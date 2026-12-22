@@ -54,6 +54,19 @@
        every OS. Defined after the base SDK's targets, so this definition wins. -->
   <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />
 
+  <!-- OpenAvalon's WebView2 assemblies declare Microsoft's types (Microsoft.Web.WebView2.*). A desktop project that
+       references Microsoft's own package compiles against that one, or every use of a type would be ambiguous. -->
+  <Target Name="_OpenAvalonPreferMicrosoftWebView2" AfterTargets="ResolvePackageAssets" Condition="'$(IsLibreWpfDesktop)' == 'true'">
+    <PropertyGroup>
+      <_OpenAvalonCompileNames>;@(Reference->'%(Filename)%(Extension)');@(ResolvedCompileFileDefinitions->'%(Filename)%(Extension)');</_OpenAvalonCompileNames>
+      <_OpenAvalonHasMicrosoftWebView2 Condition="$(_OpenAvalonCompileNames.Contains(';Microsoft.Web.WebView2.Core.dll;'))">true</_OpenAvalonHasMicrosoftWebView2>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_OpenAvalonHasMicrosoftWebView2)' == 'true'">
+      <_OpenAvalonWebView2Reference Include="@(ResolvedCompileFileDefinitions)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('OpenAvalon.Web.WebView2.'))" />
+      <ResolvedCompileFileDefinitions Remove="@(_OpenAvalonWebView2Reference)" />
+    </ItemGroup>
+  </Target>
+
   <!-- A package or project built for classic WPF or Windows Forms (a library on Microsoft.NET.Sdk with UseWPF, a NuGet
        package such as a WPF-only agent) declares a FrameworkReference on Microsoft.WindowsDesktop.App, which reaches this
        project through the assets file after its own items are evaluated. It would put the Windows Desktop reference

@@ -1,7 +1,8 @@
 using System.Drawing;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 
-namespace LeXtudio.Web.WebView2.Core;
+namespace OpenAvalon.Web.WebView2.Core;
 
 /// <summary>
 /// What Microsoft's assembly does not have, for hosts that are UI frameworks: a call that returns only when the web view
@@ -56,4 +57,7 @@ public static class CoreWebView2Extensions
         ArgumentNullException.ThrowIfNull(webView);
         return webView.ExecuteScriptAndWait(javaScript);
     }
+
+    // A JSON string, without the reflection that trimming and NativeAOT take away.
+    internal static string ToJson(string text) => "\"" + JsonEncodedText.Encode(text) + "\"";
 }

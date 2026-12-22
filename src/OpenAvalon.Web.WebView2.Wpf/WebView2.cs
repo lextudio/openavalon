@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
-using LeXtudio.Web.WebView2.Core;
-using LeXtudio.Web.WebView2.Wpf;
+using OpenAvalon.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Wpf;
 using Microsoft.Web.WebView2.Core;
 
 namespace Microsoft.Web.WebView2.Wpf;

@@ -1,11 +1,11 @@
 using System.Drawing;
 using System.Text.Json;
-using LeXtudio.Web.WebView2.Core;
-using LeXtudio.Web.WebView2.Core.Backends;
+using OpenAvalon.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Core.Backends;
 using LibreWinForms.Platform;
 using Microsoft.Web.WebView2.Core;
 
-namespace LeXtudio.Web.WebView2.WinForms;
+namespace OpenAvalon.Web.WebView2.WinForms;
 
 /// <summary>Puts Windows Forms' own <see cref="System.Windows.Forms.WebBrowser"/> control on the engine of WebView2 Core.</summary>
 public static class WebBrowserOnCore

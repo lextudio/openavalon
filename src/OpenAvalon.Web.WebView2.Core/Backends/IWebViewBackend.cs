@@ -1,7 +1,7 @@
 using System.Drawing;
 using Microsoft.Web.WebView2.Core;
 
-namespace LeXtudio.Web.WebView2.Core.Backends;
+namespace OpenAvalon.Web.WebView2.Core.Backends;
 
 /// <summary>
 /// One platform web view (the WebView2 runtime, WKWebView, Android's WebView, WebKit on Linux) behind
@@ -44,6 +44,17 @@ public interface IWebViewBackend : IDisposable
 
     /// <summary>Runs a script in the top document and returns its result as JSON (<c>null</c> for no value).</summary>
     Task<string> ExecuteScriptAsync(string script);
+
+    /// <summary>
+    /// <see cref="ExecuteScriptAsync"/>, returning when the script has run. A platform whose thread can run its events
+    /// needs no more than <see cref="RunEventsUntil"/>.
+    /// </summary>
+    string ExecuteScript(string script)
+    {
+        Task<string> result = ExecuteScriptAsync(script);
+        RunEventsUntil(result);
+        return result.GetAwaiter().GetResult();
+    }
 
     /// <summary>Adds a script that runs in every new document before the page's own scripts; returns its id.</summary>
     Task<string> AddDocumentCreatedScriptAsync(string script);
@@ -164,8 +175,8 @@ public static class WebViewBackends
     private static IWebViewBackendFactory? s_platform;
 
     /// <summary>
-    /// The registered factory, else the platform's own (WKWebView on macOS and iOS), or null where no backend is
-    /// available.
+    /// The registered factory, else the platform's own (WKWebView on macOS and iOS; the Android head registers its own), or null
+    /// where no backend is available.
     /// </summary>
     public static IWebViewBackendFactory? Current => Volatile.Read(ref s_factory) ?? Platform;
 

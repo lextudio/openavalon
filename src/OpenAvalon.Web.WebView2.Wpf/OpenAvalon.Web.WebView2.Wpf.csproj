@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The counterpart of Microsoft.Web.WebView2.Wpf: the WebView2 control, and WPF's own WebBrowser control on the same engine.
+       It is compiled against the reference assemblies that OpenAvalon.Wpf.Compatibility.proj builds; run that first. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Web.WebView2.Wpf</AssemblyName>
+    <RootNamespace>Microsoft.Web.WebView2.Wpf</RootNamespace>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
+    <OpenAvalonWpfCompatibilityConfiguration Condition="'$(OpenAvalonWpfCompatibilityConfiguration)' == ''">Release</OpenAvalonWpfCompatibilityConfiguration>
+  </PropertyGroup>
+  <ItemGroup>
+    <_WpfReference Include="WindowsBase;System.Xaml;PresentationCore;PresentationFramework" />
+    <Reference Include="@(_WpfReference->'$(OpenAvalonWpfArtifactsDir)bin/%(Identity)-ref/$(OpenAvalonWpfCompatibilityConfiguration)/net10.0/%(Identity).dll')" Private="false" />
+    <ProjectReference Include="../OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" />
+    <ProjectReference Include="../OpenAvalon.Web.WebView2.Core/OpenAvalon.Web.WebView2.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The shared framework carries a WindowsBase facade; the WPF WindowsBase above replaces it. -->
+  <Target Name="_OpenAvalonRemoveNetCoreWindowsBaseFacade" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'WindowsBase' And '%(Reference.FrameworkReferenceName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+  </Target>
+</Project>

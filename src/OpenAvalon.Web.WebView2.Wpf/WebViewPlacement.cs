@@ -2,12 +2,12 @@ using System.Drawing;
 using System.Windows;
 using ProGPU.Wpf.Interop;
 
-namespace LeXtudio.Web.WebView2.Wpf;
+namespace OpenAvalon.Web.WebView2.Wpf;
 
 /// <summary>Where an element is in the native view its window draws into.</summary>
 internal static class WebViewPlacement
 {
-    // False while the element is not shown in a window that has a native view. LibreWPF places it: the bounds, and the
+    // False while the element is not shown in a window that has a native view. OpenAvalon places it: the bounds, and the
     // part of them its containers leave to be seen (a scrolled ScrollViewer, ClipToBounds, layout clips), as the windows
     // of the containers clip a child window on Windows. Both lie in a client area of the given size, which fills the
     // native view; the visible part is empty when the containers hide all of the element.

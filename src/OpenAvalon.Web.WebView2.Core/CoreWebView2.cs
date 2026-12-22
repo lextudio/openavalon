@@ -1,5 +1,6 @@
 using System.Text.Json;
-using LeXtudio.Web.WebView2.Core.Backends;
+using OpenAvalon.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Core.Backends;
 
 namespace Microsoft.Web.WebView2.Core;
 
@@ -188,7 +189,7 @@ public class CoreWebView2 : IWebViewBackendClient
     {
         ArgumentNullException.ThrowIfNull(webMessageAsString);
         ThrowIfMessagesDisabled();
-        Backend.PostWebMessage(JsonSerializer.Serialize(webMessageAsString));
+        Backend.PostWebMessage(CoreWebView2Extensions.ToJson(webMessageAsString));
     }
 
     private void ThrowIfMessagesDisabled()
@@ -232,9 +233,8 @@ public class CoreWebView2 : IWebViewBackendClient
 
     internal string ExecuteScriptAndWait(string javaScript)
     {
-        Task<string> result = ExecuteScriptAsync(javaScript);
-        Backend.RunEventsUntil(result);
-        return result.GetAwaiter().GetResult();
+        ArgumentNullException.ThrowIfNull(javaScript);
+        return Backend.ExecuteScript(javaScript);
     }
 
     void IWebViewBackendClient.FocusChanged(bool focused) => FocusChanged?.Invoke(focused);

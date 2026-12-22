@@ -2,19 +2,19 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
-using LeXtudio.Web.WebView2.Core;
-using LeXtudio.Web.WebView2.Core.Backends;
+using OpenAvalon.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Core.Backends;
 using Microsoft.Web.WebView2.Core;
 using ProGPU.Wpf.Interop;
 
-namespace LeXtudio.Web.WebView2.Wpf;
+namespace OpenAvalon.Web.WebView2.Wpf;
 
 /// <summary>Puts WPF's own <see cref="System.Windows.Controls.WebBrowser"/> control on the engine of WebView2 Core.</summary>
 public static class WebBrowserOnCore
 {
     /// <summary>
     /// From now on a WebBrowser control shows its pages through WebView2 Core. Call it before the first WebBrowser is
-    /// used; disposing the result gives the control back what LibreWPF has built in.
+    /// used; disposing the result gives the control back what OpenAvalon has built in.
     /// </summary>
     public static IDisposable Register() => PortableWpfServiceRegistry.RegisterWebView(new Service());
 

@@ -72,7 +72,7 @@ their references point at the OpenAvalon assemblies below.
 | `OpenAvalon.Fonts` | The bundled fallback fonts (resources only). | `ProGPU.Fonts.Inter`, `ProGPU.Fonts.Noto` |
 | `OpenAvalon.Browser` | The WebAssembly host for the `net11.0-browser` head of a single project. It leans on `ProGPU.WinUI` today, as the phone hosts do, and gets the same treatment. | `ProGPU.Browser` |
 | `OpenAvalon.Android`, `OpenAvalon.iOS` | The phone hosts (their own target frameworks), with the Dawn provider for Android. Today they lean on `ProGPU.WinUI` for their shell; the phone stage either compiles the parts they use into them or replaces them with `OpenAvalon.Desktop` code. | `ProGPU.Android`, `ProGPU.iOS`, `ProGPU.Backend.Dawn.Android`, the entry files the SDK generates today |
-| `OpenAvalon.Web.WebView2.Core`, `.Wpf`, `.WinForms` | The WebView2 API in Microsoft's namespaces. The backends live in `OpenAvalon.Desktop`. | `WebView2Core` |
+| `OpenAvalon.Web.WebView2.Core`, `.Wpf`, `.WinForms` | The WebView2 API in Microsoft's namespaces. WKWebView is reached through the Objective-C runtime from the Core assembly itself, which needs no other OpenAvalon assembly; the Android backend is source in the phone head. | `WebView2Core` |
 | native `libopenavalon` | One native library per RID: renderer and text (today `libprogpu_native`, `libprogpu_native_dawn`). | `libprogpu_native`, `libprogpu_native_dawn` |
 | native Win32 compatibility shim | Stays a separate library under the Windows names (`user32.dll`, `gdi32.dll`, `kernel32.dll`, `shell32.dll`, `comdlg32.dll`, `dwmapi.dll`, `uxtheme.dll`, `gdiplus.dll`, `PresentationNative_cor3.dll`; `lib*.dll.so` variants on Linux), not on Windows RIDs. The WPF and Forms sources, and also third-party libraries and application code, P/Invoke these names, and only a file under the exact name reaches every caller without a resolver: a per-assembly `SetDllImportResolver` cannot cover code we do not build (and several merged sources already install their own resolver, which may be set only once per assembly), and NativeAOT binds by file name. What changes is the delivery: the shim is built once per RID in our build and shipped in `OpenAvalon.Runtime`, instead of being compiled with `cc` on every developer's machine at application build time as today. Collapsing the copies into one file through a process-wide `AssemblyLoadContext.ResolvingUnmanagedDll` fallback is possible later, after it is proven under NativeAOT and before any caller runs. | `ProGPU.Wpf.Sdk.Win32Compat.c` |
 | WPF's Windows native libraries | `PresentationNative_cor3.dll`, `wpfgfx_cor3.dll` (MIL, the default renderer on Windows), `PenImc_cor3.dll`, `vcruntime140_cor3.dll` and, on x64, `D3DCompiler_47_cor3.dll`: Microsoft's unmodified files from `Microsoft.WindowsDesktop.App.Runtime.win-*`, shipped in `OpenAvalon.Wpf`, because the SDK removes the Windows Desktop framework that would bring them. | the same files in `LibreWPF.Transport` |
@@ -408,13 +408,15 @@ the packages yet.
 2. `OpenAvalon.Abstractions`, `.Graphics`, `.Text`, `.Rendering`, `.Desktop`, `.Wpf`, `.Printing`, `.Fonts`,
    `System.Private.Windows.Core` and the WPF compatibility assemblies build from the pinned sources, as does the
    `net10.0` asset of `OpenAvalon.Media`; `OpenAvalon.Sdk` with `UseWPF`; a WPF sample runs on macOS from a local feed
-   with only `OpenAvalon.*` packages. Until stage 4, `OpenAvalon.Runtime` ships without
-   `OpenAvalon.Web.WebView2.Core`. (Its phone assets follow in stage 3.)
+   with only `OpenAvalon.*` packages. (Its phone assets follow in stage 3.)
 3. `OpenAvalon.WinForms`, the Windows Forms compatibility assemblies and `UseWindowsForms`; then both flags with
    `OpenAvalon.WindowsFormsIntegration`; the phone and browser hosts, with the `net10.0-ios` and `net10.0-android`
    assets of `OpenAvalon.Media`.
-4. WebView2 moves in (`OpenAvalon.Web.WebView2.*` assemblies, backends in `OpenAvalon.Desktop`), with its Core tests
-   and the WPF and Windows Forms probes as samples.
+4. WebView2 moves in (`OpenAvalon.Web.WebView2.*` assemblies). Done on 2026-12-21 from `lextudio/WebView2Core` at
+   `3b0d994`, with its tests and probes in `tests/WebView2` and `samples/WebView2Hello` for the desktop and the phones.
+   The backends stayed in the Core assembly instead of `OpenAvalon.Desktop`: that assembly has the window, GPU and
+   Linux packages behind it, which an application that only needs the Core API would then carry, and the phones do not
+   use it. Backends for Windows and Linux are still to be written.
 5. The publish workflow switches; one publish run. (2026-12-20: job `publish-openavalon` added after the closure's
    `publish` job: it packs every `OpenAvalon.*` package at `12.0.0-preview.<run>` with `OpenAvalonNativePackageVersion`
    set to the run's `ProGPU.Backend.Native`, the Linux Win32 shims built by `build-openavalon-linux-shims`, checks that

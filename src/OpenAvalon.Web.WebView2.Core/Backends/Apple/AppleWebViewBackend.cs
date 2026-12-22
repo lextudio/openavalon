@@ -5,9 +5,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
-using static LeXtudio.Web.WebView2.Core.Backends.Apple.ObjC;
+using static OpenAvalon.Web.WebView2.Core.Backends.Apple.ObjC;
 
-namespace LeXtudio.Web.WebView2.Core.Backends.Apple;
+namespace OpenAvalon.Web.WebView2.Core.Backends.Apple;
 
 /// <summary>Creates web views on WKWebView, the system's web view of macOS and iOS.</summary>
 [SupportedOSPlatform("macos")]
@@ -55,10 +55,10 @@ internal sealed class AppleWebViewBackendFactory : IWebViewBackendFactory
 [SupportedOSPlatform("ios")]
 internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
 {
-    private const string DelegateClassName = "LeXtudioWebView2Delegate";
-    private const string ContainerClassName = "LeXtudioWebView2Container";
-    private const string EdgeClassName = "LeXtudioWebView2FocusEdge";
-    private const string MessageHandlerName = "lextudioWebView2";
+    private const string DelegateClassName = "OpenAvalonWebView2Delegate";
+    private const string ContainerClassName = "OpenAvalonWebView2Container";
+    private const string EdgeClassName = "OpenAvalonWebView2FocusEdge";
+    private const string MessageHandlerName = "openAvalonWebView2";
     private const nint AtDocumentStart = 0;
 
     // window.chrome.webview of WebView2, over WebKit's script message handler. Values cross as JSON text.
@@ -68,7 +68,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
           const target = new EventTarget();
           const webview = {
             postMessage(message) {
-              window.webkit.messageHandlers.lextudioWebView2.postMessage(JSON.stringify(message === undefined ? null : message));
+              window.webkit.messageHandlers.openAvalonWebView2.postMessage(JSON.stringify(message === undefined ? null : message));
             },
             addEventListener: (type, listener, options) => target.addEventListener(type, listener, options),
             removeEventListener: (type, listener, options) => target.removeEventListener(type, listener, options),
@@ -399,7 +399,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     public void PostWebMessage(string json)
     {
         using var pool = new Pool();
-        string script = "window.chrome.webview.__deliver(" + JsonSerializer.Serialize(json) + ")";
+        string script = "window.chrome.webview.__deliver(" + CoreWebView2Extensions.ToJson(json) + ")";
         Send(View, Sel("evaluateJavaScript:completionHandler:"), NSString(script), 0);
     }
 
@@ -457,6 +457,18 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     {
         _ = View;
         SendVoidBool(_container, Sel("setHidden:"), visible ? (byte)0 : (byte)1);
+        if (OperatingSystem.IsIOS())
+        {
+            // There a page counts as hidden only when its view is in no window.
+            if (visible)
+            {
+                Send(_parent, Sel("addSubview:"), _container);
+            }
+            else
+            {
+                SendVoid(_container, Sel("removeFromSuperview"));
+            }
+        }
     }
 
     public void SetZoomFactor(double zoomFactor)
@@ -891,7 +903,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
         AddMethod(type, Sel("acceptsFirstResponder"), (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, "c@:");
         AddMethod(type, Sel("canBecomeKeyView"), (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, "c@:");
         AddMethod(type, Sel("becomeFirstResponder"), (nint)(delegate* unmanaged<nint, nint, byte>)&EdgeFocused, "c@:");
-        AddMethod(type, Sel("lextudioLeave"), (nint)(delegate* unmanaged<nint, nint, void>)&EdgeLeave, "v@:");
+        AddMethod(type, Sel("openAvalonLeave"), (nint)(delegate* unmanaged<nint, nint, void>)&EdgeLeave, "v@:");
         RegisterClassPair(type);
         return s_edgeClass = type;
     }
@@ -903,7 +915,7 @@ internal sealed unsafe class AppleWebViewBackend : IWebViewBackend
     private static byte EdgeFocused(nint self, nint command)
     {
         // The window is in the middle of changing its first responder: the host hears of it once that is over.
-        SendPerformAfter(self, Sel("performSelector:withObject:afterDelay:"), Sel("lextudioLeave"), 0, 0);
+        SendPerformAfter(self, Sel("performSelector:withObject:afterDelay:"), Sel("openAvalonLeave"), 0, 0);
         return 1;
     }
 

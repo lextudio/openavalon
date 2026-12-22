@@ -1,9 +1,9 @@
 using System.Drawing;
-using LeXtudio.Web.WebView2.Core.Backends;
+using OpenAvalon.Web.WebView2.Core.Backends;
 using Microsoft.Web.WebView2.Core;
 using Xunit;
 
-namespace LeXtudio.Web.WebView2.Core.Tests;
+namespace OpenAvalon.Web.WebView2.Core.Tests;
 
 // One at a time: the backend factory is a process-wide registration.
 [Collection("backend")]
@@ -169,8 +169,8 @@ public sealed class CoreWebView2Tests : IDisposable
         Assert.Equal(first + 1, backend.Parent);
         Assert.Equal(first + 1, controller.ParentWindow);
         Assert.Throws<ArgumentException>(() => controller.ParentWindow = IntPtr.Zero);
-        Assert.Equal("\"ran:1+1\"", LeXtudio.Web.WebView2.Core.CoreWebView2Extensions.ExecuteScript(controller.CoreWebView2, "1+1"));
-        Assert.Equal(new Size(640, 480), LeXtudio.Web.WebView2.Core.CoreWebView2Extensions.GetParentSize(controller));
+        Assert.Equal("\"ran:1+1\"", OpenAvalon.Web.WebView2.Core.CoreWebView2Extensions.ExecuteScript(controller.CoreWebView2, "1+1"));
+        Assert.Equal(new Size(640, 480), OpenAvalon.Web.WebView2.Core.CoreWebView2Extensions.GetParentSize(controller));
     }
 
     [Fact]

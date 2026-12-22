@@ -7,13 +7,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-using LeXtudio.DevFlow.Agent.Core;
-using LeXtudio.DevFlow.Agent.Wpf;
-using LeXtudio.Web.WebView2.Wpf;
-using Microsoft.Maui.DevFlow.Agent.Core;
-using LeXtudio.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Wpf;
+using OpenAvalon.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+#if DEVFLOW
+using LeXtudio.DevFlow.Agent.Core;
+using LeXtudio.DevFlow.Agent.Wpf;
+using Microsoft.Maui.DevFlow.Agent.Core;
+#endif
 
 namespace WpfProbe;
 
@@ -26,6 +28,7 @@ public sealed class Scripting
     public int Add(int a, int b) => a + b;
 }
 
+#if DEVFLOW
 /// <summary>What DevFlow can ask the probe while its window is open.</summary>
 [DevFlowUIThread]
 public static class ProbeActions
@@ -102,6 +105,7 @@ public static class ProbeActions
         }
     }
 }
+#endif
 
 internal static class Program
 {
@@ -111,13 +115,14 @@ internal static class Program
     private static int Main()
     {
         var application = new Application();
+#if DEVFLOW
         // For a look inside while it runs (with WPFPROBE_HOLD=<seconds> the window stays after the checks):
         // GET /api/v1/ui/tree, and the actions probe.state, probe.navigate and probe.script (ProbeActions below).
         if (int.TryParse(Environment.GetEnvironmentVariable("WPFPROBE_DEVFLOW"), out int port))
         {
             application.AddWpfDevFlowAgent(new AgentOptions { Port = port, RequireMutationLease = false });
         }
-
+#endif
         application.Startup += (_, _) => Run(application);
         application.Run();
         Console.WriteLine(s_failures == 0 ? "ALL PASSED" : s_failures + " FAILED");
@@ -136,7 +141,7 @@ internal static class Program
 
     private static async void Run(Application application)
     {
-        // WPFPROBE_BUILTIN=1 leaves the WebBrowser control on what LibreWPF has built in, for a comparison.
+        // WPFPROBE_BUILTIN=1 leaves the WebBrowser control on what OpenAvalon has built in, for a comparison.
         using var registration = Environment.GetEnvironmentVariable("WPFPROBE_BUILTIN") == "1" ? null : WebBrowserOnCore.Register();
         using var server = new Server();
         var webView = new WebView2 { Margin = new Thickness(10) };
@@ -156,7 +161,9 @@ internal static class Program
         grid.Children.Add(browser);
         var window = new Window { Title = "WebView2 probe", Width = 900, Height = 500, Content = grid };
         window.Show();
+#if DEVFLOW
         (ProbeActions.WebView, ProbeActions.Browser) = (webView, browser);
+#endif
 
         try
         {

@@ -19,7 +19,7 @@
     <None Include="@(_WpfImpl->'$(_Wpf)%(Identity)/$(_WpfC)%(Assembly).dll')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="@(_WpfImpl->'$(_Wpf)%(Identity)/$(_WpfC)%(Assembly).pdb')" Pack="true" PackagePath="lib/net10.0/" />
 
-    <_OwnAssembly Include="OpenAvalon.Wpf;OpenAvalon.Printing" />
+    <_OwnAssembly Include="OpenAvalon.Wpf;OpenAvalon.Printing;OpenAvalon.Web.WebView2.Wpf" />
     <None Include="@(_OwnAssembly->'$(_Own)%(Identity)/$(_OwnC)%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="@(_OwnAssembly->'$(_Own)%(Identity)/$(_OwnC)%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
 
@@ -29,7 +29,7 @@
     <_WpfRef Include="WindowsBase;System.Xaml;System.Windows.Primitives;UIAutomationTypes;UIAutomationProvider;System.Windows.Input.Manipulations;System.Windows.Presentation;PresentationCore;ReachFramework;PresentationFramework;PresentationUI;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;System.Windows.Controls.Ribbon;System.Printing" />
     <None Include="@(_WpfRef->'$(_Wpf)%(Identity)-ref/$(_WpfC)%(Identity).dll')" Pack="true" PackagePath="ref/net10.0/" />
     <None Include="$(_Wpf)Microsoft.Win32.SystemEvents/$(_WpfC)Microsoft.Win32.SystemEvents.dll" Pack="true" PackagePath="ref/net10.0/" />
-    <None Include="$(_Own)OpenAvalon.Wpf/$(_OwnC)OpenAvalon.Wpf.dll" Pack="true" PackagePath="ref/net10.0/" />
+    <None Include="$(_Own)OpenAvalon.Wpf/$(_OwnC)OpenAvalon.Wpf.dll;$(_Own)OpenAvalon.Web.WebView2.Wpf/$(_OwnC)OpenAvalon.Web.WebView2.Wpf.dll;$(_Own)OpenAvalon.Web.WebView2.Wpf/$(_OwnC)OpenAvalon.Web.WebView2.Wpf.xml" Pack="true" PackagePath="ref/net10.0/" />
 
     <!-- PresentationCore finds its symbol font at LibreWPF/Fonts under the application folder. -->
     <None Include="$(LibreWpfRoot)src/Microsoft.DotNet.Wpf/src/PresentationCore/Fonts/LibreWPF.FluentSymbols/LibreWPF.FluentSymbols.ttf" Pack="true" PackagePath="contentFiles/any/any/LibreWPF/Fonts/" PackageCopyToOutput="true" PackageFlatten="false" />
@@ -73,6 +73,7 @@
     <!-- Built first, in this configuration; not references and not package dependencies. -->
     <ProjectReference Include="../../OpenAvalon.Wpf/OpenAvalon.Wpf.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="../../OpenAvalon.Printing/OpenAvalon.Printing.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../OpenAvalon.Web.WebView2.Wpf/OpenAvalon.Web.WebView2.Wpf.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <PackageReference Include="System.Configuration.ConfigurationManager" />
     <PackageReference Include="System.Formats.Nrbf" />
     <PackageReference Include="System.IO.Packaging" />

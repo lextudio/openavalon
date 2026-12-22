@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Runs the WKWebView backend in a real window on macOS and checks what it reports; see Program.cs. Not packed. -->
+  <!-- Runs the WKWebView backend in a real window on macOS and checks what it reports; see Program.cs. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -9,6 +9,6 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/LeXtudio.Web.WebView2.Core/LeXtudio.Web.WebView2.Core.csproj" />
+    <ProjectReference Include="../../../src/OpenAvalon.Web.WebView2.Core/OpenAvalon.Web.WebView2.Core.csproj" />
   </ItemGroup>
 </Project>

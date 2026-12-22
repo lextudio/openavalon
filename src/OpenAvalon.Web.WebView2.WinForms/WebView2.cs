@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
-using LeXtudio.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Core;
 using LibreWinForms.Platform;
 using Microsoft.Web.WebView2.Core;
 

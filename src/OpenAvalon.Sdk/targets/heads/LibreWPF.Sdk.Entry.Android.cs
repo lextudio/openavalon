@@ -410,6 +410,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         System.Windows.Media.ProGPU.ProGpuWpfNativeMediaServices.Initialize();
         LibreWpfAndroidMediaService.EnsureRegistered();
         LibreWpfAndroidWebViewService.EnsureRegistered();
+        OpenAvalonAndroidWebViewBackendFactory.EnsureRegistered();
         RegisterFonts();
         LibreWpfSurfaceHost.NestedLoop ??= RunNestedLoop;
         // The surface view of the activity that shows the host, also after Android has recreated it.

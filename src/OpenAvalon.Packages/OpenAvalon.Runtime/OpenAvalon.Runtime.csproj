@@ -10,15 +10,19 @@
   <!-- Build what is packed, in this configuration, first; not a reference and not a package dependency. -->
   <ItemGroup>
     <ProjectReference Include="../../OpenAvalon.Desktop/OpenAvalon.Desktop.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../../OpenAvalon.Web.WebView2.Core/OpenAvalon.Web.WebView2.Core.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <_OpenAvalonRuntimeAssembly Include="OpenAvalon.Abstractions;OpenAvalon.Graphics;OpenAvalon.Graphics.Dawn;OpenAvalon.Graphics.Native;OpenAvalon.Text;OpenAvalon.Rendering;OpenAvalon.Desktop" />
+    <_OpenAvalonRuntimeAssembly Include="OpenAvalon.Abstractions;OpenAvalon.Graphics;OpenAvalon.Graphics.Dawn;OpenAvalon.Graphics.Native;OpenAvalon.Text;OpenAvalon.Rendering;OpenAvalon.Desktop;OpenAvalon.Web.WebView2.Core" />
     <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
     <!-- The compile surface: the OpenAvalon assemblies only (with a ref/ folder, NuGet offers nothing else in lib/ to
          the compiler). -->
     <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).dll')" Pack="true" PackagePath="ref/net10.0/" />
+
+    <!-- The WebView2 API is documented for the editor. -->
+    <None Include="$(OpenAvalonRoot)src/OpenAvalon.Web.WebView2.Core/bin/$(OpenAvalonConfiguration)/net10.0/OpenAvalon.Web.WebView2.Core.xml" Pack="true" PackagePath="ref/net10.0/" />
 
     <!-- Shared by WPF and Windows Forms, built from LibreWinForms' sources by OpenAvalon.WinForms.Compatibility.proj (run it
          first). System.Private.Windows.Core is 11.0.0.0 there, which satisfies the 10.0.0.0 the WPF assemblies ask for;

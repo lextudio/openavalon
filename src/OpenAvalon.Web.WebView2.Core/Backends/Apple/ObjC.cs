@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace LeXtudio.Web.WebView2.Core.Backends.Apple;
+namespace OpenAvalon.Web.WebView2.Core.Backends.Apple;
 
 /// <summary>The Objective-C runtime calls the WKWebView backend needs; no helper library is built or loaded.</summary>
 internal static unsafe partial class ObjC

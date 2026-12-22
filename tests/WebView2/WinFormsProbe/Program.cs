@@ -2,77 +2,12 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
-using LeXtudio.DevFlow.Agent.Core;
-using LeXtudio.Web.WebView2.Core;
-using Microsoft.Maui.DevFlow.Agent.Core;
+using OpenAvalon.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Core;
-using LeXtudio.Web.WebView2.WinForms;
+using OpenAvalon.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace WinFormsProbe;
-
-/// <summary>What DevFlow can ask the probe while its form is open.</summary>
-[DevFlowUIThread]
-public static class ProbeActions
-{
-    internal static WebView2? WebView { get; set; }
-
-    internal static WebBrowser? Browser { get; set; }
-
-    [DevFlowAction("probe.browser", Description = "What the WebBrowser control shows, read through its document")]
-    public static string BrowserState()
-    {
-        if (Browser is not { IsDisposed: false } browser)
-        {
-            return JsonSerializer.Serialize(new { success = false, error = "The WebBrowser control is not there." });
-        }
-
-        return JsonSerializer.Serialize(new
-        {
-            success = true,
-            url = browser.Url?.ToString(),
-            title = browser.DocumentTitle,
-            readyState = browser.ReadyState.ToString(),
-            elements = browser.Document?.All.Count,
-            body = browser.Document?.Body?.InnerText,
-            pageSize = browser.Document?.Window?.Size.ToString(),
-            bounds = browser.FindForm() is { } form ? form.RectangleToClient(browser.RectangleToScreen(browser.ClientRectangle)).ToString() : null,
-        });
-    }
-
-    [DevFlowAction("probe.state", Description = "Where the WebView2 control is, what it shows, and how wide its page is")]
-    public static string State()
-    {
-        if (WebView is not { } webView || webView.FindForm() is not { } form)
-        {
-            return JsonSerializer.Serialize(new { success = false, error = "The form is not there yet." });
-        }
-
-        return JsonSerializer.Serialize(new
-        {
-            success = true,
-            hasNativeHost = LibreWinForms.Platform.LibreNativeViews.TryGetHost(form.Handle, out _),
-            client = form.ClientSize.ToString(),
-            ready = webView.CoreWebView2 != null,
-            source = webView.Source?.ToString(),
-            bounds = form.RectangleToClient(webView.RectangleToScreen(webView.ClientRectangle)).ToString(),
-            scale = webView.DeviceDpi / 96.0,
-            pageWidth = webView.CoreWebView2?.ExecuteScript("window.innerWidth"),
-            canGoBack = webView.CanGoBack,
-        });
-    }
-
-    [DevFlowAction("probe.navigate", Description = "Navigates the WebView2 control to an absolute address")]
-    public static string Navigate(string address)
-    {
-        WebView!.Source = new Uri(address);
-        return JsonSerializer.Serialize(new { success = true });
-    }
-
-    [DevFlowAction("probe.script", Description = "Runs a script in the page and returns its value as JSON")]
-    public static string Script(string javaScript) =>
-        JsonSerializer.Serialize(new { success = true, result = WebView!.CoreWebView2!.ExecuteScript(javaScript) });
-}
 
 internal static class Program
 {
@@ -100,9 +35,6 @@ internal static class Program
     {
         internal ProbeContext()
         {
-            // DevFlow has no Windows Forms agent for OpenAvalon yet (the LibreWinForms one needs LibreWinForms' own
-            // System.Windows.Forms), so WINFORMSPROBE_DEVFLOW starts nothing for now; the actions below stay for it.
-
             var form = new Form { Text = "WebView2 probe", ClientSize = new Size(800, 500) };
             var caption = new Label { Text = "WebView2 below, in a panel", Dock = DockStyle.Top, Height = 40 };
             var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
@@ -111,7 +43,6 @@ internal static class Program
             form.Controls.Add(panel);
             form.Controls.Add(caption);
             MainForm = form;
-            ProbeActions.WebView = webView;
             form.Shown += (_, _) => Run(form, panel, webView);
             form.Show();
         }
@@ -213,7 +144,6 @@ internal static class Program
                 // Windows Forms' own control, on the same engine.
                 using IDisposable registration = WebBrowserOnCore.Register();
                 var browser = new WebBrowser { Dock = DockStyle.Fill };
-                ProbeActions.Browser = browser;
                 await RunBrowser(panel, browser, server);
 
                 if (int.TryParse(Environment.GetEnvironmentVariable("WINFORMSPROBE_HOLD"), out int hold))

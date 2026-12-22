@@ -1,0 +1,16 @@
+# WebView2: tests and acceptance probes
+
+`src/OpenAvalon.Web.WebView2.Core`, `.Wpf` and `.WinForms` came from `lextudio/WebView2Core` at `3b0d994`, with these.
+
+- `CoreTests`: the API over a fake engine. `dotnet test tests/WebView2/CoreTests`.
+- `MacProbe`: WKWebView in a window that is never shown (macOS), against a web server on the same machine.
+- `WpfProbe`: the WebView2 control and WPF's `WebBrowser` on the same engine, in a real window.
+- `WinFormsProbe`: the same for Windows Forms, with Tab, Shift+Tab and clicks through the system's event queue (it is the
+  active application for a moment).
+
+The probes print a line for each check, and their exit code is the number of failures. `MacProbe` references the project;
+the other two build with `OpenAvalon.Sdk` from the local feed (`src/OpenAvalon.Packages`). `WPFPROBE_HOLD=<seconds>` and
+`WINFORMSPROBE_HOLD=<seconds>` keep the window open after the checks. On the phones, `samples/WebView2Hello` checks itself.
+
+`-p:ProbeDevFlow=true` adds the DevFlow agent to `WpfProbe` (then `WPFPROBE_DEVFLOW=<port>` starts it). DevFlow's packages
+need a published OpenAvalon, so this works only with a published `OpenAvalon.Sdk` version in the project, not with `preview.0`.

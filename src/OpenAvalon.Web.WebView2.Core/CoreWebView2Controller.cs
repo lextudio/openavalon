@@ -1,5 +1,5 @@
 using System.Drawing;
-using LeXtudio.Web.WebView2.Core.Backends;
+using OpenAvalon.Web.WebView2.Core.Backends;
 
 namespace Microsoft.Web.WebView2.Core;
 

@@ -29,7 +29,7 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
     public IPortableWebView? Create(IPortableWebViewClient client, string documentScript) =>
         Looper.MyLooper() == Looper.MainLooper ? new WebView(client, documentScript) : null;
 
-    private static void Report(Exception e) => Android.Util.Log.Error("LibreWPF", "WebBrowser: " + e);
+    internal static void Report(Exception e) => Android.Util.Log.Error("LibreWPF", "WebBrowser: " + e);
 
     // For the links of a page in a WebBrowser, and for Hyperlinks. False: no app takes it.
     internal static bool OpenExternally(Android.Net.Uri address)
@@ -368,7 +368,7 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
     /// the page calls on another thread. All frames of a page see that object, so a message needs a token that only scripts of
     /// this class in the main frame know.
     /// </summary>
-    private sealed class ScriptBridge : Java.Lang.Object, IValueCallback
+    internal sealed class ScriptBridge : Java.Lang.Object, IValueCallback
     {
         private const string JavaClass = "org/librewpf/ScriptBridge"; // android/java/org/librewpf/ScriptBridge.java
         private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(30);
@@ -376,6 +376,7 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
         private readonly BlockingCollection<Message> _messages = [];
         private readonly Handler _handler;
         private readonly Func<string, string?, string?> _answer;
+        private readonly Action<string>? _notify;
         private int _evaluation, _answers;
 
         private sealed class Message(string text)
@@ -387,9 +388,13 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
             public readonly ManualResetEventSlim Answered = new();
         }
 
-        internal ScriptBridge(AndroidWebView view, Handler handler, Func<string, string?, string?> answer)
+        /// <param name="view">The view whose pages get the object.</param>
+        /// <param name="handler">Of the main thread.</param>
+        /// <param name="answer">Answers a script that waits (see <see cref="GetDocumentScript"/>).</param>
+        /// <param name="notify">Gets what a script sends without waiting (see <see cref="GetNotifyFunction"/>).</param>
+        internal ScriptBridge(AndroidWebView view, Handler handler, Func<string, string?, string?> answer, Action<string>? notify = null)
         {
-            (_handler, _answer) = (handler, answer);
+            (_handler, _answer, _notify) = (handler, answer, notify);
             nint type = JNIEnv.FindClass(JavaClass);
             try
             {
@@ -416,6 +421,12 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
                 }
             })();
             """;
+
+        /// <summary>
+        /// A JavaScript expression: a function that sends a text to the application and does not wait. Only a script that runs
+        /// before those of the page may hold it. The function shows no token to a page that prints it.
+        /// </summary>
+        internal string GetNotifyFunction() => $$"""((bridge, token) => text => { bridge.call(token + text); })(window["{{_name}}"], "{{_token}}n")""";
 
         internal string? Evaluate(AndroidWebView view, string script)
         {
@@ -461,6 +472,21 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
             string? text = JNIEnv.GetArrayItem<string>(value.Handle, 0);
             if (text?.StartsWith(_token, StringComparison.Ordinal) != true) return;
             var message = new Message(text[_token.Length..]);
+            if (message.Text[0] == 'n')
+            {
+                _handler.Post(() =>
+                {
+                    try
+                    {
+                        _notify?.Invoke(message.Text[1..]);
+                    }
+                    catch (Exception e)
+                    {
+                        Report(e);
+                    }
+                });
+                return;
+            }
             _messages.Add(message);
             if (message.Text[0] != 'c') return;
             // Taken by the main thread, either there or where it waits for a script.
@@ -498,31 +524,37 @@ internal sealed class LibreWpfAndroidWebViewService : IPortableWebViewService
     /// androidx.webkit library does (WebViewCompat.addDocumentStartJavaScript), without adding that library to each application.
     /// The WebView package offers its newer functions to it through interfaces with fixed names.
     /// </summary>
-    private static class DocumentStartScript
+    internal static class DocumentStartScript
     {
         private const string Feature = "DOCUMENT_START_SCRIPT:1";
 
-        internal static bool TryAdd(AndroidWebView view, string script)
+        internal static bool TryAdd(AndroidWebView view, string script) => Add(view, script) != null;
+
+        /// <summary>For <see cref="Remove"/>. Null: this version of the WebView cannot do it.</summary>
+        internal static Java.Lang.Object? Add(AndroidWebView view, string script)
         {
-            if (!OperatingSystem.IsAndroidVersionAtLeast(28)) return false;
+            if (!OperatingSystem.IsAndroidVersionAtLeast(28)) return null;
             try
             {
                 Java.Lang.ClassLoader loader = AndroidWebView.WebViewClassLoader;
                 Java.Lang.Class glue = Java.Lang.Class.ForName("org.chromium.support_lib_glue.SupportLibReflectionUtil", false, loader)!;
                 Java.Lang.Object factory = glue.GetDeclaredMethod("createWebViewProviderFactory")!.Invoke(null)!;
                 Java.Lang.Object? features = Call(loader, factory, "WebViewProviderFactoryBoundaryInterface", "getSupportedFeatures");
-                if (features == null || JNIEnv.GetArray<string>(features.Handle)?.Contains(Feature) != true) return false;
+                if (features == null || JNIEnv.GetArray<string>(features.Handle)?.Contains(Feature) != true) return null;
                 Java.Lang.Object provider = Call(loader, factory, "WebViewProviderFactoryBoundaryInterface", "createWebView", view)!;
                 using var origins = Java.Lang.Object.GetObject<Java.Lang.Object>(JNIEnv.NewArray(new[] { "*" }), JniHandleOwnership.TransferLocalRef)!;
                 using var text = new Java.Lang.String(script);
-                return Call(loader, provider, "WebViewProviderBoundaryInterface", "addDocumentStartJavaScript", text, origins) != null;
+                return Call(loader, provider, "WebViewProviderBoundaryInterface", "addDocumentStartJavaScript", text, origins);
             }
             catch (Exception e) when (e is Java.Lang.Throwable or InvalidCastException or NullReferenceException)
             {
                 Android.Util.Log.Warn("LibreWPF", "WebBrowser: scripts of a page may run before window.external is there. " + e.Message);
-                return false;
+                return null;
             }
         }
+
+        internal static void Remove(Java.Lang.Object script) =>
+            Call(AndroidWebView.WebViewClassLoader, script, "ScriptHandlerBoundaryInterface", "remove");
 
         private static Java.Lang.Object? Call(Java.Lang.ClassLoader loader, Java.Lang.Object handler, string type, string method, params Java.Lang.Object[] arguments)
         {

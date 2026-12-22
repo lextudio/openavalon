@@ -1,18 +1,15 @@
-<Project Sdk="OpenAvalon.Sdk">
-  <!-- The acceptance probe of the WPF assembly: an OpenAvalon WPF window with a WebView2 control and a WebBrowser control on
-       the same engine, driven against a web server on this machine. One line a check; the exit code is the failures. -->
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">
+  <!-- The acceptance probe of the WPF control: a window with a WebView2 control and a WebBrowser control on the same engine,
+       driven against a web server on this machine. One line a check; the exit code is the failures. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
-    <IsPackable>false</IsPackable>
+    <DefineConstants Condition="'$(ProbeDevFlow)' == 'true'">$(DefineConstants);DEVFLOW</DefineConstants>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\LeXtudio.Web.WebView2.Wpf\LeXtudio.Web.WebView2.Wpf.csproj" />
-    <!-- WPFPROBE_DEVFLOW=<port> starts the DevFlow agent: the window can be inspected and driven while it runs. -->
+  <ItemGroup Condition="'$(ProbeDevFlow)' == 'true'">
     <PackageReference Include="LeXtudio.DevFlow.Agent.Core" Version="0.3.2-preview.22" />
     <PackageReference Include="LeXtudio.DevFlow.Agent.Wpf.OpenAvalon" Version="0.3.2-preview.22" />
   </ItemGroup>

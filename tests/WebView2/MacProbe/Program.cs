@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
-using LeXtudio.Web.WebView2.Core;
+using OpenAvalon.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Core;
 
 // The acceptance run of the WKWebView backend: a window that is never shown, a web server on this machine, and

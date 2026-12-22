@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The counterpart of Microsoft.Web.WebView2.WinForms: the WebView2 control, and Windows Forms' own WebBrowser control on the
+       same engine. It is compiled against the assemblies that OpenAvalon.WinForms.Compatibility.proj builds; run that first. -->
+  <PropertyGroup>
+    <AssemblyName>OpenAvalon.Web.WebView2.WinForms</AssemblyName>
+    <RootNamespace>Microsoft.Web.WebView2.WinForms</RootNamespace>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <OpenAvalonWinFormsArtifactsDir Condition="'$(OpenAvalonWinFormsArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/winforms/</OpenAvalonWinFormsArtifactsDir>
+    <OpenAvalonWinFormsCompatibilityConfiguration Condition="'$(OpenAvalonWinFormsCompatibilityConfiguration)' == ''">Release</OpenAvalonWinFormsCompatibilityConfiguration>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- With the WinForms SDK's implicit usings, which the sources were written with. -->
+    <Using Include="System.Drawing" />
+    <Using Include="System.Windows.Forms" />
+    <_FormsReference Include="System.Windows.Forms;System.Windows.Forms.Primitives;LibreWinForms.Platform;System.Private.Windows.Core" />
+    <Reference Include="@(_FormsReference->'$(OpenAvalonWinFormsArtifactsDir)obj/%(Identity)/$(OpenAvalonWinFormsCompatibilityConfiguration)/net10.0/ref/%(Identity).dll')" Private="false" />
+    <Reference Include="$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonWinFormsCompatibilityConfiguration)/net10.0/System.Drawing.Common.dll" Private="false" />
+    <ProjectReference Include="../OpenAvalon.Web.WebView2.Core/OpenAvalon.Web.WebView2.Core.csproj" />
+  </ItemGroup>
+</Project>
