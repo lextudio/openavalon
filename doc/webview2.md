@@ -2,7 +2,8 @@
 
 An open-source counterpart of the WebView2 API over the web view of the system; no browser engine is shipped. The
 namespaces are Microsoft's (`Microsoft.Web.WebView2.Core`, `.Wpf`, `.WinForms`), so code written for WebView2 compiles
-unchanged. A project with `OpenAvalon.Sdk` needs no other package:
+unchanged as long as it uses the part of the API that is there: [webview2-api.md](webview2-api.md) lists what is and what is not.
+A project with `OpenAvalon.Sdk` needs no other package:
 
 ```xml
 <wv2:WebView2 xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=OpenAvalon.Web.WebView2.Wpf" Source="https://example.com/" />

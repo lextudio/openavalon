@@ -9,6 +9,7 @@
 - `WpfProbe`: the WebView2 control and WPF's `WebBrowser` on the same engine, in a real window.
 - `WinFormsProbe`: the same for Windows Forms, with Tab, Shift+Tab and clicks through the system's event queue (it is the
   active application for a moment).
+- `CompareApi.cs`: compares the public API with Microsoft's assemblies, for `doc/webview2-api.md`.
 
 The probes print a line for each check, and their exit code is the number of failures. `MacProbe` and `WindowsProbe` reference the
 project; the other two build with `OpenAvalon.Sdk` from the local feed (`src/OpenAvalon.Packages`). `WPFPROBE_HOLD=<seconds>` and
