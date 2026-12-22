@@ -206,8 +206,14 @@ events are subtracted, so the stages add up to the frame.
 
 The recorder keeps the last 600 frames as fixed-size records in a preallocated ring.
 
-- **Over budget** means the stages took longer than one display interval. The budget defaults to 16.7 ms and can be changed; reading
-  the display's real rate comes later.
+- **Over budget** means the stages took longer than one display interval. The budget is one refresh of the display that
+  the window is on, and 16.7 ms where the display's rate is unknown. It can be changed.
+- **Missed refreshes** are those that got no frame although an animation wanted one. A gap alone means nothing, because WPF draws on
+  demand. So a gap counts only when WPF had scheduled its next animation step for the next refresh (`WClientScheduleRender`), and only
+  since the window's last pass that found nothing to draw.
+- **Late is not slow.** A refresh missed before a frame whose work fitted into the budget points at the frame pacing, garbage collection or
+  a busy system, not at the application. When most of the missed refreshes are of this kind, and at least 2% of all refreshes, the verdict
+  says "Late, not slow".
 - **No frames is not a problem.** An idle window shows "Idle", not "0 fps".
 - **The verdict names one cause:** the stage with the largest share of the over-budget time. Below 40% it says "mixed" and lists
   the top two.
@@ -218,15 +224,20 @@ The recorder keeps the last 600 frames as fixed-size records in a preallocated r
 | Other UI work | The dispatcher callbacks that took longest (their names are in the events) |
 | Replay | Visuals that change every frame |
 | Render | Draw calls, cache misses, atlas use |
+| Late | The frame pacing (section 9), garbage collection, the load of the system |
 | Waiting for a surface | The GPU or the display. We cannot tell which without GPU time |
+
+Two events of our own in `OpenAvalon-WPF-Composition` carry the refreshes. `FrameRefresh` (20001) follows a present with the display, its
+period and the number of the refresh. `FrameSkipped` (20002) is a pass that found nothing to draw. Only macOS writes `FrameRefresh`; elsewhere
+the summary gives no display rate and no missed refreshes, instead of zero.
 
 ### 5.3 The tab
 
 | Area | Content |
 |---|---|
-| Top line | The verdict in words, for example "Slow because of layout", and how many recent frames were over budget |
+| Top line | The verdict in words, for example "Slow because of layout", the display's rate, missed refreshes, and how many recent frames were over budget |
 | Buttons | Pause, Record details, Save trace |
-| Frame strip | One bar per frame, coloured by stage, with a line at the budget. Click to select |
+| Frame strip | One bar per frame, coloured by stage, with a line at the budget. A mark at the top means that refreshes were missed before the frame. Click to select |
 | Selected frame | Time per stage |
 | Most expensive elements | Grouped by type, then by element. Needs a details recording; until then it offers to make one |
 
@@ -249,7 +260,7 @@ A DevFlow extension named `openavalon.rendering`, so there is no second server o
 
 | Route | Returns |
 |---|---|
-| `summary` | Verdict, over-budget count, longest frame, time per stage |
+| `summary` | Verdict, display rate, missed refreshes, over-budget count, longest frame, time per stage |
 | `frames?after=N&limit=M` | Frame records, and the last sequence number **actually returned** |
 | `details` start/stop | Per-element totals for one recording |
 | `trace` | A Chrome-format JSON trace that Perfetto opens |
@@ -398,7 +409,14 @@ On a slow display an animated window now waits for the refresh before it draws t
 a 30 Hz display shows only every second one of them. The delay until the picture is on the glass was not measured.
 With two animated windows at 120 the median was 14 to 16 ms, against 11 before: the two together use most of the UI thread's time.
 
-### 9.4 What is left
+### 9.4 What guards it
+
+`tests/FramePacing` animates a window on every display of this Mac and fails when it does not draw once for each refresh, when a window at rest
+draws, or when a modal dialog stops the animation below it. It reads the display's rate from Core Graphics, not from OpenAvalon. It takes
+half a minute and runs only on a workstation, because GitHub's macOS machines are scarce and have no real display. With the pacing
+switched off, 7 of its 14 checks failed: 62 frames per second on the 120 Hz display.
+
+### 9.5 What is left
 
 - Animation, layout and drawing share the UI thread. At 120 a frame has 8.3 ms; the rotating shape needs 3 to 5 ms of it, a layout storm about 30 ms.
 - **Not checked:** changing a display's mode, sleep or unplugging while a window animates (unit tests with a simulated clock only), battery
