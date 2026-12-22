@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
 using LeXtudio.DevFlow.Agent.Core;
-using LeXtudio.DevFlow.Agent.WinForms;
 using LeXtudio.Web.WebView2.Core;
 using Microsoft.Maui.DevFlow.Agent.Core;
 using Microsoft.Web.WebView2.Core;
@@ -99,16 +98,10 @@ internal static class Program
 
     private sealed class ProbeContext : ApplicationContext
     {
-        private readonly WinFormsAgentService? _agent;
-
         internal ProbeContext()
         {
-            // For a look inside while it runs (with WINFORMSPROBE_HOLD=<seconds> the form stays after the checks):
-            // GET /api/v1/ui/tree, and the actions probe.state, probe.navigate and probe.script.
-            if (int.TryParse(Environment.GetEnvironmentVariable("WINFORMSPROBE_DEVFLOW"), out int port))
-            {
-                _agent = this.AddWinFormsDevFlowAgent(new AgentOptions { Port = port, RequireMutationLease = false });
-            }
+            // DevFlow has no Windows Forms agent for OpenAvalon yet (the LibreWinForms one needs LibreWinForms' own
+            // System.Windows.Forms), so WINFORMSPROBE_DEVFLOW starts nothing for now; the actions below stay for it.
 
             var form = new Form { Text = "WebView2 probe", ClientSize = new Size(800, 500) };
             var caption = new Label { Text = "WebView2 below, in a panel", Dock = DockStyle.Top, Height = 40 };
@@ -254,12 +247,6 @@ internal static class Program
 
             Console.WriteLine(s_failures == 0 ? "ALL PASSED" : s_failures + " FAILED");
             form.Close();
-            if (_agent != null)
-            {
-                // Waiting for the agent to stop on this thread, which serves its requests, never ends.
-                Environment.Exit(s_failures);
-            }
-
             Environment.ExitCode = s_failures;
             ExitThread();
         }

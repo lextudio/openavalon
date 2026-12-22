@@ -1,10 +1,11 @@
-<Project Sdk="LibreWinForms.Sdk">
-  <!-- The acceptance probe of the Windows Forms assembly: a LibreWinForms form with a WebView2 control, driven against
+<Project Sdk="OpenAvalon.Sdk">
+  <!-- The acceptance probe of the Windows Forms assembly: an OpenAvalon Windows Forms form with a WebView2 control, driven against
        a web server on this machine. One line a check; the exit code is the failures. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
-    <LibreWinFormsUseSystemWindowsForms>true</LibreWinFormsUseSystemWindowsForms>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>false</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -12,7 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\LeXtudio.Web.WebView2.WinForms\LeXtudio.Web.WebView2.WinForms.csproj" />
-    <!-- WINFORMSPROBE_DEVFLOW=<port> starts the DevFlow agent: the form can be inspected and driven while it runs. -->
-    <PackageReference Include="LeXtudio.DevFlow.Agent.LibreWinForms" Version="0.3.2-preview.15" />
+    <!-- The DevFlow action attributes; there is no Windows Forms agent for OpenAvalon yet to serve them. -->
+    <PackageReference Include="LeXtudio.DevFlow.Agent.Core" Version="0.3.2-preview.22" />
   </ItemGroup>
 </Project>

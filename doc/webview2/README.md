@@ -12,7 +12,7 @@ compiles against it, and it puts the platform's own web view behind them: no bro
 | Android | android.webkit.WebView | planned |
 | Linux | WPE WebKit or WebKitGTK | planned |
 
-The library has no dependency on a UI framework. A host (LibreWPF, LibreWinForms, or any other) gives it the native
+The library has no dependency on a UI framework. A host (OpenAvalon's WPF or Windows Forms, or any other) gives it the native
 view to put the web view in and gets a `CoreWebView2Controller` back.
 
 ## State
@@ -35,16 +35,16 @@ on the same machine and prints one line per check.
 
 ## The WPF control
 
-`src/LeXtudio.Web.WebView2.Wpf` is the counterpart of `Microsoft.Web.WebView2.Wpf.dll` for LibreWPF: the `WebView2`
+`src/LeXtudio.Web.WebView2.Wpf` is the counterpart of `Microsoft.Web.WebView2.Wpf.dll` for OpenAvalon's WPF: the `WebView2`
 control (`Source`, `CoreWebView2`, `EnsureCoreWebView2Async`, the navigation events, `ExecuteScriptAsync`, zoom and
 history), and `WebBrowserOnCore.Register()`, which puts WPF's own `WebBrowser` control on the same engine. It builds
-against the LibreWPF packages on lextudio's GitHub Packages (see `NuGet.config` for the credential), and needs a
-LibreWPF whose windows tell an element the native view they draw into and what its containers leave to be seen of it
-(`IPortableNativeViewHost.TryGetNativeChildPlacement`, LibreWPF commit 6dd382c04 and later). Both controls behave as the
+with `OpenAvalon.Sdk` (the version `global.json` pins) against the OpenAvalon packages on lextudio's GitHub Packages
+(see `NuGet.config` for the credential); OpenAvalon's windows tell an element the native view they draw into and what
+its containers leave to be seen of it (`IPortableNativeViewHost.TryGetNativeChildPlacement`). Both controls behave as the
 child window they would be on Windows: their containers clip the web view (a scrolled `ScrollViewer`, `ClipToBounds`,
 the layout clip of a panel), and it is hidden when they hide all of it. `samples/WpfProbe` checks both controls in a
 real window, including a `ScrollViewer` scrolled so that the control lies partly and then wholly outside its viewport,
-through AppKit hit tests. Not packed yet.
+through AppKit hit tests.
 
 To look inside the probe while it runs, start it with `WPFPROBE_DEVFLOW=<port>` (the DevFlow agent: the visual tree at
 `/api/v1/ui/tree`, and the actions `probe.state`, `probe.navigate` and `probe.script`) and `WPFPROBE_HOLD=<seconds>`,
@@ -52,19 +52,21 @@ which keeps the window open after the checks.
 
 ## The Windows Forms control
 
-`src/LeXtudio.Web.WebView2.WinForms` is the counterpart of `Microsoft.Web.WebView2.WinForms.dll` for LibreWinForms:
-the `WebView2` control with the same members as the WPF one. `WebBrowserOnCore.Register()` puts Windows Forms' own
+`src/LeXtudio.Web.WebView2.WinForms` is the counterpart of `Microsoft.Web.WebView2.WinForms.dll` for OpenAvalon's
+Windows Forms: the `WebView2` control with the same members as the WPF one. `WebBrowserOnCore.Register()` puts Windows Forms' own
 `WebBrowser` control on the same engine, with `HtmlDocument`, `HtmlElement` and `window.external`; what that control
-can and cannot do is listed in LibreWinForms' `docs/web-browser.md` (LibreWinForms hosts no ActiveX control, on any
-system). Both controls behave as the child window they would be on Windows: their containers clip the web view, the
+can and cannot do is listed in LibreWinForms' `docs/web-browser.md` (OpenAvalon's Windows Forms hosts no ActiveX control,
+on any system). Both controls behave as the child window they would be on Windows: their containers clip the web view, the
 Tab order of the form runs through the page, and a click into the page gives the control the focus.
 
-The assembly needs a LibreWinForms whose windows take native views and whose `WebBrowser` takes a browser
-(`LibreWinForms.Platform.LibreNativeViews` and `LibreWebBrowsers`, later than 0.1.0-preview.69.173.1) and does not
-build against earlier packages. `samples/WinFormsProbe` checks both controls in a real form (`WINFORMSPROBE_DEVFLOW`,
-`WINFORMSPROBE_HOLD` as above; the action `probe.browser` reads the WebBrowser control through its document),
+It builds with `OpenAvalon.Sdk` like the WPF assembly and uses OpenAvalon's native views and browsers
+(`LibreWinForms.Platform.LibreNativeViews` and `LibreWebBrowsers`). `samples/WinFormsProbe` checks both controls in a
+real form (`WINFORMSPROBE_HOLD` as above; DevFlow has no Windows Forms agent for OpenAvalon yet, so
+`WINFORMSPROBE_DEVFLOW` starts none and the probe's actions wait for one),
 including Tab, Shift+Tab and clicks sent through the event queue of the system and what a click inside and outside a
-clipping container reaches. These checks make the probe the active application for a moment. Not packed yet.
+clipping container reaches. These checks make the probe the active application for a moment.
+
+The probes and the controls target `net10.0`; run them on a .NET 10 runtime.
 
 ## Differences from Microsoft's assembly
 

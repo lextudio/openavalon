@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The SDK of global.json builds everything; the Core library and its tests run on .NET 10.
+      # The SDK of global.json builds everything; the libraries and the tests run on .NET 10.
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -29,7 +29,13 @@ jobs:
         run: |
           version=()
           if [ "$GITHUB_REF_TYPE" = tag ]; then version=("-p:Version=${GITHUB_REF_NAME#v}"); fi
-          dotnet pack src/LeXtudio.Web.WebView2.Core/LeXtudio.Web.WebView2.Core.csproj -c Release -o artifacts "${version[@]}"
+          # The WPF and Windows Forms controls too: until 0.1.0-preview.3 only the Core library was packed.
+          for project in Core Wpf WinForms; do
+            dotnet pack "src/LeXtudio.Web.WebView2.$project/LeXtudio.Web.WebView2.$project.csproj" -c Release -o artifacts "${version[@]}"
+          done
+        env:
+          # The controls restore OpenAvalon.Sdk and the OpenAvalon packages from lextudio's GitHub Packages.
+          NuGetPackageSourceCredentials_lextudio: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
 
       - name: Push
         run: >
