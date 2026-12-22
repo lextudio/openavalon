@@ -432,7 +432,8 @@ half a minute and runs only on a workstation, because GitHub's macOS machines ar
 switched off, 7 of its 14 checks failed: 62 frames per second on the 120 Hz display.
 
 On Linux `linux.sh` runs the same checks in a sway without a screen. Until December 2026 a modal dialog could stop the animation below it for good
-there (4 of 5 runs): the dialog's loop never took up a frame request that the window had refused.
+there (4 of 5 runs), and on X11 too. There were two causes: the dialog's loop never took up a frame request that the window had refused, and
+the dispatcher queue, which all windows of a thread share, stood still when an operation from that queue had opened the dialog.
 
 ### 9.5 What is left
 
@@ -444,6 +445,6 @@ there (4 of 5 runs): the dialog's loop never took up a frame request that the wi
 |---|---|---|
 | macOS | `CVDisplayLink` | Done |
 | Linux (Wayland) | Surface frame callbacks; `wl_output` reports the rate | Done, checked with sway only: 62 before and 88 to 111 now at 120 Hz with software rendering. A compositor reports only after a frame, so the refreshes in between are counted from the time |
-| Linux (X11) | The Present extension | Not examined |
-| Windows | The composition clock of the desktop window manager | Not examined |
+| Linux (X11) | The Present extension | Not examined. WPF's 10 ms step gives about 62. A window at rest still draws about 7 times a second; the cause is not known |
+| Windows | WPF's own native renderer, not this window loop | Nothing to do. In a virtual machine at 60 Hz the render ticks match stock WPF (39 to 45 a second against 38 to 59), and a dialog does not stop them. There is no `OpenAvalon-WPF-Composition` source, so `tests/FramePacing` sees no frames there |
 | iOS, Android | `CADisplayLink` and `Choreographer` already drive the frames | Whether `MediaContext`'s 10 ms also limits them was not measured. iPhones need `CADisableMinimumFrameDurationOnPhone` for more than 60, and we do not set it |
