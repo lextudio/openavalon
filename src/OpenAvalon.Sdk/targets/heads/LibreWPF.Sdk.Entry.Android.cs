@@ -696,9 +696,20 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         if (!_frameScheduled) return;
         _frameScheduled = false;
         Choreographer.Instance!.RemoveFrameCallback(this);
+        if (_frame != null) _handler.RemoveCallbacks(_frame);
     }
 
+    private Java.Lang.Runnable? _frame;
+
+    // The work is a message of its own, right after Android's frame. Inside of it, a dialog's loop would run other frames, and
+    // Android's animations of this one (the keyboard's, for example) then fail: "must only be called ... while a frame is in
+    // progress".
     public void DoFrame(long frameTimeNanos)
+    {
+        if (_frameScheduled) _handler.PostAtFrontOfQueue(_frame ??= new Java.Lang.Runnable(RunFrame));
+    }
+
+    private void RunFrame()
     {
         if (!_frameScheduled) return;
         _frameScheduled = false;
