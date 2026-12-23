@@ -62,6 +62,7 @@ internal sealed class PhoneTextInput : IDisposable
         {
             IsComposing = false;
             _unseen = "";
+            _host.SetCompositionBeforeCaret(0);
         };
         // The text being composed is underlined, as the platform's own text views do it.
         _context.FormatUpdating += (_, e) =>

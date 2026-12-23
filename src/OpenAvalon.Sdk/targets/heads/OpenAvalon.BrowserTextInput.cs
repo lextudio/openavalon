@@ -131,6 +131,7 @@ internal sealed class BrowserTextInput
         _isComposing = false;
         _target = null;
         _host.SetComposition(0, 0);
+        _host.SetCompositionBeforeCaret(0);
         _text = string.Empty;
         ResetDocument();
     }

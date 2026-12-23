@@ -885,6 +885,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         if (_touch.IsTouching)
             return false;
         IInputElement? focused = System.Windows.Input.Keyboard.FocusedElement;
+        if (_compositionTarget != null && !ReferenceEquals(focused, _compositionTarget))
+            SetCompositionBeforeCaret(0);
         // With several surfaces (iPadOS scenes) the keyboard belongs to the one showing the focused element.
         if (!Owns(focused))
             focused = null;
@@ -982,6 +984,26 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         while (same < oldText.Length && same < newText.Length && oldText[same] == newText[same])
             same++;
         ReplaceBeforeCaret(oldText.Length - same, newText[same..]);
+        SetCompositionBeforeCaret(newText.Length);
+    }
+
+    private LeXtudio.UI.Text.Core.ICoreTextCompositionTarget? _compositionTarget;
+
+    /// <summary>
+    /// The input method is composing the last <paramref name="length"/> characters before the caret, or nothing (0). An
+    /// element that draws its own text, such as a code editor, underlines them itself; that of a WPF text box is
+    /// underlined with <see cref="SetComposition"/>.
+    /// </summary>
+    public void SetCompositionBeforeCaret(int length)
+    {
+        var target = length > 0
+            ? System.Windows.Input.Keyboard.FocusedElement as LeXtudio.UI.Text.Core.ICoreTextCompositionTarget
+            : null;
+        LeXtudio.UI.Text.Core.ICoreTextCompositionTarget? last = _compositionTarget;
+        _compositionTarget = target;
+        if (last != null && !ReferenceEquals(last, target))
+            last.SetComposition(0);
+        target?.SetComposition(length);
     }
 
     /// <summary>

@@ -7,6 +7,30 @@ using Silk.NET.WebGPU;
 
 namespace SurfaceHost;
 
+/// <summary>An element that draws its own text, reduced to what the host does with it.</summary>
+internal sealed class Editor : FrameworkElement, LeXtudio.UI.Text.Core.ICoreTextCompositionTarget
+{
+    private string _text = "";
+
+    /// <summary>For each call, the text at that time and the length.</summary>
+    public string Seen { get; set; } = "";
+
+    public void SetComposition(int length) => Seen += $"{(Seen.Length > 0 ? " " : "")}{_text}:{length}";
+
+    protected override void OnTextInput(System.Windows.Input.TextCompositionEventArgs e)
+    {
+        _text += e.Text;
+        e.Handled = true;
+    }
+
+    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Back || _text.Length == 0) return;
+        _text = _text[..^1];
+        e.Handled = true;
+    }
+}
+
 internal static class Program
 {
     private const uint Width = 640, Height = 240;
@@ -79,6 +103,26 @@ internal static class Program
         host.PointerUp(500, 150);
         LibreWpfSurfaceHost.PumpDispatcher();
         Check(released == new Point(500, 150), $"the button goes up where the finger was lifted, at 500,150 (got {released})");
+
+        // A code editor shows itself what an input method composes; the host tells it how much, after each change.
+        var editor = new Editor { Width = 100, Height = 40, Focusable = true };
+        var other = new TextBox { Width = 100 };
+        canvas.Children.Add(editor);
+        canvas.Children.Add(other);
+        editor.Focus();
+        host.ReplaceComposition("", "ni");
+        host.ReplaceComposition("ni", "nih");
+        host.ReplaceComposition("nih", "\u4f60\u597d");
+        host.SetCompositionBeforeCaret(0);
+        CheckEditor("ni:2 nih:3 \u4f60\u597d:2 \u4f60\u597d:0", "the editor learns the length of the composition, and that it ended");
+        host.ReplaceComposition("", "a");
+        host.ReplaceComposition("a", "");
+        CheckEditor("\u4f60\u597da:1 \u4f60\u597d:0", "a dropped composition has no length");
+        host.ReplaceComposition("", "b");
+        other.Focus();
+        host.UpdateTextInput();
+        host.SetCompositionBeforeCaret(0);
+        CheckEditor("\u4f60\u597db:1 \u4f60\u597db:0", "a composition ends once when the focus leaves");
 
         ScaledSurface();
 
@@ -206,6 +250,12 @@ internal static class Program
         }
 
         // What a head does for each frame of the display.
+        void CheckEditor(string expected, string what)
+        {
+            Check(editor.Seen == expected, $"{what} (got {editor.Seen})");
+            editor.Seen = "";
+        }
+
         unsafe void Render()
         {
             LibreWpfSurfaceHost.PumpDispatcher();

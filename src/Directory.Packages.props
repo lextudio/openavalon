@@ -3,7 +3,7 @@
   <Import Project="$(MSBuildThisFileDirectory)../LibreWPF/external/ProGPU/Directory.Packages.props" />
   <ItemGroup>
     <PackageVersion Include="NWayland" Version="0.12.5" />
-    <PackageVersion Include="LeXtudio.UI.Text.Core" Version="1.4.1" />
+    <PackageVersion Include="LeXtudio.UI.Text.Core" Version="1.4.2" />
     <!-- The Linux file chooser portal of the Windows Forms host, at LibreWinForms' versions. -->
     <PackageVersion Include="Tmds.DBus.Generator" Version="0.95.0" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.0" />
