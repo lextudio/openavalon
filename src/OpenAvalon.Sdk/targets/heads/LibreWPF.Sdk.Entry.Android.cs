@@ -795,7 +795,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
             else if (input is KeyEvent key && Host is { } host)
             {
                 if (key.Action == KeyEventActions.Down && !KeyEvent.IsModifierKey(key.KeyCode)) _view?.EndUnseenComposition();
-                LibreWpfInputConnection.TrySendKey(host, key);
+                LibreWpfKeys.TrySend(host, key);
             }
         }
     }
@@ -817,7 +817,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
     {
         if (Host is not { } host) return;
         double x = e.GetX(), y = e.GetY();
-        HardwareModifiers modifiers = LibreWpfInputConnection.GetModifiers(e.MetaState);
+        HardwareModifiers modifiers = LibreWpfKeys.GetModifiers(e.MetaState);
         MotionEventButtonState buttons = e.ActionMasked switch
         {
             // Not every source names the button of a press.
@@ -954,8 +954,8 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
 }
 
 /// <summary>
-/// The SurfaceView is also the text editor the soft keyboard talks to: its InputConnection turns committed and composing
-/// text into WPF text and delete-key input for the focused element, and hardware keys go the same way.
+/// The SurfaceView is also the text editor the soft keyboard talks to, through TextCore's InputConnection
+/// (<see cref="PhoneTextInput"/>). Hardware keys go to the focused element on their own.
 /// </summary>
 internal sealed partial class LibreWpfSurfaceView : SurfaceView
 {
@@ -969,52 +969,31 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
         FocusableInTouchMode = true;
     }
 
-    private Android.Views.InputMethods.InputMethodManager Ime =>
-        (Android.Views.InputMethods.InputMethodManager)Context!.GetSystemService(Android.Content.Context.InputMethodService)!;
+    private LibreWpfSurfaceHost? _inputHost;
+    private PhoneTextInput? _input;
 
     internal void SetTextInput(TextInputOptions? options)
     {
         _textInput = options;
-        if (options == null)
+        if (_owner.Host is { } host && !ReferenceEquals(host, _inputHost))
         {
-            Ime.HideSoftInputFromWindow(WindowToken, Android.Views.InputMethods.HideSoftInputFlags.None);
-            return;
+            _input?.Dispose();
+            _inputHost = host;
+            // Keys that came before the keyboard's own edit still wait for the next frame: they go first.
+            _input = new PhoneTextInput(host, _owner.HandleInput);
+            _input.Context.AttachToView(this);
         }
-        RequestFocus();
-        // A new editor configuration (another field, a password box): the keyboard reconnects and reads it.
-        Restart();
-        Ime.ShowSoftInput(this, Android.Views.InputMethods.ShowFlags.Implicit);
+        _input?.SetOptions(options);
     }
 
-    // All WPF elements are this one view, so an input method takes the new connection for the same text and puts what it was
-    // composing there. Without a connection in between, it ends the composition first.
-    private void Restart()
-    {
-        if (_connection is { IsComposing: true })
-        {
-            _connection = null;
-            _disconnected = true;
-            Ime.RestartInput(this);
-            _disconnected = false;
-        }
-        Ime.RestartInput(this);
-    }
+    internal void EndUnseenComposition() => _input?.EndUnseenComposition();
 
-    private bool _disconnected;
-
-    // The caret of an element whose text the keyboard does not see (a code editor) was moved: what was being composed stays
-    // where it is. Otherwise the keyboard would replace that many characters before the new caret.
-    internal void EndUnseenComposition()
-    {
-        if (_connection is { IsComposingUnseen: true }) Restart();
-    }
+    internal void SyncTextDocument() => _input?.Sync();
 
     public override bool OnCheckIsTextEditor() => _textInput != null;
 
-    private LibreWpfInputConnection? _connection;
-
-    // A change the keyboard did not make (a tap moving the caret, a button clearing the box) is reported to it.
-    internal void SyncTextDocument() => _connection?.Sync();
+    public override Android.Views.InputMethods.IInputConnection? OnCreateInputConnection(Android.Views.InputMethods.EditorInfo? outAttrs) =>
+        _input?.Context.CreateInputConnection(outAttrs);
 
     // ---- Edit menu: the floating text toolbar (a floating ActionMode) with the standard Cut, Copy, Paste and Select All
     // the focused element accepts; the chosen one runs as the WPF command.
@@ -1089,39 +1068,10 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
         }
     }
 
-    public override Android.Views.InputMethods.IInputConnection? OnCreateInputConnection(Android.Views.InputMethods.EditorInfo? outAttrs)
-    {
-        if (_disconnected || _textInput is not { } options || outAttrs == null || _owner.Host is not { } host)
-            return null;
-        var type = options.Scope switch
-        {
-            TextInputScope.Number => Android.Text.InputTypes.ClassNumber | Android.Text.InputTypes.NumberFlagDecimal | Android.Text.InputTypes.NumberFlagSigned,
-            TextInputScope.Phone => Android.Text.InputTypes.ClassPhone,
-            TextInputScope.Email => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationEmailAddress,
-            TextInputScope.Url => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationUri,
-            TextInputScope.Code => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagNoSuggestions,
-            _ => Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagCapSentences,
-        };
-        // Autocorrection needs the text around the caret, which the keyboard sees only in a TextBox (TextDocument).
-        TextDocumentState? document = options.Password ? null : host.TextDocument();
-        if (document != null && options.Scope == TextInputScope.Text)
-            type |= Android.Text.InputTypes.TextFlagAutoCorrect;
-        if (options.Password)
-            type = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword;
-        if (options.Multiline && (type & Android.Text.InputTypes.MaskClass) == Android.Text.InputTypes.ClassText)
-            type |= Android.Text.InputTypes.TextFlagMultiLine;
-        outAttrs.InputType = type;
-        var action = options.Multiline ? Android.Views.InputMethods.ImeAction.None : Android.Views.InputMethods.ImeAction.Done;
-        outAttrs.ImeOptions = (Android.Views.InputMethods.ImeFlags)(int)action | Android.Views.InputMethods.ImeFlags.NoExtractUi;
-        outAttrs.InitialSelStart = document?.SelectionStart ?? -1;
-        outAttrs.InitialSelEnd = document?.SelectionEnd ?? -1;
-        return _connection = new LibreWpfInputConnection(this, host, _owner.HandleInput);
-    }
-
     // Hardware keyboards (and adb shell input text) arrive as key events rather than through the InputConnection.
     public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
     {
-        if (_owner.Host != null && e != null && LibreWpfInputConnection.CanSendKey(e))
+        if (_owner.Host != null && e != null && LibreWpfKeys.CanSend(e))
         {
             _owner.PostKey(e);
             return true;
@@ -1131,7 +1081,7 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
 
     public override bool OnKeyUp(Keycode keyCode, KeyEvent? e)
     {
-        if (_owner.Host != null && e != null && LibreWpfInputConnection.CanSendKey(e))
+        if (_owner.Host != null && e != null && LibreWpfKeys.CanSend(e))
         {
             _owner.PostKey(e);
             return true;
@@ -1148,228 +1098,14 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
     }
 }
 
-/// <summary>
-/// The keyboard's editing commands, applied to the focused WPF element. The keyboard's view of the text is not kept: the
-/// composing text (a word being typed, a CJK reading) is replaced by deleting what was last composed and typing the new text.
-/// </summary>
-// With a TextBox, the keyboard sees its text and selection (LibreWpfSurfaceHost.TextDocument): it reads the words around
-// the caret, replaces them for autocorrection and suggestions, and composes over a region of the text. A password or a
-// rich text box has no such document: the keyboard then sees only the text it is composing, which ends at the WPF caret.
-internal sealed class LibreWpfInputConnection(View view, LibreWpfSurfaceHost surfaceHost, Action handleInput) : Android.Views.InputMethods.BaseInputConnection(view, false)
+/// <summary>The keys of a hardware keyboard, and those a soft keyboard sends as keys, for the focused WPF element.</summary>
+internal static class LibreWpfKeys
 {
-    // Keys that came before the keyboard's own command still wait for the next frame: they go first.
-    private LibreWpfSurfaceHost Host
-    {
-        get
-        {
-            handleInput();
-            return surfaceHost;
-        }
-    }
-
-    private string _composing = "";
-    private int _composeStart = -1, _composeLength;
-
-    internal bool IsComposingUnseen => _composing.Length > 0;
-    internal bool IsComposing => IsComposingUnseen || _composeStart >= 0;
-    private TextDocumentState? _known;
-
-    private Android.Views.InputMethods.InputMethodManager Ime =>
-        (Android.Views.InputMethods.InputMethodManager)view.Context!.GetSystemService(Android.Content.Context.InputMethodService)!;
-
-    // Called every frame: tells the keyboard where the selection and the composing region are now, once per frame as an
-    // EditText does after a batch of edits. A change the keyboard did not make also ends its composition.
-    internal void Sync()
-    {
-        // The composing region is underlined, as an EditText does.
-        Host.SetComposition(_composeStart, _composeStart < 0 ? 0 : _composeLength);
-        TextDocumentState? document = Host.TextDocument();
-        if (document == null) return;
-        if (document != _known)
-        {
-            _composeStart = -1;
-            _known = document;
-            _pending = true;
-        }
-        if (!_pending) return;
-        _pending = false;
-        int composeEnd = _composeStart < 0 ? -1 : _composeStart + _composeLength;
-        Ime.UpdateSelection(view, document.SelectionStart, document.SelectionEnd, _composeStart, composeEnd);
-    }
-
-    private bool _pending;
-
-    // The keyboard changed the text, the selection or the composing region: report it on the next frame.
-    private void Report(TextDocumentState? document = null)
-    {
-        _known = document ?? Host.TextDocument();
-        _pending = true;
-    }
-
-    // What new text replaces: the composing region, else the selection.
-    private (int Start, int Length) Target(TextDocumentState document) =>
-        _composeStart >= 0 ? (_composeStart, _composeLength) : (document.SelectionStart, document.SelectionLength);
-
-    // The composing text ends at the WPF caret: retype only what changed after the common prefix.
-    private void ReplaceComposing(string text) => Host.ReplaceComposition(_composing, text);
-
-    public override bool CommitText(Java.Lang.ICharSequence? text, int newCursorPosition)
-    {
-        string value = text?.ToString() ?? "";
-        if (Host.TextDocument() is { } document)
-        {
-            var (start, length) = Target(document);
-            Host.ReplaceTextRange(start, length, value);
-            _composeStart = -1;
-            Report();
-            return true;
-        }
-        ReplaceComposing(value);
-        _composing = "";
-        return true;
-    }
-
-    public override bool SetComposingText(Java.Lang.ICharSequence? text, int newCursorPosition)
-    {
-        string value = text?.ToString() ?? "";
-        if (Host.TextDocument() is { } document)
-        {
-            var (start, length) = Target(document);
-            Host.ReplaceTextRange(start, length, value);
-            _composeStart = value.Length == 0 ? -1 : start;
-            _composeLength = value.Length;
-            Report();
-            return true;
-        }
-        ReplaceComposing(value);
-        _composing = value;
-        return true;
-    }
-
-    // The keyboard composes over a word already in the text (to correct or complete it).
-    public override bool SetComposingRegion(int start, int end)
-    {
-        if (Host.TextDocument() is not { } document) return true;
-        int from = Math.Clamp(Math.Min(start, end), 0, document.Text.Length);
-        int to = Math.Clamp(Math.Max(start, end), from, document.Text.Length);
-        _composeStart = from == to ? -1 : from;
-        _composeLength = to - from;
-        Report(document);
-        return true;
-    }
-
-    public override bool FinishComposingText()
-    {
-        _composing = "";
-        _composeStart = -1;
-        Report();
-        return true;
-    }
-
-    public override bool DeleteSurroundingText(int beforeLength, int afterLength)
-    {
-        _composing = "";
-        if (Host.TextDocument() is { } document)
-        {
-            int afterEnd = Math.Min(document.Text.Length, document.SelectionEnd + Math.Max(0, afterLength));
-            Host.ReplaceTextRange(document.SelectionEnd, afterEnd - document.SelectionEnd, "");
-            int beforeStart = Math.Max(0, document.SelectionStart - Math.Max(0, beforeLength));
-            Host.ReplaceTextRange(beforeStart, document.SelectionStart - beforeStart, "");
-            _composeStart = -1;
-            Report();
-            return true;
-        }
-        for (int i = 0; i < beforeLength; i++) Host.DeleteBackward();
-        for (int i = 0; i < afterLength; i++) Host.SendKey("Delete");
-        return true;
-    }
-
-    // Android 14: a suggestion replaces a word in place. The base class would edit its own (empty) editable instead.
-    public override bool ReplaceText(int start, int end, Java.Lang.ICharSequence text, int newCursorPosition, Android.Views.InputMethods.TextAttribute? textAttribute)
-    {
-        if (Host.TextDocument() is not { } document) return base.ReplaceText(start, end, text, newCursorPosition, textAttribute);
-        int from = Math.Clamp(Math.Min(start, end), 0, document.Text.Length);
-        int to = Math.Clamp(Math.Max(start, end), from, document.Text.Length);
-        Host.ReplaceTextRange(from, to - from, text?.ToString() ?? "");
-        _composeStart = -1;
-        Report();
-        return true;
-    }
-
-    public override bool SetSelection(int start, int end)
-    {
-        if (Host.TextDocument() == null) return true;
-        Host.SelectTextRange(Math.Min(start, end), Math.Abs(end - start));
-        Report();
-        return true;
-    }
-
-    public override Java.Lang.ICharSequence? GetTextBeforeCursorFormatted(int n, Android.Views.InputMethods.GetTextFlags flags)
-    {
-        if (Host.TextDocument() is not { } document) return base.GetTextBeforeCursorFormatted(n, flags);
-        int start = Math.Max(0, document.SelectionStart - Math.Max(0, n));
-        return new Java.Lang.String(document.Text[start..document.SelectionStart]);
-    }
-
-    public override Java.Lang.ICharSequence? GetTextAfterCursorFormatted(int n, Android.Views.InputMethods.GetTextFlags flags)
-    {
-        if (Host.TextDocument() is not { } document) return base.GetTextAfterCursorFormatted(n, flags);
-        int end = Math.Min(document.Text.Length, document.SelectionEnd + Math.Max(0, n));
-        return new Java.Lang.String(document.Text[document.SelectionEnd..end]);
-    }
-
-    public override Java.Lang.ICharSequence? GetSelectedTextFormatted(Android.Views.InputMethods.GetTextFlags flags)
-    {
-        if (Host.TextDocument() is not { } document) return base.GetSelectedTextFormatted(flags);
-        return document.SelectionLength == 0 ? null : new Java.Lang.String(document.Text.Substring(document.SelectionStart, document.SelectionLength));
-    }
-
-    public override Android.Views.InputMethods.ExtractedText? GetExtractedText(Android.Views.InputMethods.ExtractedTextRequest? request, Android.Views.InputMethods.GetTextFlags flags)
-    {
-        if (Host.TextDocument() is not { } document) return base.GetExtractedText(request, flags);
-        return new Android.Views.InputMethods.ExtractedText
-        {
-            Text = new Java.Lang.String(document.Text),
-            StartOffset = 0,
-            PartialStartOffset = -1,
-            PartialEndOffset = -1,
-            SelectionStart = document.SelectionStart,
-            SelectionEnd = document.SelectionEnd,
-        };
-    }
-
-    public override bool PerformEditorAction(Android.Views.InputMethods.ImeAction actionCode)
-    {
-        _composing = "";
-        _composeStart = -1;
-        Host.SendKey("Enter");
-        Report();
-        return true;
-    }
-
-    public override bool SendKeyEvent(KeyEvent? e)
-    {
-        if (e != null && e.Action == KeyEventActions.Down)
-        {
-            // A modifier alone leaves the text being composed.
-            if (!KeyEvent.IsModifierKey(e.KeyCode))
-            {
-                _composing = "";
-                _composeStart = -1;
-            }
-            TrySendKey(Host, e);
-            // An input method's key is a whole stroke; its lift is not sent.
-            if (GetKeyName(e.KeyCode) is { } name) Host.KeyUp(name, GetModifiers((MetaKeyStates)e.MetaState));
-            Report();
-        }
-        return true;
-    }
-
     // Keys with the Meta key are the system's, as are Back and the volume keys.
-    internal static bool CanSendKey(KeyEvent e) => !e.IsMetaPressed && (GetKeyName(e.KeyCode) != null || e.UnicodeChar > 0);
+    internal static bool CanSend(KeyEvent e) => !e.IsMetaPressed && (GetKeyName(e.KeyCode) != null || e.UnicodeChar > 0);
 
     // Android repeats a key that is held.
-    internal static void TrySendKey(LibreWpfSurfaceHost host, KeyEvent e)
+    internal static void TrySend(LibreWpfSurfaceHost host, KeyEvent e)
     {
         string? name = GetKeyName(e.KeyCode);
         HardwareModifiers modifiers = GetModifiers(e.MetaState);

@@ -152,7 +152,7 @@
     <ProjectReference Include="$(XsgProGpuSource)src/ProGPU.Backend.Native/ProGPU.Backend.Native.csproj" />
     <NativeFileReference Include="$(XsgProGpuWasmLib)" />
     <!-- The input method: 1.3.0 is the first TextCore with a browser adapter (LibreWPF's packages bring 1.2.0). -->
-    <PackageReference Include="LeXtudio.UI.Text.Core" Version="1.3.1" />
+    <PackageReference Include="LeXtudio.UI.Text.Core" Version="1.4.0" />
     <!-- WgpuContext's iOS-only static-resolver import, as in ProGPU.Samples.Browser. -->
     <NativeFileReference Include="$(XsgProGpuSource)src/ProGPU.Backend/Native/progpu-static-resolver-stub.c" />
     <!-- No system fonts in a browser: serve one; Program writes it to the virtual file system for ApplicationFonts. -->

@@ -2656,8 +2656,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         // typed, as Enter splits the paragraph.
         public override bool ReplaceSelection(string text)
         {
-            // Only Android is verified so far; other platforms keep typing the text.
-            if (!OperatingSystem.IsAndroid() || _box.IsReadOnly || !_box.IsEnabled || text.IndexOfAny(['\r', '\n']) >= 0)
+            if (_box.IsReadOnly || !_box.IsEnabled || text.IndexOfAny(['\r', '\n']) >= 0)
                 return false;
             _box.Selection.Text = text;
             _box.Selection.Select(_box.Selection.End, _box.Selection.End);

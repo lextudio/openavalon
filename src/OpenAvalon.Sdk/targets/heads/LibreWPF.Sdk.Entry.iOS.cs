@@ -416,7 +416,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             // Every scene hears about the keyboard; it covers only the one whose view it types into (its first responder).
             UIKeyboard.Notifications.ObserveWillChangeFrame((_, e) =>
             {
-                if (_view?.IsFirstResponder == true) UpdateInputPane(e.FrameEnd);
+                if (_view?.HasKeyboard == true) UpdateInputPane(e.FrameEnd);
             }),
             UIKeyboard.Notifications.ObserveWillHide((_, _) => _host?.SetInputPane(0)),
         };
@@ -486,6 +486,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             if (_host.TextTapped) _view.EndUnseenComposition();
             _view.SyncTextDocument();
         }
+        if (_host.NeedsRender) _view.UpdateCaret();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (_host.UpdateTextSelection()) _view.SetEditMenu(_host.EditMenu, ToPoints(_host.EditMenu?.Target));
         CheckPasteboard();
@@ -680,19 +681,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         return new CGRect(r.X / scale, r.Y / scale, r.Width / scale, r.Height / scale);
     }
 
-    internal void DeleteBackward() => _host?.DeleteBackward();
-
-    internal void ReplaceBeforeCaret(int count, string text) => _host?.ReplaceBeforeCaret(count, text);
-
-    internal void ReplaceComposition(string oldText, string newText) => _host?.ReplaceComposition(oldText, newText);
-
-    internal TextDocumentState? TextDocument() => _host?.TextDocument();
-
-    internal void SetComposition(int start, int length) => _host?.SetComposition(start, length);
-
-    internal void ReplaceTextRange(int start, int length, string text) => _host?.ReplaceTextRange(start, length, text);
-
-    internal void SelectTextRange(int start, int length) => _host?.SelectTextRange(start, length);
+    internal LibreWpfSurfaceHost? Host => _host;
 
     // The focused element's caret in view points (the host works in pixels).
     internal CGRect CaretRect()
@@ -708,7 +697,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     internal void TakeKeys()
     {
-        if (_view is { IsFirstResponder: false } && !IsFirstResponder) BecomeFirstResponder();
+        if (_view is { HasKeyboard: false } && !IsFirstResponder) BecomeFirstResponder();
     }
 
     // UIKit does not repeat a key that is held, except one that types text.
@@ -778,7 +767,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     }
 
     // True when WPF took the key. One that types goes on to UIKit while text is edited: autocorrection and input methods work
-    // there, and UIKit then calls the view's InsertText.
+    // there, and UIKit then types the text (PhoneTextInput.Typed).
     private bool KeyPressed(UIPress press)
     {
         if (_host == null || press.Key is not { } key || GetKeyName((int)key.KeyCode) is not { } name) return false;
@@ -977,72 +966,62 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     }
 }
 
-// The view is the keyboard's responder (UITextInput): typed text, the delete key and input method composition (marked text)
-// go to the focused WPF element.
-internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
+// The text input is a view of TextCore's inside this one (PhoneTextInput): it is the keyboard's responder while text is
+// edited. Keys and menu commands it does not take come here.
+internal sealed partial class LibreWpfMetalView : UIView
 {
     private TextInputOptions? _textInput;
-    // UITextInput's document is the focused TextBox's text and selection (TextDocument), so the keyboard sees the words
-    // around the caret: autocorrection and suggestions replace them, and composition (pinyin, kana, ...) marks a range
-    // in it. A password or a rich text box has no such document: UITextInput then sees only the text being composed
-    // (_virtual), with the WPF caret at its end, and autocorrection stays off.
-    private string _virtual = "";
-    private int _markStart, _markLength;
-    private NSRange _markSelection;
-    // The document as UIKit last saw it: a change made elsewhere (a tap moving the caret, a button clearing the box) is
-    // reported to the input delegate, so the keyboard re-reads the text around the caret.
-    private TextDocumentState? _known;
-    // True while SyncTextDocument announces a change WPF already made (see there).
-    private bool _announcing;
+    private PhoneTextInput? _input;
+    private UIView? _inputView;
+    private CGRect _caret;
 
     internal bool EditsText => _textInput != null;
 
+    // This view is the responder of an edit menu without text input.
+    internal bool HasKeyboard => IsFirstResponder || _inputView is { IsFirstResponder: true };
+
     // An input method composes text: every key is its own.
-    internal bool IsComposing => _textInput != null && HasMarked;
+    internal bool IsComposing => _textInput != null && _input is { IsComposing: true };
 
     // Chinese, Japanese and Korean keyboards compose.
-    internal bool UsesInputMethod => TextInputMode?.PrimaryLanguage is { } language &&
+    internal bool UsesInputMethod => _inputView?.TextInputMode?.PrimaryLanguage is { } language &&
         (language.StartsWith("zh", StringComparison.Ordinal) || language.StartsWith("ja", StringComparison.Ordinal) ||
          language.StartsWith("ko", StringComparison.Ordinal));
 
     internal void SetTextInput(TextInputOptions? options)
     {
-        bool composing = _virtual.Length > 0 || _markLength > 0;
         _textInput = options;
-        _virtual = "";
-        _markLength = 0;
-        _known = _owner.TextDocument();
-        if (options == null)
+        if (_input == null && _owner.Host is { } host)
         {
-            ResignFirstResponder();
-            _owner.TakeKeys();
-            return;
+            _input = new PhoneTextInput(host);
+            _inputView = _input.Context.AttachToView(this);
+            // After UIKit's edit is done: a key that waited for it changes the text itself. By the run loop, as a dialog
+            // that the key opens holds up the main queue.
+            _input.Typed += () => BeginInvokeOnMainThread(_owner.TextArrived);
         }
-        // The traits are read when the keyboard attaches: reload them when the responder is already up.
-        if (IsFirstResponder)
-        {
-            // Text composed in the element left stays there; the keyboard would type it again into this one.
-            if (composing) RestartKeyboard();
-            ReloadInputViews();
-        }
-        else BecomeFirstResponder();
+        _input?.SetOptions(options);
+        if (options == null) _owner.TakeKeys();
+        else UpdateCaret();
     }
 
-    // UIKit drops the composition it holds when the text and the selection change without it.
-    private void RestartKeyboard()
+    internal void EndUnseenComposition() => _input?.EndUnseenComposition();
+
+    internal void SyncTextDocument() => _input?.Sync();
+
+    // The candidates of a hardware keyboard's input method open at the caret.
+    internal void UpdateCaret()
     {
-        InputDelegate?.SelectionWillChange(this);
-        InputDelegate?.TextWillChange(this);
-        InputDelegate?.TextDidChange(this);
-        InputDelegate?.SelectionDidChange(this);
+        if (_textInput == null || _input == null || _owner.CaretRect() is var caret && caret == _caret) return;
+        _caret = caret;
+        _input.Context.NotifyCaretRectChanged(caret.X, caret.Y, caret.Width, caret.Height, ContentScaleFactor);
     }
 
-    // The view is the responder of the edit menu too, also for a read-only box: then it shows no keyboard.
-    public override bool CanBecomeFirstResponder => _textInput != null || _editMenu != null;
+    // The responder of the edit menu of a read-only box: it shows no keyboard.
+    public override bool CanBecomeFirstResponder => _editMenu != null;
 
     private static readonly UIView s_noKeyboard = new(CGRect.Empty);
 
-    public override UIView? InputView => _textInput == null ? s_noKeyboard : null;
+    public override UIView? InputView => s_noKeyboard;
 
     // ---- Edit menu: UIKit shows the standard Cut, Copy, Paste and Select All this responder accepts (iOS 16
     // UIEditMenuInteraction, iOS 15 UIMenuController); the chosen one runs as the WPF command.
@@ -1064,7 +1043,7 @@ internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
 #pragma warning restore CA1422
             return;
         }
-        if (!IsFirstResponder) BecomeFirstResponder();
+        if (!HasKeyboard) BecomeFirstResponder();
         _presenting = true;
         try { Present(target); }
         finally { _presenting = false; }
@@ -1118,337 +1097,6 @@ internal sealed partial class LibreWpfMetalView : UIView, IUITextInput
             view._owner.DismissEditMenu(menu);
         }
     }
-
-    // A tap may have moved the caret of an element whose text the keyboard does not see: the text being composed stays where
-    // it is and the keyboard starts afresh. It would replace as many characters before the new caret otherwise.
-    internal void EndUnseenComposition()
-    {
-        if (_virtual.Length == 0 || _owner.TextDocument() != null) return;
-        _virtual = "";
-        _markSelection = default;
-        RestartKeyboard();
-    }
-
-    internal void SyncTextDocument()
-    {
-        // The marked text is underlined in the document (without a document it is not drawn).
-        _owner.SetComposition(_markStart, _textInput == null ? 0 : _markLength);
-        if (_textInput == null) return;
-        TextDocumentState? document = _owner.TextDocument();
-        if (document == null || document == _known) return;
-        // Changed outside the keyboard: any composition is over. WPF has already changed, but the will-change calls must
-        // see the state before it: selectionWillChange makes UIKit accept a pending autocorrection, which reads the
-        // selection and collapses it (a long-press word select would end as a caret). Until _known moves on, the
-        // selection reads as UIKit last saw it and UIKit's own selection changes are dropped.
-        _markLength = 0;
-        _announcing = true;
-        try
-        {
-            InputDelegate?.SelectionWillChange(this);
-            InputDelegate?.TextWillChange(this);
-        }
-        finally
-        {
-            _announcing = false;
-        }
-        _known = document;
-        InputDelegate?.TextDidChange(this);
-        InputDelegate?.SelectionDidChange(this);
-    }
-
-    private TextDocumentState Document() =>
-        _owner.TextDocument() ?? new TextDocumentState(_virtual, (int)_markSelection.Location, (int)_markSelection.Length);
-
-    private bool HasMarked => _owner.TextDocument() == null ? _virtual.Length > 0 : _markLength > 0;
-
-    // Replaces [start, start + length) of the document with text.
-    private void Replace(int start, int length, string text)
-    {
-        if (_owner.TextDocument() != null)
-        {
-            _owner.ReplaceTextRange(start, length, text);
-            _known = _owner.TextDocument();
-            return;
-        }
-        // Only the composed text is visible; the WPF caret is at its end.
-        start = Math.Clamp(start, 0, _virtual.Length);
-        int end = Math.Clamp(start + length, start, _virtual.Length);
-        string tail = _virtual[end..];
-        _owner.ReplaceBeforeCaret(_virtual.Length - start, text + tail);
-        _virtual = _virtual[..start] + text + tail;
-    }
-
-    [Export("hasText")]
-    public bool HasText => true;
-
-    // Final text: replaces the composition, else the selection.
-    [Export("insertText:")]
-    public void InsertText(string text)
-    {
-        Insert(text);
-        _owner.TextArrived();
-    }
-
-    private void Insert(string text)
-    {
-        if (HasMarked)
-        {
-            if (_owner.TextDocument() == null) Replace(0, _virtual.Length, text);
-            else Replace(_markStart, _markLength, text);
-            UnmarkText();
-        }
-        else if (_owner.TextDocument() is { } document)
-        {
-            Replace(document.SelectionStart, document.SelectionLength, text);
-        }
-        else
-        {
-            _owner.InsertText(text);
-        }
-    }
-
-    [Export("deleteBackward")]
-    public void DeleteBackward()
-    {
-        if (HasMarked)
-        {
-            string marked = TextInRange(MarkedTextRange!);
-            SetMarkedText(marked[..^1], new NSRange(marked.Length - 1, 0));
-            return;
-        }
-        _owner.DeleteBackward();
-        _known = _owner.TextDocument();
-    }
-
-    [Export("setMarkedText:selectedRange:")]
-    public void SetMarkedText(string? markedText, NSRange selectedRange)
-    {
-        Mark(markedText, selectedRange);
-        _owner.TextArrived();
-    }
-
-    private void Mark(string? markedText, NSRange selectedRange)
-    {
-        markedText ??= "";
-        _markSelection = selectedRange;
-        if (_owner.TextDocument() is not { } document)
-        {
-            _owner.ReplaceComposition(_virtual, markedText);
-            _virtual = markedText;
-            return;
-        }
-        (int start, int length) = _markLength > 0
-            ? (_markStart, _markLength)
-            : (document.SelectionStart, document.SelectionLength);
-        Replace(start, length, markedText);
-        _markStart = start;
-        _markLength = markedText.Length;
-    }
-
-    [Export("unmarkText")]
-    public void UnmarkText()
-    {
-        _virtual = "";
-        _markLength = 0;
-    }
-
-    [Export("markedTextRange")]
-    public UITextRange? MarkedTextRange => _owner.TextDocument() == null
-        ? (_virtual.Length == 0 ? null : TextRange.Create(0, _virtual.Length))
-        : (_markLength == 0 ? null : TextRange.Create(_markStart, _markStart + _markLength));
-
-    [Export("markedTextStyle")]
-    public NSDictionary? MarkedTextStyle { get; set; }
-
-    [Export("selectedTextRange")]
-    public UITextRange? SelectedTextRange
-    {
-        get
-        {
-            if (HasMarked)
-            {
-                int start = (_owner.TextDocument() == null ? 0 : _markStart) + (int)_markSelection.Location;
-                return TextRange.Create(start, start + (int)_markSelection.Length);
-            }
-            return (_announcing ? _known : _owner.TextDocument()) is { } document
-                ? TextRange.Create(document.SelectionStart, document.SelectionEnd)
-                : TextRange.Create(0, 0);
-        }
-        set
-        {
-            if (_announcing || HasMarked || value is not TextRange range || _owner.TextDocument() == null) return;
-            _owner.SelectTextRange(range.StartOffset, range.EndOffset - range.StartOffset);
-            _known = _owner.TextDocument();
-        }
-    }
-
-    [Export("textInRange:")]
-    public string TextInRange(UITextRange range)
-    {
-        string text = Document().Text;
-        var (start, end) = TextRange.Bounds(range, text.Length);
-        return text[start..end];
-    }
-
-    [Export("replaceRange:withText:")]
-    public void ReplaceText(UITextRange range, string text)
-    {
-        var (start, end) = TextRange.Bounds(range, Document().Text.Length);
-        if (_owner.TextDocument() == null && _virtual.Length == 0) { _owner.InsertText(text); return; }
-        Replace(start, end - start, text);
-        if (_owner.TextDocument() != null) _markLength = 0;
-    }
-
-    private int DocumentLength => Document().Text.Length;
-
-    [Export("beginningOfDocument")]
-    public UITextPosition BeginningOfDocument => new TextPosition(0);
-
-    [Export("endOfDocument")]
-    public UITextPosition EndOfDocument => new TextPosition(DocumentLength);
-
-    [Export("textRangeFromPosition:toPosition:")]
-    public UITextRange? GetTextRange(UITextPosition fromPosition, UITextPosition toPosition) =>
-        TextRange.Create(TextPosition.Of(fromPosition), TextPosition.Of(toPosition));
-
-    [Export("positionFromPosition:offset:")]
-    public UITextPosition? GetPosition(UITextPosition fromPosition, nint offset)
-    {
-        long p = TextPosition.Of(fromPosition) + offset;
-        return p < 0 || p > DocumentLength ? null : new TextPosition((int)p);
-    }
-
-    [Export("positionFromPosition:inDirection:offset:")]
-    public UITextPosition? GetPosition(UITextPosition fromPosition, UITextLayoutDirection direction, nint offset) =>
-        GetPosition(fromPosition, direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up ? -offset : offset);
-
-    [Export("comparePosition:toPosition:")]
-    public NSComparisonResult ComparePosition(UITextPosition first, UITextPosition second) =>
-        TextPosition.Of(first).CompareTo(TextPosition.Of(second)) switch
-        {
-            < 0 => NSComparisonResult.Ascending,
-            > 0 => NSComparisonResult.Descending,
-            _ => NSComparisonResult.Same,
-        };
-
-    [Export("offsetFromPosition:toPosition:")]
-    public nint GetOffsetFromPosition(UITextPosition fromPosition, UITextPosition toPosition) =>
-        TextPosition.Of(toPosition) - TextPosition.Of(fromPosition);
-
-    [Export("positionWithinRange:farthestInDirection:")]
-    public UITextPosition? GetPositionWithinRange(UITextRange range, UITextLayoutDirection direction)
-    {
-        var (start, end) = TextRange.Bounds(range, DocumentLength);
-        return new TextPosition(direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up ? start : end);
-    }
-
-    [Export("characterRangeByExtendingPosition:inDirection:")]
-    public UITextRange? GetCharacterRange(UITextPosition byExtendingPosition, UITextLayoutDirection direction)
-    {
-        int p = TextPosition.Of(byExtendingPosition);
-        return direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up
-            ? TextRange.Create(0, p)
-            : TextRange.Create(p, DocumentLength);
-    }
-
-    [Export("baseWritingDirectionForPosition:inDirection:")]
-    public NSWritingDirection GetBaseWritingDirection(UITextPosition position, UITextStorageDirection direction) =>
-        NSWritingDirection.LeftToRight;
-
-    [Export("setBaseWritingDirection:forRange:")]
-    public void SetBaseWritingDirectionforRange(NSWritingDirection writingDirection, UITextRange range) { }
-
-    // The candidate bar sits next to the WPF caret.
-    [Export("firstRectForRange:")]
-    public CGRect GetFirstRectForRange(UITextRange range) => _owner.CaretRect();
-
-    [Export("caretRectForPosition:")]
-    public CGRect GetCaretRectForPosition(UITextPosition? position) => _owner.CaretRect();
-
-    [Export("selectionRectsForRange:")]
-    public UITextSelectionRect[] GetSelectionRects(UITextRange range) => [];
-
-    [Export("closestPositionToPoint:")]
-    public UITextPosition? GetClosestPositionToPoint(CGPoint point) => new TextPosition(CaretOffset);
-
-    [Export("closestPositionToPoint:withinRange:")]
-    public UITextPosition? GetClosestPositionToPoint(CGPoint point, UITextRange withinRange) => new TextPosition(CaretOffset);
-
-    private int CaretOffset => _owner.TextDocument()?.SelectionEnd ?? _virtual.Length;
-
-    [Export("characterRangeAtPoint:")]
-    public UITextRange? GetCharacterRangeAtPoint(CGPoint point) => null;
-
-    [Export("inputDelegate")]
-    public IUITextInputDelegate? InputDelegate { get; set; }
-
-    private UITextInputStringTokenizer? _tokenizer;
-
-    [Export("tokenizer")]
-    public IUITextInputTokenizer Tokenizer => _tokenizer ??= new UITextInputStringTokenizer(this);
-
-    private sealed class TextPosition(int offset) : UITextPosition
-    {
-        public int Offset { get; } = offset;
-
-        public static int Of(UITextPosition? position) => (position as TextPosition)?.Offset ?? 0;
-    }
-
-    private sealed class TextRange(TextPosition start, TextPosition end) : UITextRange
-    {
-        public static TextRange Create(int a, int b) => new(new TextPosition(Math.Min(a, b)), new TextPosition(Math.Max(a, b)));
-
-        public static (int Start, int End) Bounds(UITextRange? range, int length)
-        {
-            if (range is not TextRange r) return (0, length);
-            int s = Math.Clamp(r.StartOffset, 0, length);
-            return (s, Math.Clamp(r.EndOffset, s, length));
-        }
-
-        public int StartOffset => start.Offset;
-        public int EndOffset => end.Offset;
-        public override UITextPosition Start => start;
-        public override UITextPosition End => end;
-        public override bool IsEmpty => start.Offset == end.Offset;
-    }
-
-    [Export("keyboardType")]
-    public UIKeyboardType KeyboardType => _textInput?.Scope switch
-    {
-        TextInputScope.Number => UIKeyboardType.DecimalPad,
-        TextInputScope.Phone => UIKeyboardType.PhonePad,
-        TextInputScope.Email => UIKeyboardType.EmailAddress,
-        TextInputScope.Url => UIKeyboardType.Url,
-        _ => UIKeyboardType.Default,
-    };
-
-    [Export("secureTextEntry")]
-    public bool SecureTextEntry => _textInput?.Password == true;
-
-    [Export("autocorrectionType")]
-    public UITextAutocorrectionType AutocorrectionType => SeesText ? UITextAutocorrectionType.Default : UITextAutocorrectionType.No;
-
-    // Autocorrection and spell checking need the text around the caret: plain text in a TextBox.
-    private bool SeesText => _textInput is { Password: false, Scope: TextInputScope.Text } && _owner.TextDocument() != null;
-
-    [Export("spellCheckingType")]
-    public UITextSpellCheckingType SpellCheckingType => SeesText ? UITextSpellCheckingType.Default : UITextSpellCheckingType.No;
-
-    [Export("autocapitalizationType")]
-    public UITextAutocapitalizationType AutocapitalizationType =>
-        _textInput is { Password: false, Scope: TextInputScope.Text } ? UITextAutocapitalizationType.Sentences : UITextAutocapitalizationType.None;
-
-    // A quote or a pair of hyphens in code stays what was typed.
-    [Export("smartQuotesType")]
-    public UITextSmartQuotesType SmartQuotesType =>
-        _textInput?.Scope == TextInputScope.Code ? UITextSmartQuotesType.No : UITextSmartQuotesType.Default;
-
-    [Export("smartDashesType")]
-    public UITextSmartDashesType SmartDashesType =>
-        _textInput?.Scope == TextInputScope.Code ? UITextSmartDashesType.No : UITextSmartDashesType.Default;
-
-    [Export("returnKeyType")]
-    public UIReturnKeyType ReturnKeyType => _textInput?.Multiline == true ? UIReturnKeyType.Default : UIReturnKeyType.Done;
 
     private readonly LibreWpfViewController _owner;
     private readonly CAMetalLayer _layer = new() { FramebufferOnly = true, Opaque = true, MaximumDrawableCount = 3 };

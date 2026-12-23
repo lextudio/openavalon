@@ -54,6 +54,7 @@
     <AndroidResource Include="$(MSBuildThisFileDirectory)android/values-night/librewpf_theme.xml" Link="Resources/values-night/librewpf_theme.xml" Visible="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(LibreWpfGenerateEntryPoint)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.PhoneTextInput.cs" Condition="'$(IsLibreWpfMobile)' == 'true'" Link="LibreWPF/OpenAvalon.PhoneTextInput.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.iOS.cs" Condition="'$(IsLibreWpfIOS)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.iOS.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Entry.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Entry.Android.cs" Visible="false" />
     <Compile Include="$(MSBuildThisFileDirectory)LibreWPF.Sdk.Media.Android.cs" Condition="'$(IsLibreWpfAndroid)' == 'true'" Link="LibreWPF/LibreWPF.Sdk.Media.Android.cs" Visible="false" />
