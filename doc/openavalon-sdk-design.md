@@ -397,7 +397,13 @@ page's pointer, key, wheel, paste, focus, on-screen keyboard and color scheme ev
 through the import in `heads/browser/openavalon_wait.c`. A project with a page of its own loads that script before
 `main.js`: `<script type="module" src="openavalon-dialogs.js"></script>`. Without it, and in a browser that cannot suspend,
 `ShowDialog` throws a `PlatformNotSupportedException` that says which of the two it is, and `Dispatcher.PushFrame` returns
-at once. An exception of an input handler goes to `Application.DispatcherUnhandledException`, as on the desktop. Fonts: every `OpenAvalonFont`, the
+at once. `OpenFileDialog`, `SaveFileDialog` and `OpenFolderDialog` use the browser's pickers (File System Access; Chrome and
+Edge on a computer, on https and localhost) and throw a `PlatformNotSupportedException` elsewhere. The application gets the
+path of a copy in the page's file system (`/files/<n>/<name>`, `/folders/<name>`), and `heads/browser/openavalon-files.js`
+keeps it and the file on the computer the same: what the application writes gets there about a second later, a change there
+comes back when the page gets the focus, and a file that changed on both sides is left alone until the user has chosen. A
+folder is read as a whole, up to 20,000 files and 1 GB. A page with folders of its own sets `globalThis.openAvalonFolders`
+(the script says how). An exception of an input handler goes to `Application.DispatcherUnhandledException`, as on the desktop. Fonts: every `OpenAvalonFont`, the
 font files of `LeXtudio.Fonts.*` packages and the packages' `LibreWPF/Fonts` files are served under `wwwroot/fonts/` and
 registered at startup. OpenAvalon brings no text font: an app references a font package such as `LeXtudio.Fonts.Inter`, and
 the build warns (`OPENAVALON1001`) when it has none. The SDK lifts the .NET SDK's check against

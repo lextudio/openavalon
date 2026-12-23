@@ -1,0 +1,22 @@
+<!-- OpenAvalon.Sdk's page (heads/browser/index.html) without its progress display. -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FileDialogs</title>
+  <style>html,body{margin:0;height:100%;background:#fff}canvas{display:block;width:100vw;height:100vh;touch-action:none}#progpu-text-input{position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:15px -apple-system,system-ui,sans-serif;color:#555;background:#fff}#status{position:fixed;bottom:0;left:0;font:12px monospace;white-space:pre-wrap;color:#a00}</style>
+</head>
+<body>
+  <canvas id="progpu-canvas"></canvas>
+  <pre id="status"></pre>
+  <!-- Until the first frame: the download is tens of megabytes, and starting .NET takes seconds more. -->
+  <div id="loading">Loading…</div>
+  <!-- Elements progpu-browser.js updates; kept hidden. -->
+  <aside id="diagnostics" hidden><h1 id="status-title"></h1><pre id="status-detail"></pre>
+    <dd id="counter-frames"></dd><dd id="counter-dispatches"></dd><dd id="counter-bytes"></dd></aside>
+  <!-- Before main.js: Window.ShowDialog and MessageBox.Show can wait (Chrome and Edge). -->
+  <script type="module" src="openavalon-dialogs.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

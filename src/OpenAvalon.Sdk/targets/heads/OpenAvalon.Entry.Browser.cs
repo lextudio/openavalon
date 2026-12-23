@@ -34,6 +34,7 @@ public static partial class LibreWpfBrowserEntry
     {
         await JSHost.ImportAsync("openavalon-input", "../openavalon-input.js");
         await JSHost.ImportAsync("openavalon-dialogs", "../openavalon-dialogs.js");
+        await JSHost.ImportAsync("openavalon-files", "../openavalon-files.js");
         try
         {
             var capabilities = await BrowserGpuRuntime.InitializeAsync(new BrowserAppHostOptions
@@ -87,6 +88,7 @@ public static partial class LibreWpfBrowserEntry
                 s_clipboard = text;
                 SetClipboard(text ?? "");
             });
+            LibreWpfFileDialogs.EnsureRegistered();
             // WPF's mouse cursor becomes the canvas's CSS cursor.
             LibreWpfSurfaceHost.UsePlatformCursor(SetCursor);
             Console.WriteLine($"[OpenAvalon] browser started: {w}x{h} @{scale} format={context.SwapChainFormat} adapter={capabilities.AdapterName}");

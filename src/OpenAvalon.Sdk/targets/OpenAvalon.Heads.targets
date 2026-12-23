@@ -30,7 +30,8 @@
     entry point (heads/OpenAvalon.Entry.Browser.cs, LibreWPF.Hosting.LibreWpfBrowserEntry) runs the application on the page's
     canvas, with heads/OpenAvalon.BrowserTextInput.cs for the input method and heads/browser/openavalon-input.js for the
     page's events. heads/browser/openavalon-dialogs.js, which the page loads before main.js, and openavalon_wait.c let
-    Window.ShowDialog wait. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont, the font
+    Window.ShowDialog wait. heads/OpenAvalon.FileDialogs.Browser.cs and heads/browser/openavalon-files.js are the file and
+    folder dialogs, with the browser's pickers. A project without wwwroot/index.html gets heads/browser/index.html. Fonts: every OpenAvalonFont, the font
     files of LeXtudio.Fonts.* packages (data/fonts/<Family>) and the packages' LibreWPF/Fonts files are served under
     wwwroot/fonts/ and registered at startup. A browser has no system fonts and OpenAvalon brings no text font: the app
     references a font package, or the build warns (OPENAVALON1001). OpenAvalon.Browser brings the
@@ -49,6 +50,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.BrowserTextInput.cs" Link="OpenAvalon/OpenAvalon.BrowserTextInput.cs" Visible="false" />
     <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-input.js" Link="wwwroot/openavalon-input.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-dialogs.js" Link="wwwroot/openavalon-dialogs.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Compile Include="$(MSBuildThisFileDirectory)heads/LibreWPF.Sdk.FileDialogs.cs" Link="OpenAvalon/LibreWPF.Sdk.FileDialogs.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.FileDialogs.Browser.cs" Link="OpenAvalon/OpenAvalon.FileDialogs.Browser.cs" Visible="false" />
+    <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-files.js" Link="wwwroot/openavalon-files.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <NativeFileReference Include="$(MSBuildThisFileDirectory)heads/browser/openavalon_wait.c" />
     <!-- WPF loads a theme by assembly name at run time, which the trimmer cannot see: without these a published page is black.
          Aero2 is the default theme, Fluent the one of ThemeMode. LibreWpfXsgRootThemes=false leaves it to the app, as on a phone. -->

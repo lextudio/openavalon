@@ -1,5 +1,6 @@
-// OpenFileDialog, SaveFileDialog and OpenFolderDialog on phones, compiled with the entry points: what the iOS and Android
-// pickers (LibreWPF.Sdk.FileDialogs.iOS.cs, LibreWPF.Sdk.FileDialogs.Android.cs) have in common.
+// OpenFileDialog, SaveFileDialog and OpenFolderDialog on phones and in a page, compiled with the entry points: what the iOS,
+// Android and browser pickers (LibreWPF.Sdk.FileDialogs.iOS.cs, LibreWPF.Sdk.FileDialogs.Android.cs,
+// OpenAvalon.FileDialogs.Browser.cs) have in common.
 #nullable enable
 using System;
 using System.Collections.Generic;

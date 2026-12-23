@@ -1,0 +1,15 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">
+  <!-- Only the browser: its file dialogs are OpenAvalon's own code (heads/browser/openavalon-files.js). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net11.0-browser</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OpenAvalonApplication>FileDialogs.App</OpenAvalonApplication>
+  </PropertyGroup>
+  <ItemGroup>
+    <OpenAvalonFont Include="../../LibreWPF/external/ProGPU/src/ProGPU.Fonts.Inter/Fonts/Inter-Regular.ttf" />
+  </ItemGroup>
+</Project>
