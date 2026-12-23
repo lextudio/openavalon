@@ -107,8 +107,11 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             _root.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(control.Background)) { Source = control });
         _contentSource = CreateSource();
         _contentSource.RootVisual = _root;
+        // The compositor's options are those of the desktop's windows: a frame compiles only what changed, and there is no GPU
+        // hit-test index. Input asks WPF here, and building the index waits for the GPU, which a page cannot.
+        var options = ProGpuWpfIncrementalScenePages.ApplyTo(null) ?? global::ProGPU.Scene.CompositorOptions.Default;
         _target = new ProGpuWpfCompositionTarget(
-            context, new ProGpuCompositor(context, renderFormat), ownsContext: false, ownsCompositor: true)
+            context, new ProGpuCompositor(context, renderFormat, options), ownsContext: false, ownsCompositor: true)
         {
             // As the desktop host: draws bitmaps that are only pixels in memory (RenderTargetBitmap, WriteableBitmap).
             WpfImageSourceAdapter = new global::System.Windows.Media.ProGPU.Composition.Mil.WpfBitmapSourceImageAdapter(),
