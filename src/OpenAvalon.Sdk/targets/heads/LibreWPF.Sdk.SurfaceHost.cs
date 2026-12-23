@@ -421,14 +421,41 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// <summary>The window on the surface, if this host shows windows.</summary>
     public Window? ActiveWindow => _windows.Count == 0 ? null : _windows[^1];
 
+    // The window the back gesture is for: the one with the keyboard. While a dialog runs that is the dialog, also after a press
+    // beside it activated the window below, which may be waiting in its Closing handler for the answer.
+    private Window? BackWindow
+    {
+        get
+        {
+            if (System.Windows.Interop.ComponentDispatcher.IsThreadModal &&
+                _popups.FindLast(popup => popup.Window is { ShowActivated: true } && IsShown(popup)) is { } dialog)
+                return dialog.Window;
+            return FocusWindow;
+        }
+    }
+
+    // Closes the menu, the drop-down or the other popup that closes on a press outside: each holds the mouse while it is open, and
+    // closes when it loses it. A popup without the mouse (a tooltip) is not in the way.
+    private bool DismissPopup()
+    {
+        if (System.Windows.Input.Mouse.Captured == null || !_popups.Exists(popup => popup.Window == null && IsShown(popup)))
+            return false;
+        System.Windows.Input.Mouse.Capture(null);
+        _needsRender = true;
+        return true;
+    }
+
     /// <summary>
     /// Raises <see cref="PlatformNavigation.BackRequestedEvent"/> for the platform's back gesture, from the focused element
     /// of the window on top (else its content, else the window), bubbling. Returns true when a handler marked it handled: the window
-    /// then stays open. Otherwise the head closes the window (<see cref="RequestClose"/>).
+    /// then stays open. Otherwise the head closes the window (<see cref="RequestClose"/>). An open menu or drop-down takes the
+    /// gesture first: it closes, and that is all.
     /// </summary>
     public bool RequestBack()
     {
-        if (ActiveWindow is not { } window)
+        if (DismissPopup())
+            return true;
+        if (BackWindow is not { } window)
             return false;
         UIElement target = System.Windows.Input.Keyboard.FocusedElement is UIElement focused &&
             ReferenceEquals(Window.GetWindow(focused), window) ? focused
@@ -446,7 +473,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     /// </summary>
     public bool RequestClose()
     {
-        if (ActiveWindow is not { } window)
+        if (BackWindow is not { } window)
             return true;
         _input.TryCloseWindow(window, out PortableWindowCloseResult result);
         return result != PortableWindowCloseResult.Canceled;
