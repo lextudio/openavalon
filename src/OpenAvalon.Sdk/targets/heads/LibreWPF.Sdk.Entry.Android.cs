@@ -1079,6 +1079,15 @@ internal sealed partial class LibreWpfSurfaceView : SurfaceView
         }
     }
 
+    // Undo and redo are WPF's. Gboard takes Ctrl+Z of a hardware keyboard for itself after a text it entered, and replaces that
+    // text through the connection: nothing happens in a code editor, whose text it does not see, and with Shift the text
+    // comes a second time. So the keyboard does not get this key; it gets the others, and passes shortcuts on.
+    public override bool OnKeyPreIme(Keycode keyCode, KeyEvent? e)
+    {
+        if (keyCode == Keycode.Z && e is { Action: KeyEventActions.Down, IsCtrlPressed: true, IsAltPressed: false }) return OnKeyDown(keyCode, e);
+        return base.OnKeyPreIme(keyCode, e);
+    }
+
     // Hardware keyboards (and adb shell input text) arrive as key events rather than through the InputConnection.
     public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
     {
