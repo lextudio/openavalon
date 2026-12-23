@@ -2042,6 +2042,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     private bool _touchDown, _touchMoved, _longPressed, _pressHeld;
     private double _touchX, _touchY;
     private long _touchTimestamp;
+    // The press was held long enough in the last frame: a long press unless the input that waited meanwhile says otherwise.
+    private bool _longPressDue;
     // 1 or 2 while the start or the end handle of the selection is dragged.
     private int _draggedHandle;
     private IInputElement? _focusBeforeTouch;
@@ -2061,9 +2063,17 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     /// </summary>
     public bool UpdateTextSelection()
     {
-        if (_touchDown && !_touchMoved && !_longPressed && !_pressHeld && _touch.IsPressed &&
-            System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds)
+        // The dispatcher may just have been busy for longer than a long press takes. The moves or the release of a swipe or a
+        // tap made in that time are read before the next frame, so only that one decides.
+        bool due = _touchDown && !_touchMoved && !_longPressed && !_pressHeld && _touch.IsPressed &&
+            System.Diagnostics.Stopwatch.GetElapsedTime(_touchTimestamp).TotalSeconds >= LongPressSeconds;
+        if (due && _longPressDue)
+        {
+            _longPressDue = false;
             LongPress();
+        }
+        else
+            _longPressDue = due;
         UpdateHandles();
         UpdateCompositionUnderline();
         bool changed = _editMenuChanged;
@@ -2113,7 +2123,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             return true;
         }
         _touchDown = true;
-        _touchMoved = _longPressed = _pressHeld = false;
+        _touchMoved = _longPressed = _pressHeld = _longPressDue = false;
         _touchX = x;
         _touchY = y;
         _touchTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
