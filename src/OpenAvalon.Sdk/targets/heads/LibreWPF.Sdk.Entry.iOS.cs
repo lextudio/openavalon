@@ -845,6 +845,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         55 => "OemPeriod",
         56 => "OemQuestion",
         >= 58 and <= 69 => "F" + (usage - 57),
+        72 => "Pause",
         73 => "Insert",
         74 => "Home",
         75 => "PageUp",

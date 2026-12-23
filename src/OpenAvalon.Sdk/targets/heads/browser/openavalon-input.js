@@ -19,6 +19,7 @@ const named = {
   Semicolon: 'OemSemicolon', Quote: 'OemQuotes', BracketLeft: 'OemOpenBrackets', BracketRight: 'OemCloseBrackets',
   Backslash: 'OemPipe', Backquote: 'OemTilde', NumpadAdd: 'Add', NumpadSubtract: 'Subtract',
   NumpadMultiply: 'Multiply', NumpadDivide: 'Divide', NumpadDecimal: 'Decimal',
+  NumLock: 'NumLock', ScrollLock: 'Scroll', Pause: 'Pause',
 };
 
 // The name of the WPF Key: the letter the layout types, else the physical key.

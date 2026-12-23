@@ -1175,6 +1175,7 @@ internal static class LibreWpfKeys
         Keycode.PageUp => "PageUp",
         Keycode.PageDown => "PageDown",
         Keycode.Insert => "Insert",
+        Keycode.Break => "Pause",
         Keycode.Minus => "OemMinus",
         Keycode.Equals => "OemPlus",
         Keycode.LeftBracket => "OemOpenBrackets",
