@@ -42,8 +42,8 @@ already exist and have no window dependency:
 | `ProGpuWpfCompositionTarget` (public constructor on any `WgpuContext`) | replays the WPF visual tree and renders it into a texture view |
 
 LibreWPF.Sdk's `LibreWPF.Hosting.LibreWpfSurfaceHost` joins them (it began here as `Shared/WpfSurfaceHost.cs`; the SDK compiles it into every phone and browser head, and `EnableLibreWpfSurfaceHost=true` into `MacCheck/`). The platform supplies only a
-`WgpuContext`, a frame clock, a drawable and pointer events. The device scale goes in a `LayoutTransform` *below* the
-source root, because WPF hit-tests in the root's own untransformed space.
+`WgpuContext`, a frame clock, a drawable and pointer events. The device scale belongs to the
+source, as on the desktop: windows are laid out in device-independent units, and the host scales a frame when it draws it.
 
 ## Layout
 

@@ -220,7 +220,7 @@ internal sealed class LibreWpfAccessibility(LibreWpfSurfaceHost host) : IDisposa
             root.Revision = root.Source.Revision;
             root.Place = PlaceOf(root);
             Rect surface = new(0, 0, host.PixelWidth, host.PixelHeight);
-            double scale = root.Popup?.Scale ?? 1;
+            double scale = root.Popup?.Scale ?? host.PopupDeviceScale;
             AddElements(elements, root.Source, root.Source.CreateNodes(), surface,
                 frame => new Rect(root.Place.X + frame.X * scale, root.Place.Y + frame.Y * scale, frame.Width * scale, frame.Height * scale));
         }

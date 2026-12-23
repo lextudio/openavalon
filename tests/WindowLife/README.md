@@ -9,7 +9,8 @@ Checks what happens to windows when others open over them and close, with one ap
 - the window on top is active and its box has the focus; when it closes or hides, the window below is active again;
 - a popup that stays open outlives a dialog;
 - a window that says where it goes (`Left` and `Top`, or `ShowActivated="False"`) keeps its size, moves, and leaves the first
-  window active below it.
+  window active below it;
+- on a phone and in a browser, windows are in device-independent units and points of the screen in pixels, as on Windows.
 
 It prints `WINDOWLIFE PASS ...` or `WINDOWLIFE FAIL ...` for each check, then `WINDOWLIFE ALL PASSED` or
 `WINDOWLIFE <n> FAILED`. With `WINDOWLIFE_EXIT=1` it exits after that, with the number of failed checks.

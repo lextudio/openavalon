@@ -44,8 +44,8 @@ internal enum TextInputScope { Text, Number, Phone, Email, Url, Code }
 /// on the macOS check) supplies the surface, the frame clock and the pointer events.
 /// </summary>
 /// <remarks>
-/// The public replay overloads record in pixel coordinates, so the device scale is applied inside WPF
-/// with a LayoutTransform just below the root and the source is sized in pixels. Input therefore arrives in pixels too.
+/// As on the desktop, every source is laid out in device-independent units and carries the device scale, which the frame applies
+/// when it is drawn; nothing in the visual tree shows it. The platform's side of the host, its size and its input, is in pixels.
 /// </remarks>
 internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 {
@@ -59,8 +59,6 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private readonly IPortableWindowActivationServiceRegistrar _input;
     private readonly ProGpuWpfCompositionTarget _target;
     private readonly Border _root;
-    private readonly Border _scaled;
-    private readonly ScaleTransform _scale = new();
     private uint _pixelWidth = 1, _pixelHeight = 1;
     private double _deviceScale = 1;
     // Set when WPF asks for a frame (the source's RenderRequested, as the desktop window host uses it), when the surface
@@ -98,11 +96,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _input = input;
         CreateTouchScreen(input);
 
-        // The scale sits below the source root: WPF hit-tests in the root's own (untransformed) space,
-        // so a transform on the root itself would make input points land at scaled-up positions.
-        _scaled = new Border { Child = content, LayoutTransform = _scale };
-        _root = new Border { Child = _scaled };
-        // The safe-area padding sits in _root: paint it with the content's background so the system bars sit on the page.
+        // Its padding is the safe area: paint it with the content's background so the system bars sit on the page.
+        _root = new Border { Child = content };
         if (content is System.Windows.Controls.Control control)
             _root.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(control.Background)) { Source = control });
         _contentSource = CreateSource();
@@ -227,17 +222,31 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _pixelWidth = pixelWidth;
         _pixelHeight = pixelHeight;
         _deviceScale = scale;
-        _scale.ScaleX = _scale.ScaleY = scale;
-        _contentSource.SetDeviceScale(1, 1);
-        // The device scale is the transform above, so the compositor stays at scale 1. Layer caches (BitmapCache) still
-        // rasterise at the device scale, as WPF's do at the device DPI.
-        _target.Compositor.HostContentScale = (float)scale;
+        // Frames are recorded in pixels with the device scale on their roots, so the compositor stays at scale 1. Layer caches
+        // (BitmapCache) still rasterise at the device scale, as WPF's do at the device DPI.
+        _target.Compositor.HostContentScale = (float)PixelsPerUnit;
         _sized = true;
-        _contentSource.SetClientSize(_pixelWidth, _pixelHeight);
+        SizeSource(_contentSource);
         foreach (IPortablePresentationSourceHost source in _windowSources.Values)
-            source.SetClientSize(_pixelWidth, _pixelHeight);
+            SizeSource(source);
+        LibreWpfPopupService.UpdateScale(this);
         // The occluded rect is in the window's units, so it follows the size.
         ApplyInsets();
+    }
+
+    // The surface in device-independent units.
+    private double UnitWidth => _pixelWidth / PixelsPerUnit;
+
+    private double UnitHeight => _pixelHeight / PixelsPerUnit;
+
+    // A source that fills the surface: sized in units, with the device scale, and a screen point is a pixel of the surface.
+    private void SizeSource(IPortablePresentationSourceHost source)
+    {
+        double scale = PixelsPerUnit;
+        source.SetDeviceScale(scale, scale);
+        if (source is IPortableDesktopGeometryHost geometry)
+            geometry.SetDesktopTransform(new PortableDesktopTransform(0, 0, scale, scale));
+        source.SetClientSize(UnitWidth, UnitHeight);
     }
 
     private Thickness _safeArea;
@@ -304,7 +313,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     private void ApplyInsets()
     {
-        _scaled.Padding = PaddingFor(null);
+        _root.Padding = PaddingFor(null);
         foreach (Window window in _windows)
             PublishInsets(window);
         LayOutWindows();
@@ -316,8 +325,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private void PublishInsets(Window window)
     {
         window.SetValue(PlatformInsets.SafeAreaInsetsPropertyKey, _safeArea);
-        double scale = _deviceScale <= 0 ? 1 : _deviceScale;
-        double width = _pixelWidth / scale, height = _pixelHeight / scale;
+        double width = UnitWidth, height = UnitHeight;
         window.SetValue(PlatformInsets.InputPaneOccludedRectPropertyKey,
             _inputPaneHeight > 0 ? new Rect(0, Math.Max(0, height - _inputPaneHeight), width, Math.Min(height, _inputPaneHeight)) : Rect.Empty);
     }
@@ -345,10 +353,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     // ---- Window mode -------------------------------------------------------------------------------------------------
     // A Window must be the root of its tree, and as on the desktop each one has a source of its own, from the first time it is
     // shown until it is closed. A window that another one covers, or that is hidden, stays the root of its source: taking it out
-    // would raise Unloaded and, when it is back on top, Loaded again. Its template root (the Border every
-    // theme's Window template starts with) carries the device scale, as _scaled does for a plain element: the root itself
-    // stays untransformed, so pixel input hit-tests correctly. The safe area becomes the window's BorderThickness, painted
-    // with its Background, in points (inside the scale).
+    // would raise Unloaded and, when it is back on top, Loaded again. The safe area becomes the window's BorderThickness,
+    // painted with its Background.
     private readonly List<Window> _windows = new();
 
     // Also the hidden windows', which are not in _windows.
@@ -382,9 +388,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
                 host.ReleaseWindow(window);
         }
         IPortablePresentationSourceHost source = CreateSource();
-        source.SetDeviceScale(1, 1);
         if (_sized)
-            source.SetClientSize(_pixelWidth, _pixelHeight);
+            SizeSource(source);
         _windowSources.Add(window, source);
         source.RootVisual = window;
     }
@@ -602,9 +607,6 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             window.Height = floating.Height;
             window.SizeToContent = floating.SizeToContent;
         }
-        else if (window.Template != null && VisualTreeHelper.GetChildrenCount(window) > 0 &&
-            VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
-            templateRoot.ClearValue(FrameworkElement.LayoutTransformProperty);
         OnActiveWindowChanged();
         if (_windows.Count == 0)
             Emptied?.Invoke(this, EventArgs.Empty);
@@ -649,36 +651,31 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     private void LayOutWindow(Window window)
     {
         SizeLimits limits = TakeLimits(window);
-        window.Width = _pixelWidth;
-        window.Height = _pixelHeight;
+        window.Width = UnitWidth;
+        window.Height = UnitHeight;
         if (_floating.TryGetValue(window, out FloatingWindow? floating))
         {
             LayOutFloatingWindow(window, floating, limits);
             _needsRender = true;
             return;
         }
-        window.ApplyTemplate();
-        if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement templateRoot)
-            templateRoot.LayoutTransform = _scale;
         window.BorderThickness = PaddingFor(window);
         if (window.BorderBrush != window.Background)
             window.SetBinding(Control.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Window.Background)) { Source = window });
         _needsRender = true;
     }
 
-    // Grid (the dimmed window below, full surface, device scale like a full-screen window's template root)
+    // Grid (the dimmed window below, full surface)
     //   Border card (the window's Background, centred, the requested size within the safe area)
     //     AdornerDecorator > ContentPresenter (the window's Content)
-    // The scale sits on the root, as on a full-screen window (a nested LayoutTransform rendered off-screen before LibreWPF
-    // replayed a visual's transform inside its offset).
     private void LayOutFloatingWindow(Window window, FloatingWindow floating, SizeLimits limits)
     {
         int index = _windows.IndexOf(window);
         Window? below = index > 0 ? _windows[index - 1] : null;
-        double scale = _deviceScale <= 0 ? 1 : _deviceScale;
+        var surface = new Rect(0, 0, UnitWidth, UnitHeight);
         Thickness safe = PaddingFor(window);
-        double maxWidth = Math.Max(1, _pixelWidth / scale - safe.Left - safe.Right - 32);
-        double maxHeight = Math.Max(1, _pixelHeight / scale - safe.Top - safe.Bottom - 32);
+        double maxWidth = Math.Max(1, surface.Width - safe.Left - safe.Right - 32);
+        double maxHeight = Math.Max(1, surface.Height - safe.Top - safe.Bottom - 32);
         maxWidth = Math.Min(maxWidth, limits.MaxWidth);
         maxHeight = Math.Min(maxHeight, limits.MaxHeight);
         double minWidth = Math.Min(limits.MinWidth, maxWidth), minHeight = Math.Min(limits.MinHeight, maxHeight);
@@ -691,18 +688,17 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             // Brush the window's template root, not the window: a VisualBrush lays out an element without a parent itself, at
             // its natural size (VisualBrush.DoLayout: Measure(infinity), Arrange(DesiredSize)). The page below then switched to
             // a narrow layout and Stretch.Fill blew it up. The template root has the window as its parent, so it keeps the
-            // full-surface layout. The viewbox is the surface in the template root's outer
-            // space (its device-scale LayoutTransform included), where a VisualBrush's content lives, so the picture lines up
-            // with the surface whatever the content's own bounds are.
+            // full-surface layout. The viewbox is the surface in the template root's space, where a VisualBrush's content lives,
+            // so the picture lines up with the surface whatever the content's own bounds are.
             Visual picture = VisualTreeHelper.GetChildrenCount(below) > 0 && VisualTreeHelper.GetChild(below, 0) is Visual belowRoot ? belowRoot : below;
             backdrop.Children.Add(new GeometryDrawing(new VisualBrush(picture)
             {
-                Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, _pixelWidth, _pixelHeight),
+                Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = surface,
             }, null,
-                new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
+                new RectangleGeometry(surface)));
         }
         backdrop.Children.Add(new GeometryDrawing(new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0, 0, 0)), null,
-            new RectangleGeometry(new Rect(0, 0, _pixelWidth, _pixelHeight))));
+            new RectangleGeometry(surface)));
 
         // Re-layout (a keyboard, a rotation, new insets) keeps the card's template: a new one would rebuild the window's
         // visual tree and take keyboard focus away from the element being typed into.
@@ -747,9 +743,6 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _floatingTemplates[window] = (template, _floatingTemplates.TryGetValue(window, out existing) ? existing.Own : window.Template);
         window.Template = template;
         window.ApplyTemplate();
-        // On the element, not in the template: a template freezes its values, and Resize (a rotation) changes this one.
-        if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is FrameworkElement gridRoot)
-            gridRoot.LayoutTransform = _scale;
     }
 
     /// <summary>The entry point's own nested event loop: runs until the argument gives false. It can ask after each pump.</summary>
@@ -848,9 +841,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         _needsRender = false;
         UIElement root = (UIElement?)ActiveWindow ?? _root;
         root.UpdateLayout();
-        // A style change (a theme dictionary swapped for dark mode, a new implicit Window style) re-templates the window and
-        // drops the scale on its template root: put the host's layout back before drawing.
-        if (ActiveWindow is { } window && !_floating.ContainsKey(window) && !HasHostLayout(window))
+        // The application or a style may have given the window another border: put the safe area back before drawing.
+        if (ActiveWindow is { } window && !_floating.ContainsKey(window) && window.BorderThickness != PaddingFor(window))
         {
             LayOutWindows();
             root.UpdateLayout();
@@ -861,16 +853,10 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         // A floating window's backdrop draws the window below through a VisualBrush, which follows that window only when the
         // whole tree is replayed: a change in the window below is not in the tree that is drawn.
         bool replayAll = ActiveWindow is { } top && _floating.ContainsKey(top);
-        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, CollectionsMarshal.AsSpan(CollectPopupOverlays()), replayAll);
+        _target.ReplayVisualSubtree(root, _pixelWidth, _pixelHeight, PixelsPerUnit, CollectionsMarshal.AsSpan(CollectPopupOverlays()), replayAll);
         _target.Render(_pixelWidth, _pixelHeight, _pixelWidth, _pixelHeight, 1f, targetView);
         RenderedFrames++;
     }
-
-    private bool HasHostLayout(Window window) =>
-        window.BorderThickness == PaddingFor(window) &&
-        (VisualTreeHelper.GetChildrenCount(window) == 0 ||
-         VisualTreeHelper.GetChild(window, 0) is not FrameworkElement templateRoot ||
-         ReferenceEquals(templateRoot.LayoutTransform, _scale));
 
     // ---- Text input --------------------------------------------------------------------------------------------------
     // The platform keyboard (iOS UIKeyInput, Android InputConnection) types into the focused WPF element through the same
@@ -1148,7 +1134,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         return heldBack || Send(KindMouseLeave, 0, 0, 0);
     }
 
-    // A pointer event goes to the topmost popup under it, in that popup's own units, else to the surface's source; WPF's
+    // A pointer event goes to the topmost popup under it, else to the surface's source, in the units of either; WPF's
     // mouse device keeps a capture across the sources (a drop-down that captured the mouse sees the tap outside it).
     private bool Send(int kind, double x, double y, int button, HardwareModifiers modifiers = HardwareModifiers.None, double wheel = 0)
     {
@@ -1159,13 +1145,13 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         HostedPopup? target = kind == KindMouseLeave ? null : PopupAt(x, y);
         if (kind == KindMouseDown)
             ActivateUnderPointer(target);
-        if (target is { } popup)
-        {
-            Point local = popup.ToLocal(x, y);
-            return SendTo(popup.Source, kind, local.X, local.Y, button, modifiers, wheel);
-        }
-        return SendTo(ActiveSource, kind, x, y, button, modifiers, wheel);
+        Point local = ToSource(target, x, y);
+        return SendTo(target?.Source ?? ActiveSource, kind, local.X, local.Y, button, modifiers, wheel);
     }
+
+    // A pixel of the surface in the units of a popup's source, or of the source that fills the surface.
+    private Point ToSource(HostedPopup? popup, double x, double y) =>
+        popup?.ToLocal(x, y) ?? new Point(x / PixelsPerUnit, y / PixelsPerUnit);
 
     private object? _pointerSource;
 
@@ -2004,7 +1990,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IPortableTouchMouse
 
     // The finger's position in the units of the source it touches.
     private Point TouchPoint(long id, double x, double y) =>
-        _touchPopups.TryGetValue(id, out HostedPopup? popup) ? popup.ToLocal(x, y) : new Point(x, y);
+        ToSource(_touchPopups.GetValueOrDefault(id), x, y);
 
     // Called by PointerDown after the touch text selection passed on the touch: false when the press is withheld.
     private bool PromotePress(double x, double y, out bool handled) => _touch.PromotePress(x, y, out handled);
@@ -2343,8 +2329,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     private Rect ElementBounds(FrameworkElement element) =>
         ToSurface(element, new Rect(element.RenderSize)) ?? Rect.Empty;
 
-    // Surface pixels are the space of a page's source root (the device scale sits below the root). A placed window or a popup
-    // has units and an origin of its own.
+    // Every source has units of its scale; a placed window's and a popup's have an origin of their own too.
     private HostedPopup? PopupOf(Visual root) => _popups.Find(popup => ReferenceEquals(popup.Source.RootVisual, root));
 
     private static Visual? SurfaceRoot(Visual visual)
@@ -2364,7 +2349,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             Rect rect = ReferenceEquals(root, visual) ? local : visual.TransformToAncestor(root).TransformBounds(local);
             return PopupOf(root) is { } hosted
                 ? new Rect(hosted.X + rect.X * hosted.Scale, hosted.Y + rect.Y * hosted.Scale, rect.Width * hosted.Scale, rect.Height * hosted.Scale)
-                : rect;
+                : new Rect(rect.X * PixelsPerUnit, rect.Y * PixelsPerUnit, rect.Width * PixelsPerUnit, rect.Height * PixelsPerUnit);
         }
         catch (InvalidOperationException)
         {
@@ -2378,7 +2363,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             return null;
         try
         {
-            Point point = PopupOf(root) is { } hosted ? hosted.ToLocal(x, y) : new Point(x, y);
+            Point point = ToSource(PopupOf(root), x, y);
             return ReferenceEquals(root, visual) ? point : root.TransformToDescendant(visual)?.Transform(point);
         }
         catch (InvalidOperationException)
@@ -2794,12 +2779,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 // portable PresentationSource of its own that WPF lays out, positions and sizes through the portable popup service, and
 // the host replays its root on the frame's popup layer and routes the pointer to the topmost one under it.
 //
-// Units: the surface's source works in pixels (the device scale is a LayoutTransform inside it), and so does the popup
-// placement WPF computes (positions, the screen and its work area). What is inside a popup depends on where its Popup is:
-// a Popup in the visual tree (a ComboBox's) scales its content by the transform above it, which already holds the device
-// scale, so its source is in pixels too; a Popup outside it (a ContextMenu's, a ToolTip's) leaves its content in
-// device-independent units, and its source carries the device scale, which the host applies when it draws the popup and
-// takes out of the pointer positions it gives it.
+// Units: a popup's source is in device-independent units and carries the device scale, as the source of its window does. The
+// host applies the scale when it draws the popup and takes it out of the pointer positions it gives it. The popup placement
+// WPF computes (positions, the screen and its work area) is in pixels.
 internal sealed class HostedPopup(LibreWpfSurfaceHost owner, object ownerSource, IPortablePresentationSourceHost source, bool transparent)
 {
     public LibreWpfSurfaceHost Owner { get; } = owner;
@@ -2926,7 +2908,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
         HostedPopup? hosted = PopupAt(x, y);
         if ((hosted?.Source.RootVisual ?? ActiveSource.RootVisual) is not Visual root)
             return false;
-        Point point = hosted?.ToLocal(x, y) ?? new Point(x, y);
+        Point point = ToSource(hosted, x, y);
         for (DependencyObject? element = VisualTreeHelper.HitTest(root, point)?.VisualHit; element != null;
              element = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element))
         {
@@ -2948,8 +2930,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
 // where it is. While a page or a card covers its window it waits, as a popup does. A window larger than the surface (a desktop
 // window on a phone) stays a page or a card.
 //
-// Units: Left and Top are in the surface's pixels, as is every point WPF calls a screen point here (Visual.PointToScreen).
-// Its size and content are in device-independent units, and its source carries the device scale, like a ContextMenu's.
+// Units: as on Windows, Left, Top, the size and the content are in device-independent units, and a point WPF calls a screen
+// point (Visual.PointToScreen) is in pixels, here the surface's. Its source carries the device scale, like every other.
 internal sealed unsafe partial class LibreWpfSurfaceHost
 {
     private const double DefaultWindowWidth = 640, DefaultWindowHeight = 480;
@@ -2969,10 +2951,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     internal HostedPopup? PlacedWindowOf(object? source) =>
         source == null ? null : _popups.Find(popup => popup.Window != null && ReferenceEquals(popup.Source, source));
 
-    // WPF multiplies a popup's screen position by the device scale of its owner's source. A placed window's source has one, and
-    // a screen point is in pixels already.
-    internal int ToSurface(int position, object ownerSource) =>
-        PlacedWindowOf(ownerSource) is { } placed ? (int)Math.Round(position / placed.Scale) : position;
+    // WPF multiplies a popup's screen position by the device scale of its owner's source, but a screen point is in pixels already.
+    internal int ToSurface(int position) => (int)Math.Round(position / PixelsPerUnit);
 
     private bool IsPlacedByApplication(Window window)
     {
@@ -3050,7 +3030,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
     {
         double scale = placed.Scale = PixelsPerUnit;
         double width = placed.Width * scale, reachable = Math.Min(48 * scale, width);
-        double left = double.IsNaN(window.Left) ? 0 : window.Left, top = double.IsNaN(window.Top) ? 0 : window.Top;
+        double left = double.IsNaN(window.Left) ? 0 : window.Left * scale, top = double.IsNaN(window.Top) ? 0 : window.Top * scale;
         Thickness safe = placed.Transparent || !PlatformInsets.GetAppliesSafeArea(window) ? default : new Thickness(
             Math.Max(_safeArea.Left, _systemGestures.Left), Math.Max(_safeArea.Top, _systemGestures.Top),
             Math.Max(_safeArea.Right, _systemGestures.Right), Math.Max(_safeArea.Bottom, _systemGestures.Bottom));
@@ -3141,8 +3121,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost
             _moving = null;
         if (kind != KindMouseMove)
             return false;
-        window.Left = x - _movingX;
-        window.Top = y - _movingY;
+        window.Left = (x - _movingX) / PixelsPerUnit;
+        window.Top = (y - _movingY) / PixelsPerUnit;
         return true;
     }
 }
@@ -3188,8 +3168,8 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         IPortablePresentationSourceHost source = PortablePresentationSourceHost.Create();
         var popup = new HostedPopup(owner, request.OwnerPresentationSource, source, request.IsTransparent)
         {
-            X = owner.ToSurface(request.PopupScreenDeviceX, request.OwnerPresentationSource),
-            Y = owner.ToSurface(request.PopupScreenDeviceY, request.OwnerPresentationSource),
+            X = owner.ToSurface(request.PopupScreenDeviceX),
+            Y = owner.ToSurface(request.PopupScreenDeviceY),
         };
         popup.RenderRequested = (_, _) => owner.InvalidateRender();
         source.RenderRequested += popup.RenderRequested;
@@ -3205,8 +3185,8 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
     {
         if (!_popups.TryGetValue(presentationSource, out HostedPopup? popup))
             return false;
-        popup.X = popup.Owner.ToSurface(x, popup.OwnerSource);
-        popup.Y = popup.Owner.ToSurface(y, popup.OwnerSource);
+        popup.X = popup.Owner.ToSurface(x);
+        popup.Y = popup.Owner.ToSurface(y);
         UpdateGeometry(popup);
         popup.Owner.InvalidateRender();
         return true;
@@ -3219,8 +3199,6 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
         popup.Width = Math.Max(1, width);
         popup.Height = Math.Max(1, height);
         popup.Source.SetClientSize(popup.Width, popup.Height);
-        // WPF has given the source its root by now: the scale of its content is known before WPF places it.
-        UpdateGeometry(popup);
         popup.Owner.InvalidateRender();
         return true;
     }
@@ -3282,9 +3260,7 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
     // transform: WPF converts the popup's size and position with them, and PointToScreen inside the popup lands on the surface.
     private static void UpdateGeometry(HostedPopup popup)
     {
-        // Until WPF gives the source its root the scale is unknown: 1 then, so the first measure is not limited to a screen
-        // the device scale smaller than the surface.
-        double scale = popup.Source.RootVisual is not Visual root || (popup.Owner.PlacedWindowOf(popup.OwnerSource) == null && InheritsDeviceScale(root)) ? 1 : popup.Owner.PopupDeviceScale;
+        double scale = popup.Owner.PopupDeviceScale;
         if (popup.Scale != scale)
         {
             popup.Scale = scale;
@@ -3296,8 +3272,15 @@ internal sealed class LibreWpfPopupService : IPortablePopupServiceRegistrar
             popup.Source.SetClientOrigin(popup.X / scale, popup.Y / scale);
     }
 
-    // Whether the Popup that owns this popup root sits in a visual tree: WPF then scales its content by the transform above it.
-    private static bool InheritsDeviceScale(Visual root) => FindPopup(root) is { } popup && VisualTreeHelper.GetParent(popup) != null;
+    // The surface has another device scale: so have the popups that are open. (The host does the same for placed windows.)
+    internal static void UpdateScale(LibreWpfSurfaceHost host)
+    {
+        foreach (HostedPopup popup in host.Popups)
+        {
+            if (popup.Window == null)
+                UpdateGeometry(popup);
+        }
+    }
 
     // The Popup that owns this popup root.
     internal static System.Windows.Controls.Primitives.Popup? FindPopup(Visual root)

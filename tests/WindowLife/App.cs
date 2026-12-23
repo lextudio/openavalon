@@ -129,6 +129,16 @@ public sealed class App : Application
             quiet.Left += 50;
             await Task.Delay(300);
             Check("a placed window: it moves", list.PointToScreen(default).X > before.X, $"{before} to {list.PointToScreen(default)}");
+            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsBrowser())
+            {
+                // As on Windows: windows are in units, points of the screen in pixels, and only the source knows the scale.
+                double scale = VisualTreeHelper.GetDpi(main).DpiScaleX;
+                Point inWindow = box.TransformToAncestor(main).Transform(default), onScreen = box.PointToScreen(default);
+                Check("the first window is in units, the screen in pixels",
+                    Math.Abs(onScreen.X - inWindow.X * scale) < 0.5 && Math.Abs(onScreen.Y - inWindow.Y * scale) < 0.5,
+                    $"scale {scale}, window {main.ActualWidth:0.#}x{main.ActualHeight:0.#}, the box at {inWindow}, on the screen at {onScreen}");
+                Check("a placed window: Left is in units", Math.Abs(list.PointToScreen(default).X - before.X - 50 * scale) < 1, $"{before} to {list.PointToScreen(default)}");
+            }
 
             var text = new TextBox { Text = "pane", Width = 100 };
             var pane = new Window { WindowStyle = WindowStyle.None, Left = 80, Top = 200, Width = 160, Height = 120, Content = text };
