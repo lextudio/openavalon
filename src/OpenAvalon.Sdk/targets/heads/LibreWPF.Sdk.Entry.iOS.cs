@@ -615,7 +615,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             else
             {
                 _host?.CloseWindows();
-                LibreWpfSurfaceHost.PumpDispatcher();
+                LibreWpfSurfaceHost.DrainDispatcher();
                 _host?.Dispose();
                 _host = null;
                 _dawn?.Dispose();

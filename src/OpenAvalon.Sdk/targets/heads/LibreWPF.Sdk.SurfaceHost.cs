@@ -487,7 +487,7 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         CloseWindows();
         System.Windows.Application.Current?.Shutdown();
-        PumpDispatcher();
+        DrainDispatcher();
     }
 
     /// <summary>
@@ -629,7 +629,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     {
         _appActive = active;
         LibreWpfWindowRouter.UpdateActivation();
-        PumpDispatcher();
+        if (active) PumpDispatcher();
+        else DrainDispatcher();
     }
 
     // Bottom first: a floating window draws the one below it. An application may show or close a window meanwhile.
@@ -799,12 +800,42 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
     [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
     private static extern int CFRunLoopRunInMode(nint mode, double seconds, byte returnAfterSourceHandled);
 
-    /// <summary>Runs the WPF work that is due (input, data binding, layout, render callbacks) without blocking.</summary>
-    public static void PumpDispatcher()
+    // How long one PumpDispatcher call runs WPF work before the platform gets its turn.
+    private const int PumpMilliseconds = 100;
+
+    /// <summary>
+    /// Runs the WPF work that is due (input, data binding, layout, render callbacks) without blocking. When the work goes on
+    /// (an application's start), it stops after the operation that passes 0.1 s, so that the platform's own events (touch,
+    /// focus) are not kept waiting, which Android reports as "not responding"; the next frame's call continues.
+    /// </summary>
+    public static void PumpDispatcher() => PumpDispatcher(PumpMilliseconds);
+
+    /// <summary>Runs all the WPF work that is due: for a platform callback after which no frame may come.</summary>
+    internal static void DrainDispatcher() => PumpDispatcher(int.MaxValue);
+
+    private static void PumpDispatcher(int milliseconds)
     {
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
         var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
-        Dispatcher.PushFrame(frame);
+        DispatcherOperation end = dispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
+        long start = Environment.TickCount64;
+        DispatcherHookEventHandler stopWhenDue = (_, _) =>
+        {
+            // Once: setting Continue posts an operation, whose end would come here again. While a dialog that was opened in
+            // this call runs its own loop, that would go on for ever.
+            if (frame.Continue && Environment.TickCount64 - start >= milliseconds) frame.Continue = false;
+        };
+        dispatcher.Hooks.OperationCompleted += stopWhenDue;
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            dispatcher.Hooks.OperationCompleted -= stopWhenDue;
+            // Still queued when the time was up.
+            end.Abort();
+        }
         Pumped?.Invoke();
     }
 
@@ -1627,7 +1658,7 @@ public static class AppLifecycle
         {
             args.Close();
         }
-        LibreWpfSurfaceHost.PumpDispatcher();
+        LibreWpfSurfaceHost.DrainDispatcher();
     }
 
     // ---- Background deferrals ----
@@ -1693,7 +1724,7 @@ public static class AppLifecycle
         lock (s_deferralGate) expiring = s_deferrals > 0 ? s_deferralExpiring : null;
         if (expiring == null) return;
         expiring.Cancel();
-        LibreWpfSurfaceHost.PumpDispatcher();
+        LibreWpfSurfaceHost.DrainDispatcher();
         Action? end;
         lock (s_deferralGate)
         {
@@ -1753,7 +1784,7 @@ public static class AppLifecycle
         s_pumpingDeferredWork = true;
         try
         {
-            LibreWpfSurfaceHost.PumpDispatcher();
+            LibreWpfSurfaceHost.DrainDispatcher();
         }
         finally
         {
@@ -1817,7 +1848,7 @@ public static class AppLifecycle
     internal static void RaiseMemoryPressure()
     {
         MemoryPressure?.Invoke(null, EventArgs.Empty);
-        LibreWpfSurfaceHost.PumpDispatcher();
+        LibreWpfSurfaceHost.DrainDispatcher();
     }
 
     internal static bool TryParseUri(string? text, out Uri uri) => Uri.TryCreate(text, UriKind.Absolute, out uri!);

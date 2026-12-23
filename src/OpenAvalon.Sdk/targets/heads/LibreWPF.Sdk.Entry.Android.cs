@@ -472,7 +472,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         try
         {
             _windowHost?.CloseWindows();
-            LibreWpfSurfaceHost.PumpDispatcher();
+            LibreWpfSurfaceHost.DrainDispatcher();
             _windowHost?.Dispose();
         }
         catch (Exception e) { Android.Util.Log.Error(Tag, "close failed: " + e); }
