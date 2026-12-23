@@ -78,7 +78,6 @@ public static partial class LibreWpfBrowserEntry
                     "Window.ShowDialog cannot wait in this page. " + whyNoDialogs + " Call Show() and handle Closed instead.");
             s_host.Resize(w, h, scale);
             s_scale = scale;
-            LibreWpfEntry.CreateApplication().Run();
             // One surface: it has the keyboard, and the page is in front until the browser says otherwise (Active).
             LibreWpfWindowRouter.SetKeyHost(s_host);
             s_host.SetActive(true);
@@ -95,8 +94,9 @@ public static partial class LibreWpfBrowserEntry
             // The input method and text without a key, through TextCore's hidden textarea (OpenAvalon.BrowserTextInput.cs).
             // Not awaited: its continuation is queued to the dispatcher, which only the frames below run.
             _ = StartTextInputAsync(s_host);
+            // After the page's input: a dialog in OnStartup waits here for its answer, and draws its own frames.
+            LibreWpfEntry.CreateApplication().Run();
 
-            bool first = true;
             while (true)
             {
                 // Not back through the dispatcher's synchronization context, which the host installs: its queue runs
@@ -105,11 +105,7 @@ public static partial class LibreWpfBrowserEntry
                 await NextAnimationFrameAsync(true).ConfigureAwait(false);
                 s_loopDraws = false;
                 RenderFrame(context);
-                if (first)
-                {
-                    first = false;
-                    Loaded();
-                }
+                ShowPage();
             }
         }
         catch (Exception e)
@@ -135,6 +131,16 @@ public static partial class LibreWpfBrowserEntry
             Console.Error.WriteLine("[OpenAvalon] no text input: " + e);
         }
     }
+
+    // Takes the page's "Loading" cover away: at the first picture, which may be a dialog's, or after the first frame without one.
+    private static void ShowPage()
+    {
+        if (s_shown) return;
+        s_shown = true;
+        Loaded();
+    }
+
+    private static bool s_shown;
 
     // The loop in Main waits for its next frame. Not while a dialog opened by one of its frames holds that frame up.
     private static bool s_loopDraws;
@@ -192,6 +198,7 @@ public static partial class LibreWpfBrowserEntry
         {
             s_host.Render(view);
             context.Api.SurfacePresent(context.Surface);
+            ShowPage();
         }
         finally
         {
