@@ -1,5 +1,7 @@
 // No implicit usings: a project may turn them off.
 using System;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using LeXtudio.UI.Text.Core;
 
 // Compiled into the iOS and Android heads of an OpenAvalon.Sdk single project (LibreWPF.Sdk.SingleProject.targets).
@@ -20,19 +22,24 @@ internal sealed class PhoneTextInput : IDisposable
     private readonly CoreTextEditContext _context = CoreTextServicesManager.GetForCurrentView().CreateEditContext();
     // What is being composed in an element whose text the keyboard does not see.
     private string _unseen = "";
+    // The text as the keyboard knows it.
     private TextDocumentState? _reported;
+    private TextBoxBase? _box;
+    // The keyboard's own edit is under way.
+    private bool _editing;
+    // The keyboard is being told of a change that ends its composition.
+    private bool _ending;
 
     /// <param name="host">The host of the focused element.</param>
     /// <param name="beforeEdit">Called before each edit of the keyboard, for the keys that came before it (Android).</param>
     internal PhoneTextInput(LibreWpfSurfaceHost host, Action? beforeEdit = null)
     {
         _host = host;
-        // TextCore asks before each edit of the keyboard. The application may have changed the text since the last frame: the
-        // edit would then go to where the composition was before that.
         _context.IsInputActive = () =>
         {
+            // UIKit first finishes what it has queued, which composes the old text again.
+            if (_ending) return false;
             beforeEdit?.Invoke();
-            Sync();
             return true;
         };
         _context.TextRequested += (_, e) =>
@@ -45,7 +52,7 @@ internal sealed class PhoneTextInput : IDisposable
             e.Request.StartCaretPosition = document.SelectionStart;
             e.Request.EndCaretPosition = document.SelectionEnd;
         };
-        _context.SelectionUpdating += (_, e) => _host.SelectTextRange(e.NewStart, e.NewLength);
+        _context.SelectionUpdating += (_, e) => Edit(() => _host.SelectTextRange(e.NewStart, e.NewLength));
         _context.CompositionStarted += (_, _) =>
         {
             IsComposing = true;
@@ -59,8 +66,8 @@ internal sealed class PhoneTextInput : IDisposable
         // The text being composed is underlined, as the platform's own text views do it.
         _context.FormatUpdating += (_, e) =>
             _host.SetComposition(e.Range.StartCaretPosition, e.Range.EndCaretPosition - e.Range.StartCaretPosition);
-        _context.TextUpdating += (_, e) => OnTextUpdating(e);
-        _context.CommandReceived += (_, e) => e.Handled = OnCommand(e.Command);
+        _context.TextUpdating += (_, e) => Edit(() => OnTextUpdating(e));
+        _context.CommandReceived += (_, e) => Edit(() => e.Handled = OnCommand(e.Command));
     }
 
     /// <summary>To attach to the view, and for what the view answers the platform.</summary>
@@ -76,6 +83,7 @@ internal sealed class PhoneTextInput : IDisposable
     internal void SetOptions(TextInputOptions? options)
     {
         _reported = _host.TextDocument();
+        Follow(options == null ? null : Keyboard.FocusedElement as TextBoxBase);
         if (options == null)
         {
             _context.NotifyFocusLeave();
@@ -96,19 +104,29 @@ internal sealed class PhoneTextInput : IDisposable
     }
 
     /// <summary>
-    /// Called every frame and before each edit: tells the keyboard about a change it did not make (a tap moved the caret, a
-    /// button cleared the box), which also ends its composition.
+    /// Tells the keyboard about a change it did not make (a tap moved the caret, a button cleared the box), which also ends
+    /// its composition. Called every frame, and at once when the text box changes during a composition: a keyboard that is
+    /// told later, even before its next edit, puts what it was composing back into the text.
     /// </summary>
     internal void Sync()
     {
         TextDocumentState? document = _host.TextDocument();
         if (document == _reported) return;
         _reported = document;
-        _context.NotifySelectionChanged(new CoreTextRange
+        bool nested = _ending;
+        _ending = IsComposing;
+        try
         {
-            StartCaretPosition = document?.SelectionStart ?? 0,
-            EndCaretPosition = document?.SelectionEnd ?? 0,
-        });
+            _context.NotifySelectionChanged(new CoreTextRange
+            {
+                StartCaretPosition = document?.SelectionStart ?? 0,
+                EndCaretPosition = document?.SelectionEnd ?? 0,
+            });
+        }
+        finally
+        {
+            _ending = nested;
+        }
     }
 
     /// <summary>
@@ -120,7 +138,49 @@ internal sealed class PhoneTextInput : IDisposable
         if (IsComposing && _host.TextDocument() == null) _context.EndComposition();
     }
 
-    public void Dispose() => _context.Dispose();
+    public void Dispose()
+    {
+        Follow(null);
+        _context.Dispose();
+    }
+
+    private void Follow(TextBoxBase? box)
+    {
+        if (ReferenceEquals(box, _box)) return;
+        if (_box != null)
+        {
+            _box.TextChanged -= OnBoxChanged;
+            _box.SelectionChanged -= OnBoxChanged;
+        }
+        _box = box;
+        if (box != null)
+        {
+            box.TextChanged += OnBoxChanged;
+            box.SelectionChanged += OnBoxChanged;
+        }
+    }
+
+    private void OnBoxChanged(object sender, System.Windows.RoutedEventArgs e)
+    {
+        // The focus may be on its way to another element: the next frame tells the keyboard.
+        if (IsComposing && !_editing && ReferenceEquals(Keyboard.FocusedElement, _box)) Sync();
+    }
+
+    private void Edit(Action edit)
+    {
+        bool nested = _editing;
+        _editing = true;
+        try
+        {
+            edit();
+        }
+        finally
+        {
+            _editing = nested;
+            // The keyboard knows the text that its edit left.
+            if (!nested) _reported = _host.TextDocument();
+        }
+    }
 
     private void OnTextUpdating(CoreTextTextUpdatingEventArgs e)
     {
