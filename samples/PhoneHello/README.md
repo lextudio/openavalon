@@ -27,6 +27,18 @@ The browser head is opt-in (it needs `dotnet workload install wasm-tools`, and l
 A browser has no system fonts and OpenAvalon brings none, so the browser head adds Inter. Your own application references a
 font package, such as `LeXtudio.Fonts.Inter`, or adds `OpenAvalonFont` items; the SDK serves both with the page.
 
+## Units of windows on phones and in the browser
+
+After version 12.0.0-preview.210, windows on iOS, Android and in a browser use device-independent units, as on Windows. Up to
+that version they were in pixels there. Desktop applications are not affected. What an application may have to change:
+
+- `Left` and `Top` of a window that says where it goes, and `ActualWidth` and `ActualHeight` of a window, are in units. Remove a
+  division by the device scale.
+- `PointToScreen` still returns pixels. Convert its result before you assign it to `Left` or `Top`, for example with
+  `PresentationSource.FromVisual(window).CompositionTarget.TransformFromDevice.Transform(point)`.
+- `CompositionTarget.TransformToDevice` and `VisualTreeHelper.GetDpi` return the real device scale (they returned 1), and
+  `TransformToAncestor` of the window no longer holds it.
+
 `PHONEHELLO_EXIT_AFTER_MS=<ms>` closes the desktop window after it rendered; every head prints `PHONEHELLO rendered`
 and `PHONEHELLO clicks=<n>` to its console (the simulator's or `adb logcat`).
 
