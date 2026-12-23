@@ -1117,6 +1117,8 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
         EndPromotion(up: true);
         if (EndTouch(x, y, out bool tappedCaret) || heldBack)
             return true;
+        // A mouse has always moved to where its button goes up, and WPF takes no position from the button.
+        Send(KindMouseMove, x, y, 0);
         bool handled = Send(KindMouseUp, x, y, ButtonLeft);
         if (tappedCaret)
             ShowEditMenu();

@@ -71,6 +71,15 @@ internal static class Program
         Render();
         Check(Pixel(400, 100) == (0, 255, 0), "a changed element is drawn again");
 
+        // A finger can be lifted further than its last reported move, and a drag ends where it was lifted.
+        Point released = default;
+        canvas.MouseLeftButtonUp += (_, e) => released = e.GetPosition(canvas);
+        host.PointerDown(600, 200);
+        host.PointerMove(580, 190);
+        host.PointerUp(500, 150);
+        LibreWpfSurfaceHost.PumpDispatcher();
+        Check(released == new Point(500, 150), $"the button goes up where the finger was lifted, at 500,150 (got {released})");
+
         Console.WriteLine(failures == 0 ? "SURFACEHOST ALL PASSED" : $"SURFACEHOST {failures} FAILED");
         return failures;
 
