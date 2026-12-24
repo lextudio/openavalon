@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="OpenAvalon.SourceLink.targets" Condition="'$(_OpenAvalonRepositoryRoot)' == ''" />
   <!--
     Imported into every LibreWPF/LibreWinForms project that OpenAvalon drives (through the global property
     CustomAfterMicrosoftCommonTargets), so those projects build against the OpenAvalon assemblies without any edit to
@@ -9,7 +10,7 @@
     <_OpenAvalonSrc>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</_OpenAvalonSrc>
     <!-- The global properties the compatibility builds drive LibreWPF and LibreWinForms with; the OpenAvalon assemblies
          are built without them, so every caller shares one build of each. -->
-    <_OpenAvalonDriveProperties>ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets;NetCurrent;LibreWinFormsReferenceMode;LibreWinFormsUseProGpuSystemDrawing;LibreWinFormsPortableSupportPackageVersion;SystemCodeDomPackageVersion;ProGpuWpfCanonicalWinFormsAssemblyRoot;ProGpuWpfCanonicalProGpuAssemblyRoot</_OpenAvalonDriveProperties>
+    <_OpenAvalonDriveProperties>DebugType;ArtifactsDir;ArtifactsPath;UseArtifactsOutput;CustomAfterMicrosoftCommonTargets;NetCurrent;LibreWinFormsReferenceMode;LibreWinFormsUseProGpuSystemDrawing;LibreWinFormsPortableSupportPackageVersion;SystemCodeDomPackageVersion;ProGpuWpfCanonicalWinFormsAssemblyRoot;ProGpuWpfCanonicalProGpuAssemblyRoot</_OpenAvalonDriveProperties>
   </PropertyGroup>
 
   <ItemGroup>
@@ -80,6 +81,17 @@
   <!-- Its check that every assembly is in that folder names the old ProGPU files; the Forms ones are checked by the
        references themselves. Defined after the project's own target, so this definition wins. -->
   <Target Name="_ValidateCanonicalWinFormsAssemblyClosure" Condition="'$(MSBuildProjectName)' == 'WindowsFormsIntegration'" />
+
+  <!-- LibreWPF does not embed the generated sources of projects with XAML (EmbedUntrackedSources is off there, see
+       WpfArcadeSdk's Pbt.targets): the #line directives in the .g.cs files name XAML files by paths that do not exist, and
+       the compiler would look for those files to embed them. The other generated files have no such directives: put them
+       in the symbols, where they are the only copy a debugger can find. -->
+  <Target Name="_OpenAvalonEmbedGeneratedSources" BeforeTargets="CoreCompile" DependsOnTargets="GenerateExtendedAssemblyInfo" Condition="'$(EmbedUntrackedSources)' == 'false' And '$(ArtifactsDir)' != ''">
+    <ItemGroup>
+      <_OpenAvalonGeneratedSource Include="@(Compile->'%(FullPath)')" Condition="$([System.String]::Copy('%(Compile.FullPath)').StartsWith('$(ArtifactsDir)')) And !$([System.String]::Copy('%(Compile.Filename)').EndsWith('.g'))" />
+      <EmbeddedFiles Include="@(_OpenAvalonGeneratedSource)" />
+    </ItemGroup>
+  </Target>
 
   <!-- Friend grants that named an old host assembly now name the OpenAvalon assembly holding it. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'PresentationCore' And $(MSBuildProjectDirectory.Replace('\', '/').Contains('/Microsoft.DotNet.Wpf/src/PresentationCore'))">

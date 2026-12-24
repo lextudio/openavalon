@@ -5,14 +5,15 @@
     LibreWinForms.Platform, and ProGPU's System.Drawing.Common and SkiaSharp) from the pinned LibreWinForms sources
     against the OpenAvalon assemblies, the way OpenAvalon.Wpf.Compatibility builds WPF: LibreWinForms' projects are not
     edited, only driven with global properties. They are the properties LibreWinForms' own package build uses for its
-    canonical payload (packaging/LibreWinForms.System.Windows.Forms), plus ArtifactsDir and the redirect targets.
+    canonical payload (packaging/LibreWinForms.System.Windows.Forms), plus ArtifactsDir, the redirect targets and
+    DebugType: Arcade embeds the symbols of every build that is not official, and ours ship in .snupkg packages.
   -->
   <PropertyGroup>
     <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <_OpenAvalonRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))</_OpenAvalonRoot>
     <_FormsRoot>$(_OpenAvalonRoot)LibreWPF/external/LibreWinForms/</_FormsRoot>
     <OpenAvalonWinFormsArtifactsDir Condition="'$(OpenAvalonWinFormsArtifactsDir)' == ''">$(_OpenAvalonRoot)artifacts/winforms/</OpenAvalonWinFormsArtifactsDir>
-    <_DriveProperties>Configuration=$(Configuration);NetCurrent=net10.0;LibreWinFormsPortableSupportPackageVersion=10.0.11;SystemCodeDomPackageVersion=10.0.11;LibreWinFormsReferenceMode=Project;LibreWinFormsUseProGpuSystemDrawing=true;ArtifactsDir=$(OpenAvalonWinFormsArtifactsDir);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../build/OpenAvalon.CompatibilityRedirect.targets</_DriveProperties>
+    <_DriveProperties>DebugType=portable;Configuration=$(Configuration);NetCurrent=net10.0;LibreWinFormsPortableSupportPackageVersion=10.0.11;SystemCodeDomPackageVersion=10.0.11;LibreWinFormsReferenceMode=Project;LibreWinFormsUseProGpuSystemDrawing=true;ArtifactsDir=$(OpenAvalonWinFormsArtifactsDir);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../build/OpenAvalon.CompatibilityRedirect.targets</_DriveProperties>
   </PropertyGroup>
 
   <ItemGroup>

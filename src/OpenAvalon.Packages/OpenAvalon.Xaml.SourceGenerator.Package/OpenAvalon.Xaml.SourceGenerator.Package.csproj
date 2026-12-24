@@ -10,8 +10,8 @@
     <_Xsg>$(OpenAvalonRoot)src/OpenAvalon.Xaml.SourceGenerator/bin/$(OpenAvalonConfiguration)/netstandard2.0/</_Xsg>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="$(_Xsg)LibreWPF.Xaml.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" />
-    <None Include="$(_Xsg)LibreWPF.Xaml.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/vb/" />
+    <None Include="$(_Xsg)LibreWPF.Xaml.SourceGenerator.dll;$(_Xsg)LibreWPF.Xaml.SourceGenerator.pdb" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    <None Include="$(_Xsg)LibreWPF.Xaml.SourceGenerator.dll;$(_Xsg)LibreWPF.Xaml.SourceGenerator.pdb" Pack="true" PackagePath="analyzers/dotnet/vb/" />
     <ProjectReference Include="../../OpenAvalon.Xaml.SourceGenerator/OpenAvalon.Xaml.SourceGenerator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 </Project>

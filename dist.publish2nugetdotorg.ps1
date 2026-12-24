@@ -1,21 +1,22 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-    Signs the OpenAvalon packages a publish run put on GitHub Packages and pushes them to nuget.org.
+    Signs the OpenAvalon packages and symbol packages of a publish run and pushes them to nuget.org.
 
 .DESCRIPTION
     Nothing is built here. The script
-      1. downloads the packages of one publish run from lextudio GitHub Packages,
+      1. downloads the .nupkg and .snupkg files of one publish run from its artifact openavalon-feed (GitHub Packages keeps
+         no symbol packages; the artifact is kept for 90 days, and those of the runs before 218 have no .snupkg),
       2. author-signs copies of them with the code signing certificate in CurrentUser\My,
       3. checks that signing added the signature and changed nothing else,
       4. checks that every dependency is on nuget.org,
-      5. with -Push, pushes them to nuget.org, OpenAvalon.Sdk last.
+      5. with -Push, pushes them to nuget.org, each symbol package after its package, OpenAvalon.Sdk last.
 
     Without -Push it stops after step 4. A nuget.org version cannot be replaced or deleted, only unlisted.
     Running it again is safe: packages already signed from the same bits are reused, and packages already
     on nuget.org are skipped.
 
-    Downloading needs the GitHub CLI with read:packages (gh auth refresh -h github.com -s read:packages).
+    Downloading needs the GitHub CLI, signed in (gh auth login).
     Pushing uses NUGET_API_KEY, else the key stored with nuget setapikey (as Obfuscar does), else asks for one. The first push of a new package id needs a key
     that may push new packages.
 
@@ -27,12 +28,12 @@
     ./dist.publish2nugetdotorg.ps1 -Run 188 -Push
     Does the same, then pushes to nuget.org.
 #>
-[CmdletBinding(DefaultParameterSetName = 'Run')]
+[CmdletBinding()]
 param(
     # Run number of "Publish LibreWPF GitHub Packages" (the 188 in 12.0.0-preview.188).
-    [Parameter(Mandatory, ParameterSetName = 'Run')] [int]$Run,
+    [Parameter(Mandatory)] [int]$Run,
     # The full package version, once it is no longer 12.0.0-preview.<run>.
-    [Parameter(Mandatory, ParameterSetName = 'Version')] [string]$Version,
+    [string]$Version = "12.0.0-preview.$Run",
     # Common name of the signing certificate; needed only when CurrentUser\My holds more than one valid one.
     [string]$CertificateSubject,
     # Download and check only; needs no certificate.
@@ -45,7 +46,6 @@ $PSNativeCommandUseErrorActionPreference = $false
 $ProgressPreference = 'SilentlyContinue'
 
 if ($SkipSign -and $Push) { throw '-SkipSign and -Push exclude each other: only signed packages are pushed.' }
-if ($Run) { $Version = "12.0.0-preview.$Run" }
 
 # In push order: a package comes after the ones it depends on, and the SDK, which references them all, comes last.
 # Keep in step with tools/publish-openavalon-packages.sh.
@@ -53,13 +53,17 @@ $packageIds = @(
     'OpenAvalon.Runtime', 'OpenAvalon.Wpf', 'OpenAvalon.WinForms', 'OpenAvalon.WindowsFormsIntegration',
     'OpenAvalon.Xaml.SourceGenerator', 'OpenAvalon.iOS', 'OpenAvalon.Android', 'OpenAvalon.Browser', 'OpenAvalon.Sdk'
 )
+# Native libraries only: no symbol package.
+$nativeOnly = @('OpenAvalon.iOS', 'OpenAvalon.Android')
+$files = @(foreach ($id in $packageIds) {
+    "$id.$Version.nupkg"
+    if ($id -notin $nativeOnly) { "$id.$Version.snupkg" }
+})
 $timestamper = 'http://timestamp.digicert.com'
 $nugetOrg = 'https://api.nuget.org/v3/index.json'
 $root = Join-Path $PSScriptRoot "artifacts/nugetdotorg/$Version"
 $unsignedDir = Join-Path $root 'unsigned'
 $signedDir = Join-Path $root 'signed'
-
-function Get-PackagePath([string]$Directory, [string]$Id) { Join-Path $Directory "$Id.$Version.nupkg" }
 
 function Read-Manifest([string]$Path) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
@@ -101,38 +105,33 @@ function Test-OnNuGetOrg([string]$Id, [string]$PackageVersion) {
 }
 
 # --- 1. Download --------------------------------------------------------------------------------------------------
-Write-Host "Downloading $($packageIds.Count) packages at $Version from GitHub Packages."
-$login = gh api user --jq .login
-if ($LASTEXITCODE -ne 0) { throw 'The GitHub CLI is not signed in: run gh auth login.' }
-$token = gh auth token --hostname github.com
-if ($LASTEXITCODE -ne 0) { throw 'The GitHub CLI has no token for github.com.' }
-# The credential stays in this process; PowerShell does not send it on to the storage host GitHub redirects to.
-$headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${login}:$token")) }
+$workflow = 'publish-librewpf-github-packages.yml'
+$runs = gh run list --repo lextudio/openavalon --workflow $workflow --limit 200 --json number,databaseId,conclusion,headSha
+if ($LASTEXITCODE -ne 0) { throw 'The GitHub CLI could not list the publish runs: is it signed in (gh auth login)?' }
+$publishRun = $runs | ConvertFrom-Json | Where-Object number -eq $Run
+if (-not $publishRun) { throw "Run #$Run is not among the last 200 runs of $workflow." }
+if ($publishRun.conclusion -ne 'success') { throw "Run #$Run did not succeed: '$($publishRun.conclusion)'." }
 
 # Always a fresh download: re-running a publish run replaces its packages under the same version.
 if (Test-Path -LiteralPath $unsignedDir) { Remove-Item -LiteralPath $unsignedDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $unsignedDir, $signedDir | Out-Null
+Write-Host "Downloading $($files.Count) packages at $Version from run #$Run."
+gh run download $publishRun.databaseId --repo lextudio/openavalon --name openavalon-feed --dir $unsignedDir
+if ($LASTEXITCODE -ne 0) { throw "Could not download the artifact openavalon-feed of run #$Run (it is kept for 90 days)." }
+$difference = Compare-Object $files @(Get-ChildItem -LiteralPath $unsignedDir -File -Recurse | ForEach-Object Name)
+if ($difference) { throw "The artifact does not hold the expected files: $(($difference | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ', ')." }
 
-$commits = @()
+$commits = @($publishRun.headSha)
 $dependencies = @()
-foreach ($id in $packageIds) {
-    $path = Get-PackagePath $unsignedDir $id
-    $name = $id.ToLowerInvariant()
-    $file = $Version.ToLowerInvariant()
-    try {
-        Invoke-WebRequest "https://nuget.pkg.github.com/lextudio/download/$name/$file/$name.$file.nupkg" -Headers $headers `
-            -OutFile $path -MaximumRetryCount 3 -RetryIntervalSec 3
-    } catch {
-        throw "Could not download $id $Version from GitHub Packages: $($_.Exception.Message) Did the publish run succeed, and does the gh token have read:packages?"
-    }
+foreach ($file in $files) {
+    $path = Join-Path $unsignedDir $file
     $manifest = Read-Manifest $path
-    if ($manifest.id -ne $id -or $manifest.version -ne $Version) { throw "$path contains $($manifest.id) $($manifest.version)." }
+    if ("$($manifest.id).$($manifest.version)" -ne [IO.Path]::GetFileNameWithoutExtension($file)) { throw "$path contains $($manifest.id) $($manifest.version)." }
     $commits += $manifest.repository.commit
     $dependencies += $manifest.SelectNodes("//*[local-name()='dependency']") |
         ForEach-Object { [pscustomobject]@{ Id = $_.id; Version = $_.version.Trim('[', ']', '(', ')').Split(',')[0].Trim() } }
-    Write-Host ("  {0} ({1:n1} MB)" -f $id, ((Get-Item -LiteralPath $path).Length / 1MB))
+    Write-Host ("  {0} ({1:n1} MB)" -f $file, ((Get-Item -LiteralPath $path).Length / 1MB))
 }
-$token = $headers = $null
 
 $commits = @($commits | Sort-Object -Unique)
 if ($commits.Count -ne 1) { throw "The packages come from different commits: $($commits -join ', ')." }
@@ -164,27 +163,27 @@ $certificate = $certificates | Sort-Object NotAfter -Descending | Select-Object 
 $fingerprint = $certificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
 Write-Host "Signing with $($certificate.Subject), valid until $($certificate.NotAfter.ToString('yyyy-MM-dd'))."
 
-$toSign = @(foreach ($id in $packageIds) {
-    $signed = Get-PackagePath $signedDir $id
+$toSign = @(foreach ($file in $files) {
+    $signed = Join-Path $signedDir $file
     if ((Test-Path -LiteralPath $signed) -and (Test-Signature $signed $fingerprint) -and
-        (Test-SameContent (Get-PackagePath $unsignedDir $id) $signed)) {
-        Write-Host "  $id is already signed."
+        (Test-SameContent (Join-Path $unsignedDir $file) $signed)) {
+        Write-Host "  $file is already signed."
     } else {
         Remove-Item -LiteralPath $signed -Force -ErrorAction Ignore
-        $id
+        $file
     }
 })
 if ($toSign) {
     # One process signs them all: a hardware token asks for its PIN per process, not per package.
-    $paths = @($toSign | ForEach-Object { Get-PackagePath $unsignedDir $_ })
+    $paths = @($toSign | ForEach-Object { Join-Path $unsignedDir $_ })
     & dotnet nuget sign @paths --output $signedDir --certificate-fingerprint $fingerprint --timestamper $timestamper | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Signing failed. Run the same command again to continue: packages already signed are reused.' }
 }
-foreach ($id in $toSign) {
-    $signed = Get-PackagePath $signedDir $id
+foreach ($file in $toSign) {
+    $signed = Join-Path $signedDir $file
     if (-not (Test-Signature $signed $fingerprint)) { throw "The signature of $signed does not verify:`n$verifyOutput" }
-    if (-not (Test-SameContent (Get-PackagePath $unsignedDir $id) $signed)) { throw "Signing changed the contents of $id." }
-    Write-Host "  $id signed and verified."
+    if (-not (Test-SameContent (Join-Path $unsignedDir $file) $signed)) { throw "Signing changed the contents of $file." }
+    Write-Host "  $file signed and verified."
 }
 Write-Host "Signed packages: $signedDir"
 
@@ -205,12 +204,14 @@ try {
         $env:NUGET_API_KEY = Read-Host 'nuget.org API key' -MaskInput
         if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) { throw 'No nuget.org API key.' }
     }
-    foreach ($id in $packageIds) {
-        Write-Host "Pushing $id $Version"
-        & dotnet nuget push (Get-PackagePath $signedDir $id) --source $nugetOrg --skip-duplicate --timeout 1800 | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "Pushing $id failed. Run the same command again to continue: packages already pushed are skipped." }
+    foreach ($file in $files) {
+        Write-Host "Pushing $file"
+        # --no-symbols: the symbol package is pushed by its own turn, so a failure names the file that failed.
+        $noSymbols = $file.EndsWith('.nupkg') ? @('--no-symbols') : @()
+        & dotnet nuget push (Join-Path $signedDir $file) --source $nugetOrg --skip-duplicate --timeout 1800 @noSymbols | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Pushing $file failed. Run the same command again to continue: packages already pushed are skipped." }
     }
 } finally {
     if ($askedForKey) { Remove-Item Env:NUGET_API_KEY -ErrorAction Ignore }
 }
-Write-Host "Pushed $($packageIds.Count) packages at $Version. nuget.org validates them before they are listed."
+Write-Host "Pushed $($files.Count) packages at $Version. nuget.org validates them before they are listed."

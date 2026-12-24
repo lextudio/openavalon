@@ -1137,6 +1137,8 @@ jobs:
             -nodeReuse:false -v:m
           ls artifacts/openavalon-feed
           ./tools/check-package-metadata.sh artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }}
+          # Every assembly of ours has its symbols in the .snupkg beside its package, linked to sources that exist.
+          pwsh ./tools/check-symbols.ps1 artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }}
           # Packing takes the shims it finds: a missing one would go unnoticed until an application calls it.
           listing="$(unzip -Z1 artifacts/openavalon-feed/OpenAvalon.Runtime.12.0.0-preview.${{ github.run_number }}.nupkg)"
           for shim in osx-arm64/native/kernel32.dll linux-x64/native/kernel32.dll.so linux-arm64/native/kernel32.dll.so; do
@@ -1162,9 +1164,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: openavalon-feed
-          path: artifacts/openavalon-feed/*.nupkg
+          # GitHub Packages keeps no .snupkg: dist.publish2nugetdotorg.ps1 takes both kinds from this artifact.
+          path: |
+            artifacts/openavalon-feed/*.nupkg
+            artifacts/openavalon-feed/*.snupkg
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   # The packages are built on macOS, so nothing before this job shows that they run on Windows. Open the sample's window
   # there from this run's packages: a missing native library (WPF's own or ProGPU's) fails here, before publishing.

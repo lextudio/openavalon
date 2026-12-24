@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <None Include="$(_Wfi)WindowsFormsIntegration.dll" Pack="true" PackagePath="lib/net10.0/" />
-    <None Include="$(_Wfi)WindowsFormsIntegration.pdb" Pack="true" PackagePath="lib/net10.0/" Condition="Exists('$(_Wfi)WindowsFormsIntegration.pdb')" />
+    <None Include="$(_Wfi)WindowsFormsIntegration.pdb" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="$(_WfiRef)WindowsFormsIntegration.dll" Pack="true" PackagePath="ref/net10.0/" />
   </ItemGroup>
 

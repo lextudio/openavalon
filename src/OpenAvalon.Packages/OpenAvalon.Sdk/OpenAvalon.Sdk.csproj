@@ -17,7 +17,7 @@
     <None Include="$(OpenAvalonRoot)src/OpenAvalon.Sdk/Sdk/*" Pack="true" PackagePath="Sdk/" />
     <None Include="$(OpenAvalonRoot)src/OpenAvalon.Sdk/targets/*" Pack="true" PackagePath="targets/" />
     <None Include="$(OpenAvalonRoot)src/OpenAvalon.Sdk/targets/heads/**/*" Pack="true" PackagePath="targets/heads/" />
-    <None Include="$(_Pbt)PresentationBuildTasks.dll;$(_Pbt)PresentationBuildTasks.deps.json;$(_Pbt)PresentationBuildTasks.dll.config"
+    <None Include="$(_Pbt)PresentationBuildTasks.dll;$(_Pbt)PresentationBuildTasks.pdb;$(_Pbt)PresentationBuildTasks.deps.json;$(_Pbt)PresentationBuildTasks.dll.config"
           Pack="true" PackagePath="tools/net10.0/" />
   </ItemGroup>
 
@@ -33,7 +33,7 @@
       <_PbtSatellite Include="$(_Pbt)**/PresentationBuildTasks.resources.dll" />
       <None Include="@(_PbtSatellite)" Pack="true" PackagePath="tools/net10.0/" />
       <!-- The XSG tool for F# projects (targets/OpenAvalon.Xsg.FSharp.targets runs it), with its Roslyn assemblies. -->
-      <_XsgFSharpToolFile Include="$(_XsgFSharpTool)**/*" Exclude="$(_XsgFSharpTool)**/*.pdb" />
+      <_XsgFSharpToolFile Include="$(_XsgFSharpTool)**/*" />
       <None Include="@(_XsgFSharpToolFile)" Pack="true" PackagePath="tools/xsg-fsharp/" />
     </ItemGroup>
   </Target>

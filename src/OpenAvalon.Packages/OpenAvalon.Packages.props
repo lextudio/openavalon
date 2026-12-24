@@ -18,6 +18,10 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>https://github.com/lextudio/openavalon/commits/main</PackageReleaseNotes>
     <PackageTags>openavalon;wpf;winforms;xaml;ui;desktop;cross-platform;windows;macos;linux;dotnet</PackageTags>
+    <!-- Every .pdb packed goes to a .snupkg beside the package, at the path of its assembly; tools/check-symbols.ps1 checks
+         them. A package without assemblies turns this off: nuget.org refuses an empty symbol package. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <!-- The configuration of the assemblies packed: the one the referenced projects are built in. -->
     <OpenAvalonConfiguration Condition="'$(OpenAvalonConfiguration)' == ''">$(Configuration)</OpenAvalonConfiguration>
     <OpenAvalonWpfArtifactsDir Condition="'$(OpenAvalonWpfArtifactsDir)' == ''">$(OpenAvalonRoot)artifacts/wpf/</OpenAvalonWpfArtifactsDir>
@@ -31,6 +35,10 @@
     <None Include="$(ProGpuRoot)LICENSE" Pack="true" PackagePath="notices/ProGPU/" Visible="false" />
     <None Include="$(OpenAvalonRoot)LibreWPF/external/PrintingTools/LICENSE" Pack="true" PackagePath="notices/PrintingTools/" Visible="false" />
   </ItemGroup>
+  <!-- NuGet copies a .pdb packed as a file into both packages; the symbols belong in the .snupkg only. -->
+  <Target Name="_OpenAvalonMoveSymbolsOut" AfterTargets="Pack" Condition="'$(IncludeSymbols)' == 'true' And !$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="zip -q -d &quot;$(PackageOutputPath)$(PackageId).$(PackageVersion).nupkg&quot; &quot;*.pdb&quot;" />
+  </Target>
   <!-- readme/<package id>.md, with this version in place of {VERSION}. -->
   <Target Name="_OpenAvalonPackReadme" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>

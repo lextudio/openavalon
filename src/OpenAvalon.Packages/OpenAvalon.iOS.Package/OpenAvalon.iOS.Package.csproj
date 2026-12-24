@@ -7,6 +7,8 @@
        link settings in buildTransitive/OpenAvalon.iOS.targets. Device (ios-arm64) and Apple-silicon simulator slices. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Native libraries only. -->
+    <IncludeSymbols>false</IncludeSymbols>
     <PackageId>OpenAvalon.iOS</PackageId>
     <PackageTags>$(PackageTags);ios;mobile</PackageTags>
     <Description>OpenAvalon for iOS heads: ProGPU's native engine and the Dawn WebGPU provider (device and simulator).</Description>

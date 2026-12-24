@@ -19,7 +19,7 @@
     <_FormsImpl Include="System.Windows.Forms.Design" Dir="$(_Forms)bin/System.Windows.Forms.Design/$(_FormsC)" />
     <_FormsImpl Include="Microsoft.VisualBasic.Forms" Dir="$(_Forms)bin/Microsoft.VisualBasic.Forms/$(_FormsC)" />
     <_FormsImpl Include="Microsoft.VisualBasic" Dir="$(_Forms)bin/Microsoft.VisualBasic.Facade/$(_FormsC)" />
-    <None Include="@(_FormsImpl->'%(Dir)%(Identity).dll')" Pack="true" PackagePath="lib/net10.0/" />
+    <None Include="@(_FormsImpl->'%(Dir)%(Identity).dll');@(_FormsImpl->'%(Dir)%(Identity).pdb')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="$(_Own)OpenAvalon.WinForms.dll;$(_Own)OpenAvalon.WinForms.pdb;$(_WebView2).dll;$(_WebView2).pdb" Pack="true" PackagePath="lib/net10.0/" />
 
     <!-- The compile surface: the public Forms and drawing assemblies, and the host for the SDK's startup code.

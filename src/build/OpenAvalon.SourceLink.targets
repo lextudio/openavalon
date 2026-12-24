@@ -1,0 +1,39 @@
+<Project>
+  <!--
+    Source Link for every repository the OpenAvalon assemblies are compiled from. The SDK finds the repository a project
+    lies in and its direct submodules only, so a file of ProGPU, LibreWinForms or PrintingTools compiled by an OpenAvalon
+    project was linked to a path that does not exist in LibreWPF, and a file of openavalon compiled by a LibreWPF project
+    to none. This adds the missing roots, each with the commit that is checked out.
+    Imported by src/Directory.Build.targets and by OpenAvalon.CompatibilityRedirect.targets; a project may get both.
+  -->
+  <PropertyGroup>
+    <_OpenAvalonRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../..'))</_OpenAvalonRepositoryRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <_OpenAvalonSourceRoot Include="$(_OpenAvalonRepositoryRoot)" Repository="lextudio/openavalon" />
+    <_OpenAvalonSourceRoot Include="$(_OpenAvalonRepositoryRoot)LibreWPF/" Repository="lextudio/LibreWPF" />
+    <_OpenAvalonSourceRoot Include="$(_OpenAvalonRepositoryRoot)LibreWPF/external/ProGPU/" Repository="lextudio/ProGPU" />
+    <_OpenAvalonSourceRoot Include="$(_OpenAvalonRepositoryRoot)LibreWPF/external/LibreWinForms/" Repository="lextudio/librewinforms" />
+    <_OpenAvalonSourceRoot Include="$(_OpenAvalonRepositoryRoot)LibreWPF/external/PrintingTools/" Repository="lextudio/PrintingTools" />
+    <!-- The XAML parser of the source generator. -->
+    <_OpenAvalonSourceRoot Include="$(_OpenAvalonRepositoryRoot)LibreWPF/external/ProGPU/external/microsoft-ui-xaml/" Repository="wieslawsoltes/microsoft-ui-xaml" />
+  </ItemGroup>
+  <!-- Runs once per root (Outputs batches the target), after the SDK has added the ones it finds. -->
+  <Target Name="_OpenAvalonAddSourceRoots" BeforeTargets="InitializeSourceRootMappedPaths;GenerateSourceLinkFile"
+          DependsOnTargets="InitializeSourceControlInformation" Outputs="%(_OpenAvalonSourceRoot.Identity)"
+          Condition="'$(EnableSourceLink)' != 'false' And '$(EnableSourceControlManagerQueries)' != 'false'">
+    <PropertyGroup>
+      <_OpenAvalonRoot1>@(_OpenAvalonSourceRoot)</_OpenAvalonRoot1>
+      <_OpenAvalonRootCommit />
+      <_OpenAvalonRootKnown />
+      <_OpenAvalonRootKnown Condition="'%(SourceRoot.Identity)' == '$(_OpenAvalonRoot1)'">true</_OpenAvalonRootKnown>
+    </PropertyGroup>
+    <Exec Command="git -C &quot;$(_OpenAvalonRoot1).&quot; rev-parse HEAD" Condition="'$(_OpenAvalonRootKnown)' == '' And Exists('$(_OpenAvalonRoot1).git')"
+          ConsoleToMSBuild="true" StandardOutputImportance="low" EchoOff="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_OpenAvalonRootCommit" />
+    </Exec>
+    <ItemGroup Condition="'$(_OpenAvalonRootCommit)' != ''">
+      <SourceRoot Include="$(_OpenAvalonRoot1)" SourceLinkUrl="https://raw.githubusercontent.com/%(_OpenAvalonSourceRoot.Repository)/$(_OpenAvalonRootCommit)/*" />
+    </ItemGroup>
+  </Target>
+</Project>

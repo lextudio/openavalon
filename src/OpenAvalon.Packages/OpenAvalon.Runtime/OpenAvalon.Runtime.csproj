@@ -28,7 +28,7 @@
          first). System.Private.Windows.Core is 11.0.0.0 there, which satisfies the 10.0.0.0 the WPF assemblies ask for;
          both stay out of this package's ref/ folder, so a WPF app does not compile against them (Accessibility's namespace
          would shadow consumer types); OpenAvalon.WinForms lists them for Forms apps, whose public API uses them. -->
-    <None Include="$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/System.Private.Windows.Core.dll;$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/Accessibility.dll"
+    <None Include="$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/System.Private.Windows.Core.dll;$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/System.Private.Windows.Core.pdb;$(OpenAvalonWinFormsArtifactsDir)bin/System.Windows.Forms/$(OpenAvalonConfiguration)/net10.0/Accessibility.dll"
           Pack="true" PackagePath="lib/net10.0/" />
   </ItemGroup>
 

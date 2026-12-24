@@ -34,6 +34,10 @@
     <RepositoryUrl>https://github.com/lextudio/openavalon</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <IsPackable>false</IsPackable>
+    <!-- The symbols ship in .snupkg packages: portable, with the generated sources inside and Source Link for the rest
+         (build/OpenAvalon.SourceLink.targets). -->
+    <DebugType>portable</DebugType>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)OpenAvalon.snk</AssemblyOriginatorKeyFile>

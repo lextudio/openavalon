@@ -7,6 +7,8 @@
        libraries of OpenAvalon.Runtime (OpenAvalonNativePackageVersion). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Native libraries only. -->
+    <IncludeSymbols>false</IncludeSymbols>
     <PackageId>OpenAvalon.Android</PackageId>
     <PackageTags>$(PackageTags);android;mobile</PackageTags>
     <Description>OpenAvalon for Android heads: ProGPU's native engine and the Dawn WebGPU provider (arm64, x64).</Description>
