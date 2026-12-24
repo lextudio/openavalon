@@ -59,7 +59,16 @@ for name in "$@"; do
   if [[ -z "${project}" && -f "${wpf_root}/external/ProGPU/src/${name}/${name}.csproj" ]]; then
     project="external/ProGPU/src/${name}/${name}.csproj"
   fi
-  [[ -n "${project}" ]] || { echo "No LibreWPF or ProGPU project found for ${name}." >&2; exit 1; }
+  # The OpenAvalon.* assemblies (OpenAvalon.Wpf, ...) are compiled in this repository from the same sources.
+  if [[ -z "${project}" && -f "${repo_root}/src/${name}/${name}.csproj" ]]; then
+    echo "== Building src/${name}/${name}.csproj =="
+    # Into a folder of its own: the project's bin may hold what another build is using.
+    overlay_out="$(mktemp -d)"
+    "${OPENAVALON_DOTNET:-dotnet}" build "${repo_root}/src/${name}/${name}.csproj" -c Release -v:minimal \
+      "-p:OutDir=${overlay_out}/"
+    built="${overlay_out}/${name}.dll"
+  else
+  [[ -n "${project}" ]] || { echo "No LibreWPF, ProGPU or OpenAvalon project found for ${name}." >&2; exit 1; }
 
   echo "== Building ${project} =="
   # The same switches dist.local.sh's local-feed lane uses for the validation graph.
@@ -68,6 +77,7 @@ for name in "$@"; do
   # The WPF assemblies build into artifacts/bin; the ProGPU ones into their project's own bin.
   built="${wpf_root}/artifacts/bin/${name}/Release/net10.0/${name}.dll"
   [[ -f "${built}" ]] || built="${wpf_root}/$(dirname "${project}")/bin/Release/net10.0/${name}.dll"
+  fi
   [[ -f "${built}" ]] || { echo "The build did not produce ${name}.dll in artifacts/bin or the project's bin." >&2; exit 1; }
 
   # A wrong-architecture managed assembly fails to load rather than falling back to JIT.
@@ -81,4 +91,6 @@ for name in "$@"; do
   [[ -e "${backup_dir}/${name}.dll" ]] || cp -p "${target}" "${backup_dir}/${name}.dll"
   cp -f "${built}" "${target}"
   echo "overlaid ${name}.dll (restore with: $0 --restore ${bin_dir})"
+  [[ -z "${overlay_out:-}" ]] || rm -rf "${overlay_out}"
+  overlay_out=""
 done
