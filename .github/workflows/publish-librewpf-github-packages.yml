@@ -609,10 +609,18 @@ jobs:
             11.0.101
             10.0.x
           architecture: arm64
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
+      # The image carries it; setup-java asks Adoptium's server first, which was offline when 216 was to be published.
+      - name: Select the preinstalled JDK 17
+        shell: bash
+        run: |
+          jdk="${JAVA_HOME_17_arm64:-}"
+          if [[ -z "${jdk}" || ! -x "${jdk}/bin/javac" ]]; then
+            echo "The runner image has no JDK 17 (JAVA_HOME_17_arm64)." >&2
+            exit 1
+          fi
+          echo "JAVA_HOME=${jdk}" >> "${GITHUB_ENV}"
+          echo "${jdk}/bin" >> "${GITHUB_PATH}"
+          "${jdk}/bin/java" -version
       - name: Install Apple and Android workloads
         shell: bash
         run: dotnet workload install android ios macos
