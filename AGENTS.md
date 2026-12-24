@@ -40,7 +40,7 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
 - Every fork (ProGPU, LibreWinForms, LibreWPF, PrintingTools, all under lextudio) syncs and publishes only from its
   `openavalon` branch; every pinned commit must be on that branch, and the preflight enforces it. `main` and the
   `upstream` remotes are only for pulling upstream changes in; LibreWPF/LibreWinForms are maintained here, not
-  through upstream PR branches. ProGPU's pre-preview.70 `openavalon` tip is kept as tag `archive/openavalon-pre-preview70`.
+  through upstream PR branches. ProGPU's pre-preview.70 `openavalon` tip is kept as tag `archive/openavalon-pre-preview70`, its pre-preview.72 tip as `archive/openavalon-pre-preview72`.
 - Use `/usr/local/share/dotnet`, never Homebrew dotnet. Commit only through the review flow
   (skill `commit-review-flow`).
 - Never delete the global NuGet cache to "fix" a restore/build mismatch; first verify the local source, package
@@ -56,9 +56,9 @@ These fork commits were examined on 2026-12-08 and are **not** to be sent as pul
 
 | Fork commit | Why there is no pull request | Correct handling |
 |---|---|---|
-| `4bc96e3dd` relax the Cocoa popup `styleMask` identity check | The maintainer closed wieslawsoltes/ProGPU#401: the guard must stay strict; LibreWPF's `ApplySquareCorners` was clearing the nonactivating-panel bit. | Root cause is fixed in LibreWPF `b99c00f0a`. The fork commit is redundant: drop it at the next ProGPU rebase, after confirming that a Popup and a ContextMenu open on macOS with the strict check. |
+| `4bc96e3dd` relax the Cocoa popup `styleMask` identity check | The maintainer closed wieslawsoltes/ProGPU#401: the guard must stay strict; LibreWPF's `ApplySquareCorners` was clearing the nonactivating-panel bit. | Root cause is fixed in LibreWPF `b99c00f0a`. The strict check is back in the fork (ProGPU `31242ec0f`). |
 | `ede91f90e` keep rendering when `PathAtlas` cannot hold the live path set | Upstream fails on purpose: its tests assert the exception (`CompositorFailsExplicitlyWhenSingleArbitraryPathExceedsAtlas` and two `ResetForRenderRetry` cases), and the patch rewrites them. | Keep it in the fork as a safety net; a WPF host must not die on atlas pressure. The limit that was hit was ours: LibreWPF's `WpfPortableNativePopupHost` created its compositor with `PathAtlasSize = 1024` (default 4096), and a drop-down showing 15 rows of a 330x60 vector shape at scale 2 overflowed it. LibreWPF `8aa7a9823` uses the compositor default. No upstream issue or pull request (decided 2026-12-08): reconsider only if a real case overflows the default 4096. |
-| `254f1ca2f` compile the private EDIT ICU as UTF-8 under MSVC | Only an MSVC build of the ICU target needs it. Upstream and `dist.local.sh` build that target with ClangCL; the MSVC compatibility job builds without ICU. | Dead in every lane we run: drop it at the next ProGPU rebase. |
+| `254f1ca2f` compile the private EDIT ICU as UTF-8 under MSVC | Only an MSVC build of the ICU target needs it. Upstream and `dist.local.sh` build that target with ClangCL; the MSVC compatibility job builds without ICU. | Dead in every lane we run, and removed (ProGPU `31242ec0f`). |
 
 Sent on 2026-12-08, one fix each: wieslawsoltes/ProGPU#533, #534, #535 and #536. A fork commit whose pull
 request merges drops out at the next upstream sync.
