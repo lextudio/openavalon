@@ -931,6 +931,9 @@ jobs:
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/build-dotnet-wasm/progpu_native.a
           if-no-files-found: error
           retention-days: 7
+      # Here because this job has the wasm-tools workload. It does not use the engine.
+      - name: Test that waiting calls of a page keep the runtime's stack intact
+        run: tests/PageWait/test.sh
 
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
   # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native

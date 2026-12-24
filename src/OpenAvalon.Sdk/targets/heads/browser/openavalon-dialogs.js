@@ -5,6 +5,9 @@
 // The runtime does not know about it, and it has one stack in linear memory. Two rules keep that stack intact:
 // - while a call waits, nothing may move the stack pointer above the waiting call's frames;
 // - waiting calls go on in the reverse order they stopped in (a dialog over a dialog ends first).
+// A call goes on in a microtask after its promise is resolved. A microtask that was queued earlier could enter the runtime before
+// that and wait too, above the call that then goes on. So the promise is only resolved in a task of its own, where none is queued.
+// Breaking the rule overwrites the runtime's memory (tests/PageWait).
 const supported = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 const waiting = [];   // { sp, ready, resume }, the innermost last
 let runtime = null;   // the runtime's own exports
@@ -27,6 +30,10 @@ const waitForFrame = () => new Promise(resolve => {
   requestAnimationFrame(() => { call.ready = true; resumeInnermost(); });
 });
 
+const nextTask = new MessageChannel();
+nextTask.port1.onmessage = resumeInnermost;
+
+// In a task of its own: an animation frame or a message.
 function resumeInnermost() {
   const call = waiting.at(-1);
   if (call?.ready) { call.ready = false; call.resume(); }
@@ -40,7 +47,7 @@ function wrapExports(real) {
   for (const name of entries) {
     const enter = WebAssembly.promising(real[name]);
     all[name] = (...args) => {
-      enter(...args).then(resumeInnermost, error => console.error(`[OpenAvalon] ${name}: ${error?.stack || error}`));
+      enter(...args).then(() => { if (waiting.length) nextTask.port2.postMessage(null); }, error => console.error(`[OpenAvalon] ${name}: ${error?.stack || error}`));
     };
     Object.defineProperty(all[name], 'length', { value: real[name].length }); // the runtime checks it
   }

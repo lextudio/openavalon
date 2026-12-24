@@ -54,6 +54,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)heads/OpenAvalon.FileDialogs.Browser.cs" Link="OpenAvalon/OpenAvalon.FileDialogs.Browser.cs" Visible="false" />
     <Content Include="$(MSBuildThisFileDirectory)heads/browser/openavalon-files.js" Link="wwwroot/openavalon-files.js" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <NativeFileReference Include="$(MSBuildThisFileDirectory)heads/browser/openavalon_wait.c" />
+    <!-- The interpreter tells the garbage collector exactly which slots of its stack hold references. In pages compiled ahead of time
+         that walk did not end in 7 to 8 of 30 new pages of a large application (.NET 11.0.1, cause unknown); with this option the
+         collector looks at every slot. No cost was measured. An application's own value of the variable wins. -->
+    <WasmEnvironmentVariable Include="MONO_INTERPRETER_OPTIONS" Exclude="@(WasmEnvironmentVariable)" Value="-precise" />
     <!-- WPF loads a theme by assembly name at run time, which the trimmer cannot see: without these a published page is black.
          Aero2 is the default theme, Fluent the one of ThemeMode. LibreWpfXsgRootThemes=false leaves it to the app, as on a phone. -->
     <TrimmerRootAssembly Include="PresentationFramework.Aero2;PresentationFramework.Fluent" RootMode="All" Condition="'$(LibreWpfXsgRootThemes)' != 'false'" />
