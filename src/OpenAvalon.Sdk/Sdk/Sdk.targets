@@ -50,6 +50,15 @@
     <PackageReference Include="OpenAvalon.WindowsFormsIntegration" VersionOverride="$(OpenAvalonVersion)" />
   </ItemGroup>
 
+  <!-- With EnableWindowsTargeting the base SDK downloads the Windows Desktop targeting pack (about 70 MB for each
+       framework version) into every restore outside Windows, in case a package refers to that framework. Nothing here
+       reads it: OpenAvalon brings these assemblies itself and the target below drops such references. Without the
+       known frameworks there is nothing to download. Other frameworks a package may need (ASP.NET Core) are untouched.
+       OpenAvalonKeepWindowsDesktopTargetingPack=true keeps the old behaviour. -->
+  <ItemGroup Condition="'$(IsLibreWpfDesktop)' == 'true' And '$(OpenAvalonKeepWindowsDesktopTargetingPack)' != 'true'">
+    <KnownFrameworkReference Remove="Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+
   <!-- The base SDK rejects UseWPF and UseWindowsForms outside a Windows target framework; OpenAvalon's frameworks run on
        every OS. Defined after the base SDK's targets, so this definition wins. -->
   <Target Name="_CheckForInvalidWindowsDesktopTargetingConfiguration" />

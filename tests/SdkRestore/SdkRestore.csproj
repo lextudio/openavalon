@@ -1,0 +1,9 @@
+<Project>
+  <!-- The SDK's own files from this repository, not a published package: the test reads what they evaluate to. -->
+  <Import Project="../../src/OpenAvalon.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <Import Project="../../src/OpenAvalon.Sdk/Sdk/Sdk.targets" />
+</Project>
