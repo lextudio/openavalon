@@ -9,8 +9,11 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <CompressionEnabled>false</CompressionEnabled>
     <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <!-- As OpenAvalon.Heads.targets does; false shows what the runtime does by itself. -->
+    <EmccExtraLDFlags Condition="'$(OwnThreadPriority)' != 'false'">$(EmccExtraLDFlags) -Wl,--wrap=pthread_getschedparam</EmccExtraLDFlags>
   </PropertyGroup>
   <ItemGroup>
+    <NativeFileReference Include="../../src/OpenAvalon.Sdk/targets/heads/browser/openavalon_threads.c" />
     <NativeFileReference Include="../../src/OpenAvalon.Sdk/targets/heads/browser/openavalon_wait.c" />
   </ItemGroup>
 </Project>

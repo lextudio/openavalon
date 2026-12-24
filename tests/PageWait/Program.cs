@@ -3,6 +3,10 @@ using System.Runtime.InteropServices.JavaScript;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("browser")]
 
+// The runtime of a page ends the program here, unless openavalon_threads.c takes the call.
+Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+Console.WriteLine("priority set");
+
 // Four rows of random programs. A program enters the runtime from a promise of the page, makes nested calls that wait, throw, catch
 // and allocate, and checks that what it kept on the stack is still there after a wait. The next one of its row starts a few microtasks
 // after its end, while calls of the other rows are about to go on.

@@ -15,6 +15,8 @@ It needs .NET SDK 11 with the `wasm-tools` workload, whose Node.js it uses (`DOT
 last line is `PAGEWAIT PASS ...`; overwritten memory shows as an assertion of the runtime, "memory access out of bounds" or no end within
 60 seconds. The version of the script in OpenAvalon 12.0.0-preview.213 and earlier fails.
 
+Before that the program sets `Thread.Priority`, on which .NET's page runtime ends the program; `openavalon_threads.c` prevents it.
+
 The publish workflow runs it in the job that builds ProGPU's engine for WebAssembly.
 
 Not covered: a wait inside a JavaScript function that .NET called, or in a callback of `System.Threading.Timer`. Neither works.
