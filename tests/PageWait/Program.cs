@@ -12,7 +12,8 @@ Console.WriteLine("priority set");
 // after its end, while calls of the other rows are about to go on.
 int first = int.Parse(args[0]), count = int.Parse(args[1]);
 await Task.WhenAll(Enumerable.Range(0, 4).Select(row => Page.RunRowAsync(first + row * (count / 4), count / 4)));
-Console.WriteLine($"PAGEWAIT {(Page.Waits > 0 && Page.MostAtOnce > 1 ? "PASS" : "FAIL")} {count} programs, {Page.Waits} waits, {Page.MostAtOnce} at once");
+bool refused = await Page.IsRefusedAsync();
+Console.WriteLine($"PAGEWAIT {(refused && Page.Waits > 0 && Page.MostAtOnce > 1 ? "PASS" : "FAIL")} {count} programs, {Page.Waits} waits, {Page.MostAtOnce} at once");
 
 internal static partial class Page
 {
@@ -21,6 +22,24 @@ internal static partial class Page
 
     [DllImport("openavalon_wait", EntryPoint = "openavalon_wait_for_frame")]
     private static extern void WaitForFrame();
+
+    [DllImport("openavalon_wait", EntryPoint = "openavalon_cannot_wait")]
+    private static extern int CannotWait();
+
+    [JSImport("globalThis.callNow")]
+    private static partial void CallNow([JSMarshalAs<JSType.Function>] Action action);
+
+    /// <summary>Two calls that cannot wait are told so, and nothing of that is left afterwards.</summary>
+    public static async Task<bool> IsRefusedAsync()
+    {
+        int before = CannotWait(), inJavaScript = 0;
+        CallNow(() => inJavaScript = CannotWait());
+        var due = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var timer = new Timer(_ => due.SetResult(CannotWait()), null, 1, Timeout.Infinite);
+        int inTimer = await due.Task.ConfigureAwait(false), after = CannotWait();
+        Console.WriteLine($"cannot wait: {before} before, {inJavaScript} in a JavaScript function, {inTimer} in a timer, {after} after");
+        return (before, inJavaScript, inTimer, after) == (0, 1, 2, 0);
+    }
 
     [JSImport("globalThis.nextTurn")]
     private static partial Task NextTurn(int microtasks);

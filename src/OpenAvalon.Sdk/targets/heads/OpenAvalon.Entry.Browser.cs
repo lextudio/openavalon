@@ -82,8 +82,12 @@ public static partial class LibreWpfBrowserEntry
             // One surface: it has the keyboard, and the page is in front until the browser says otherwise (Active).
             LibreWpfWindowRouter.SetKeyHost(s_host);
             s_host.SetActive(true);
-            // The page's clipboard: WPF's copy writes it; a paste event hands its text over before WPF pastes (Paste).
-            LibreWpfSurfaceHost.UsePlatformClipboard(() => s_clipboard, text =>
+            // The page's clipboard: WPF's copy writes it; a paste event hands its text over before WPF pastes (Paste), and a menu's
+            // Paste reads it (ReadClipboardBeforePaste). What it holds before that is unknown: empty text keeps Paste enabled.
+            if (whyNoDialogs.Length == 0)
+                System.Windows.EventManager.RegisterClassHandler(typeof(System.Windows.Window), System.Windows.Input.CommandManager.PreviewExecutedEvent,
+                    new System.Windows.Input.ExecutedRoutedEventHandler((_, e) => ReadClipboardBeforePaste(context, e.Command)), true);
+            LibreWpfSurfaceHost.UsePlatformClipboard(() => s_clipboard ?? "", text =>
             {
                 s_clipboard = text;
                 SetClipboard(text ?? "");
@@ -150,15 +154,28 @@ public static partial class LibreWpfBrowserEntry
     // Window.ShowDialog, MessageBox.Show and Dispatcher.PushFrame: the call waits here, suspended, while the page goes on.
     private static void RunNestedLoop(WgpuContext context, Func<bool> keepRunning)
     {
-        while (keepRunning())
+        if (!keepRunning()) return;
+        string? why = CannotWait() switch
+        {
+            1 => "from a JavaScript function that .NET called",
+            2 => "from the callback of a System.Threading.Timer, or from code after an await of Task.Delay without the dispatcher",
+            _ => null,
+        };
+        if (why != null)
+            throw new InvalidOperationException($"Window.ShowDialog, MessageBox.Show and Dispatcher.PushFrame cannot wait in a call {why}. Use Dispatcher.BeginInvoke.");
+        do
         {
             WaitForFrame();
             if (!s_loopDraws) RenderFrame(context);
         }
+        while (keepRunning());
     }
 
     [DllImport("openavalon_wait", EntryPoint = "openavalon_wait_for_frame")] // heads/browser/openavalon_wait.c
     private static extern void WaitForFrame();
+
+    [DllImport("openavalon_wait", EntryPoint = "openavalon_cannot_wait")]
+    private static extern int CannotWait();
 
     [JSImport("whyNot", "openavalon-dialogs")]
     private static partial string WhyNoDialogs();
@@ -324,11 +341,37 @@ public static partial class LibreWpfBrowserEntry
     public static void Paste(string text) => Handle(() =>
     {
         if (s_host == null) return;
-        s_clipboard = text;
-        LibreWpfSurfaceHost.PlatformClipboardChanged();
-        s_host.KeyDown("V", HardwareModifiers.Control);
+        SetClipboardFromPage(text);
+        s_pasting = true;
+        try { s_host.KeyDown("V", HardwareModifiers.Control); }
+        finally { s_pasting = false; }
         s_host.KeyUp("V", HardwareModifiers.Control);
     });
+
+    // The clipboard has been read for the paste that runs now, or is being read.
+    private static bool s_pasting;
+
+    // The text WPF copied itself is no news: what it copied may have more than text.
+    private static void SetClipboardFromPage(string text)
+    {
+        if (text == (s_clipboard ?? "")) return;
+        s_clipboard = text;
+        LibreWpfSurfaceHost.PlatformClipboardChanged();
+    }
+
+    // Paste of a menu, a button or code: the browser sends no paste event, so the page asks for the text, and the command waits for it.
+    private static void ReadClipboardBeforePaste(WgpuContext context, System.Windows.Input.ICommand command)
+    {
+        if (command != System.Windows.Input.ApplicationCommands.Paste || s_pasting || CannotWait() != 0) return;
+        s_pasting = true;
+        try
+        {
+            Task<string?> text = ReadClipboard();
+            RunNestedLoop(context, () => !text.IsCompleted);
+            if (text.IsCompletedSuccessfully && text.Result != null) SetClipboardFromPage(text.Result);
+        }
+        finally { s_pasting = false; }
+    }
 
     [JSExport]
     public static void Active(bool active) => Handle(() =>
@@ -388,6 +431,9 @@ public static partial class LibreWpfBrowserEntry
 
     [JSImport("setClipboard", "openavalon-input")]
     private static partial void SetClipboard(string text);
+
+    [JSImport("readClipboard", "openavalon-input")]
+    private static partial Task<string?> ReadClipboard();
 
     [JSImport("loaded", "openavalon-input")]
     private static partial void Loaded();

@@ -19,4 +19,5 @@ Before that the program sets `Thread.Priority`, on which .NET's page runtime end
 
 The publish workflow runs it in the job that builds ProGPU's engine for WebAssembly.
 
-Not covered: a wait inside a JavaScript function that .NET called, or in a callback of `System.Threading.Timer`. Neither works.
+Two calls cannot wait: one inside a JavaScript function that .NET called, and the callback of a `System.Threading.Timer`. The page host
+asks `openavalon_cannot_wait` first and throws an `InvalidOperationException`; the test checks the answers.

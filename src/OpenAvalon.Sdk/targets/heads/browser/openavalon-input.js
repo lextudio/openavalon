@@ -94,7 +94,7 @@ export function install(selector, assembly) {
       if (!name) return;
       const m = modifiers(e);
       // Paste goes through the paste event, which is the only way to read the clipboard without a permission prompt.
-      if ((m & 2) && name === 'V') return;
+      if ((m & 2) && name === 'V' || m === 1 && name === 'Insert') return;
       const text = e.key.length === 1 && !(m & 2) ? e.key : null;
       app.Key(true, name, m, text);
       // Browser shortcuts stay the browser's (reload, developer tools, tab switching) unless they are editing keys.
@@ -129,6 +129,10 @@ export function install(selector, assembly) {
 // WPF copied text: only allowed while handling a key or a click, which is when WPF copies.
 export function setClipboard(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+}
+// The clipboard's text without a paste event, for a menu's Paste. The browser may ask the user; null when it refuses.
+export async function readClipboard() {
+  try { return await navigator.clipboard.readText(); } catch { return null; }
 }
 // WPF's cursor, by the name of its Cursors member, as the canvas's CSS cursor.
 const cursors = {

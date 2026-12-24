@@ -20,8 +20,14 @@ export function whyNot() {
 }
 
 // Exports that can lead to managed code which opens a dialog. Their callers use no return value.
-const entries = ['mono_wasm_invoke_jsexport', 'mono_background_exec', 'mono_wasm_execute_timer'];
+const entries = ['mono_wasm_invoke_jsexport', 'mono_background_exec'];
 const wait = 'openavalon_wait_for_frame_js';
+
+// Calls that cannot wait. WebAssembly cannot suspend the frames of a JavaScript function that .NET called; the function would go on, and
+// .NET's calls above it would overwrite the waiting one. The runtime ends the program when a timer is due while another's callback waits.
+const cannotWait = 'openavalon_cannot_wait_js';
+const callsJavaScript = /^SystemInteropJS_/;
+let inJavaScript = 0, inTimer = 0;
 
 const waitForFrame = () => new Promise(resolve => {
   const call = { sp: runtime.emscripten_stack_get_current(), ready: false };
@@ -51,6 +57,21 @@ function wrapExports(real) {
     };
     Object.defineProperty(all[name], 'length', { value: real[name].length }); // the runtime checks it
   }
+  all.mono_wasm_execute_timer = () => {
+    inTimer++;
+    try { real.mono_wasm_execute_timer(); } finally { inTimer--; }
+  };
+  return all;
+}
+
+const countCalls = call => (...args) => {
+  inJavaScript++;
+  try { return call(...args); } finally { inJavaScript--; }
+};
+
+function wrapMembers(members) {
+  const all = { ...members, [wait]: new WebAssembly.Suspending(waitForFrame), [cannotWait]: () => inJavaScript ? 1 : inTimer ? 2 : 0 };
+  for (const name in members) if (callsJavaScript.test(name)) all[name] = countCalls(members[name]);
   return all;
 }
 
@@ -59,7 +80,7 @@ if (supported) {
   // Only the .NET runtime imports the function; any other module on the page is left alone.
   const isRuntime = imports => Object.values(imports ?? {}).some(members => wait in members);
   const wrapImports = imports => Object.fromEntries(Object.entries(imports).map(([module, members]) =>
-    [module, wait in members ? { ...members, [wait]: new WebAssembly.Suspending(waitForFrame) } : members]));
+    [module, wait in members ? wrapMembers(members) : members]));
   const wrapInstance = instance => {
     const exports = wrapExports(instance.exports);
     WebAssembly.instantiate = instantiate;
