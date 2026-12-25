@@ -28,7 +28,7 @@ public static partial class LibreWpfBrowserEntry
     private static LibreWpfSurfaceHost? s_host;
     private static double s_scale = 1;
     private static BrowserTextInput? s_textInput;
-    private static string? s_clipboard;
+    private static readonly PageClipboard s_clipboard = new();
 
     public static async Task Main()
     {
@@ -82,16 +82,12 @@ public static partial class LibreWpfBrowserEntry
             // One surface: it has the keyboard, and the page is in front until the browser says otherwise (Active).
             LibreWpfWindowRouter.SetKeyHost(s_host);
             s_host.SetActive(true);
-            // The page's clipboard: WPF's copy writes it; a paste event hands its text over before WPF pastes (Paste), and a menu's
-            // Paste reads it (ReadClipboardBeforePaste). What it holds before that is unknown: empty text keeps Paste enabled.
+            // The page's clipboard: WPF's copy writes it; a paste event hands its contents over before WPF pastes (Paste), and a
+            // menu's Paste reads it (ReadClipboardBeforePaste). What it holds before that is unknown: empty text keeps Paste enabled.
             if (whyNoDialogs.Length == 0)
                 System.Windows.EventManager.RegisterClassHandler(typeof(System.Windows.Window), System.Windows.Input.CommandManager.PreviewExecutedEvent,
                     new System.Windows.Input.ExecutedRoutedEventHandler((_, e) => ReadClipboardBeforePaste(context, e.Command)), true);
-            LibreWpfSurfaceHost.UsePlatformClipboard(() => s_clipboard ?? "", text =>
-            {
-                s_clipboard = text;
-                SetClipboard(text ?? "");
-            });
+            System.Windows.Media.ProGPU.Platform.WpfHostClipboard.Use(s_clipboard);
             LibreWpfFileDialogs.EnsureRegistered();
             // WPF's mouse cursor becomes the canvas's CSS cursor.
             LibreWpfSurfaceHost.UsePlatformCursor(SetCursor);
@@ -336,12 +332,12 @@ public static partial class LibreWpfBrowserEntry
         else s_host.KeyUp(name, (HardwareModifiers)modifiers);
     });
 
-    /// <summary>The browser's paste event: its text becomes WPF's clipboard, then WPF pastes with its own shortcut.</summary>
+    /// <summary>The browser's paste event: what it carries becomes WPF's clipboard, then WPF pastes with its own shortcut.</summary>
     [JSExport]
-    public static void Paste(string text) => Handle(() =>
+    public static void Paste(string text, string html, byte[] png) => Handle(() =>
     {
         if (s_host == null) return;
-        SetClipboardFromPage(text);
+        s_clipboard.SetFromPage(text, html, png);
         s_pasting = true;
         try { s_host.KeyDown("V", HardwareModifiers.Control); }
         finally { s_pasting = false; }
@@ -351,24 +347,56 @@ public static partial class LibreWpfBrowserEntry
     // The clipboard has been read for the paste that runs now, or is being read.
     private static bool s_pasting;
 
-    // The text WPF copied itself is no news: what it copied may have more than text.
-    private static void SetClipboardFromPage(string text)
+    private sealed class PageClipboard : System.Windows.Media.ProGPU.Platform.IWpfHostClipboard
     {
-        if (text == (s_clipboard ?? "")) return;
-        s_clipboard = text;
-        LibreWpfSurfaceHost.PlatformClipboardChanged();
+        private const string Text = "text/plain;charset=utf-8", Html = "text/html", Png = "image/png";
+        private System.Collections.Generic.Dictionary<string, byte[]> _data = new() { [Text] = [] };
+
+        public long Version { get; private set; }
+
+        public System.Collections.Generic.IReadOnlyCollection<string> GetTypes() => _data.Keys;
+
+        public byte[]? Read(string type) => _data.GetValueOrDefault(type);
+
+        public void Write(System.Collections.Generic.IReadOnlyDictionary<string, byte[]> data)
+        {
+            _data = new(data);
+            Version++;
+            SetClipboard(Decode(Text), Decode(Html), _data.GetValueOrDefault(Png));
+        }
+
+        internal void SetFromPage(string text, string html, byte[] png)
+        {
+            // The text WPF copied itself is no news: what it copied may have more than the page takes.
+            if (text.Length > 0 && text == Decode(Text)) return;
+            _data = new() { [Text] = System.Text.Encoding.UTF8.GetBytes(text) };
+            if (html.Length > 0) _data[Html] = System.Text.Encoding.UTF8.GetBytes(html);
+            if (png.Length > 0)
+            {
+                _data[Png] = png;
+                if (text.Length == 0) _data.Remove(Text);
+            }
+
+            Version++;
+        }
+
+        private string? Decode(string type) =>
+            _data.TryGetValue(type, out byte[]? bytes) ? System.Text.Encoding.UTF8.GetString(bytes) : null;
     }
 
-    // Paste of a menu, a button or code: the browser sends no paste event, so the page asks for the text, and the command waits for it.
+    // Paste of a menu, a button or code: the browser sends no paste event, so the page asks for the contents, and the command waits for it.
     private static void ReadClipboardBeforePaste(WgpuContext context, System.Windows.Input.ICommand command)
     {
         if (command != System.Windows.Input.ApplicationCommands.Paste || s_pasting || CannotWait() != 0) return;
         s_pasting = true;
         try
         {
-            Task<string?> text = ReadClipboard();
-            RunNestedLoop(context, () => !text.IsCompleted);
-            if (text.IsCompletedSuccessfully && text.Result != null) SetClipboardFromPage(text.Result);
+            Task<JSObject?> read = ReadClipboard();
+            RunNestedLoop(context, () => !read.IsCompleted);
+            if (!read.IsCompletedSuccessfully || read.Result is not { } page) return;
+            using (page)
+                s_clipboard.SetFromPage(
+                    page.GetPropertyAsString("text") ?? "", page.GetPropertyAsString("html") ?? "", page.GetPropertyAsByteArray("png") ?? []);
         }
         finally { s_pasting = false; }
     }
@@ -430,10 +458,10 @@ public static partial class LibreWpfBrowserEntry
     private static partial void SetCursor(string cursor);
 
     [JSImport("setClipboard", "openavalon-input")]
-    private static partial void SetClipboard(string text);
+    private static partial void SetClipboard(string? text, string? html, byte[]? png);
 
     [JSImport("readClipboard", "openavalon-input")]
-    private static partial Task<string?> ReadClipboard();
+    private static partial Task<JSObject?> ReadClipboard();
 
     [JSImport("loaded", "openavalon-input")]
     private static partial void Loaded();

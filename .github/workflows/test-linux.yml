@@ -1,0 +1,86 @@
+name: Test LibreWPF and ProGPU on Linux
+
+# The unit tests of LibreWPF (its own and those of dotnet/wpf) and ProGPU, for the pinned sources. They run beside the publish
+# workflow and do not hold its packages back: a failure here means that the version published from the same commit needs a look.
+# LibreWinForms' tests are part of the publish workflow.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - LibreWPF
+  workflow_dispatch:
+
+# Only the newest pinned sources matter.
+concurrency:
+  group: test-linux
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    name: Unit tests (linux-x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize nested submodules
+        shell: bash
+        run: |
+          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos ("could not read Username");
+          # authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
+      # The tests paint through WebGPU: without a software Vulkan driver the runner has no adapter.
+      - name: Install the software WebGPU adapter and test fonts
+        shell: bash
+        working-directory: LibreWPF/external/ProGPU
+        run: |
+          ./eng/progpu-install-linux-packages.sh libc++1 'llvm-libunwind1|libunwind-18' libvulkan1 mesa-vulkan-drivers \
+            fontconfig fonts-dejavu-core libx11-xcb1 libxcb1 libxcb-randr0 libxcb-render0 libxcb-shape0 libxcb-shm0 \
+            libxcb-xfixes0 libxcb-present0 libxkbcommon0
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.x
+      - name: Build the tests
+        run: tools/test-linux.sh build
+      # The publish run of the same commit stages the native libraries, mostly from its cache, while the tests build here.
+      - name: Get the native libraries from the publish run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/native"
+          for attempt in $(seq 1 90); do
+            run="$(gh run list --workflow publish-librewpf-github-packages.yml --commit "${GITHUB_SHA}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            staged="${RUNNER_TEMP}/staged-${attempt}"
+            if [ -n "${run}" ] && gh run download "${run}" --dir "${staged}" \
+                --name progpu-native-linux-linux-x64 --name progpu-xlib-linux-linux-x64; then
+              find "${staged}" -name 'libprogpu_native*.so' -path '*linux-x64*' -exec cp {} "${RUNNER_TEMP}/native/" \;
+              find "${staged}" -name libwgpu_native.so -exec cp {} "${RUNNER_TEMP}/native/" \;
+              ls -l "${RUNNER_TEMP}/native"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "No publish run of ${GITHUB_SHA} staged the linux-x64 libraries." >&2
+          exit 1
+      - name: Run the tests
+        run: tools/test-linux.sh run "${RUNNER_TEMP}/native"
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-tests
+          path: artifacts/linux-tests
+          if-no-files-found: ignore

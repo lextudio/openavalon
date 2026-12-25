@@ -381,7 +381,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         if (_ownsApplication)
         {
             LibreWpfScenes.ApplicationStarted = true;
-            UsePasteboard();
+            System.Windows.Media.ProGPU.Platform.WpfHostClipboard.Use(new Pasteboard());
             LibreWpfSurfaceHost.UsePlatformLauncher(OpenExternally);
         }
         else
@@ -489,7 +489,6 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         if (_host.NeedsRender) _view.UpdateCaret();
         // A long press, a handle drag or Select All opened, moved or closed the edit menu.
         if (_host.UpdateTextSelection()) _view.SetEditMenu(_host.EditMenu, ToPoints(_host.EditMenu?.Target));
-        CheckPasteboard();
         _view.UpdateAccessibility();
         // Every vsync pumps the dispatcher (timers, bindings, input); the GPU frame runs only when WPF changed something.
         if (!_host.NeedsRender) return;
@@ -635,22 +634,56 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
 
     internal void DismissEditMenu(EditMenuRequest menu) => _host?.DismissEditMenu(menu);
 
-    // The system pasteboard behind WPF's Clipboard. Its change count tells when another app copied (the app reads it every
-    // frame; reading the count, unlike the contents, shows no paste prompt). Reading the text happens only when WPF pastes.
-    private nint _pasteboardChangeCount;
-
-    private void UsePasteboard()
+    // The system pasteboard behind WPF's Clipboard. Its change count and types, unlike the contents, show no paste prompt.
+    // It is read when WPF pastes.
+    private sealed class Pasteboard : System.Windows.Media.ProGPU.Platform.IWpfHostClipboard
     {
-        _pasteboardChangeCount = UIPasteboard.General.ChangeCount;
-        LibreWpfSurfaceHost.UsePlatformClipboard(
-            static () => UIPasteboard.General.HasStrings ? UIPasteboard.General.String : null,
-            text =>
+        private const string Text = "text/plain;charset=utf-8", Png = "image/png";
+
+        // The other types go under their own names, which only another OpenAvalon program asks for.
+        private static readonly (string Mime, string Uniform)[] s_types =
+        [
+            (Text, "public.utf8-plain-text"), ("text/html", "public.html"), ("text/rtf", "public.rtf"),
+            ("text/csv", "public.comma-separated-values-text"), (Png, "public.png"), ("audio/wav", "com.microsoft.waveform-audio"),
+        ];
+
+        public long Version => UIPasteboard.General.ChangeCount;
+
+        public IReadOnlyCollection<string> GetTypes()
+        {
+            var types = new List<string>();
+            foreach (string uniform in UIPasteboard.General.Types)
+                types.Add(s_types.FirstOrDefault(type => type.Uniform == uniform).Mime ?? uniform);
+            // Text and pictures come in more types than these; the pasteboard turns them into what is asked for.
+            if (UIPasteboard.General.HasStrings && !types.Contains(Text)) types.Add(Text);
+            if (UIPasteboard.General.HasImages && !types.Contains(Png)) types.Add(Png);
+            return types;
+        }
+
+        public byte[]? Read(string type)
+        {
+            string uniform = s_types.FirstOrDefault(known => known.Mime == type).Uniform ?? type;
+            using NSData? data = UIPasteboard.General.DataForPasteboardType(uniform);
+            if (data != null) return data.ToArray();
+            if (type == Text) return UIPasteboard.General.String is { } text ? System.Text.Encoding.UTF8.GetBytes(text) : null;
+            if (type != Png) return null;
+            using UIImage? image = UIPasteboard.General.Image;
+            using NSData? png = image?.AsPNG();
+            return png?.ToArray();
+        }
+
+        public void Write(IReadOnlyDictionary<string, byte[]> data)
+        {
+            var item = new NSMutableDictionary();
+            foreach ((string type, byte[] bytes) in data)
             {
-                if (text == null) UIPasteboard.General.Items = Array.Empty<NSDictionary>();
-                else UIPasteboard.General.String = text;
-                // The app's own copy is not a change from outside: WPF keeps its richer copy of it.
-                _pasteboardChangeCount = UIPasteboard.General.ChangeCount;
-            });
+                // A file of this app's sandbox means nothing to another app.
+                if (type == "text/uri-list") continue;
+                item[new NSString(s_types.FirstOrDefault(known => known.Mime == type).Uniform ?? type)] = NSData.FromArray(bytes);
+            }
+
+            UIPasteboard.General.Items = item.Count == 0 ? Array.Empty<NSDictionary>() : [item];
+        }
     }
 
     private static bool OpenExternally(Uri uri)
@@ -663,15 +696,6 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
             if (!opened) Console.Error.WriteLine($"[LibreWPF] no app opens {uri.Scheme}: links");
         });
         return true;
-    }
-
-    private void CheckPasteboard()
-    {
-        if (!_ownsApplication) return;
-        nint count = UIPasteboard.General.ChangeCount;
-        if (count == _pasteboardChangeCount) return;
-        _pasteboardChangeCount = count;
-        LibreWpfSurfaceHost.PlatformClipboardChanged();
     }
 
     private CGRect ToPoints(System.Windows.Rect? pixels)
