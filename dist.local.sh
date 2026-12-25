@@ -90,7 +90,7 @@ done
 # preview. CI sets the suffix to <github.run_number>.1 (the last number is fixed so a re-run of a
 # run keeps its version); a local run defaults to 0.0, below every published build.
 upstream_package_version="0.1.0-preview.69"
-upstream_progpu_package_version="0.1.0-preview.72"
+upstream_progpu_package_version="0.1.0-preview.73"
 package_version_suffix="${DIST_LOCAL_PACKAGE_VERSION_SUFFIX:-0.0}"
 if [[ ! "${package_version_suffix}" =~ ^[0-9]+\.[0-9]+$ ]]; then
   echo "DIST_LOCAL_PACKAGE_VERSION_SUFFIX must be <number>.<number>, got '${package_version_suffix}'." >&2

@@ -40,7 +40,7 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
 - Every fork (ProGPU, LibreWinForms, LibreWPF, PrintingTools, all under lextudio) syncs and publishes only from its
   `openavalon` branch; every pinned commit must be on that branch, and the preflight enforces it. `main` and the
   `upstream` remotes are only for pulling upstream changes in; LibreWPF/LibreWinForms are maintained here, not
-  through upstream PR branches. ProGPU's pre-preview.70 `openavalon` tip is kept as tag `archive/openavalon-pre-preview70`, its pre-preview.72 tip as `archive/openavalon-pre-preview72`.
+  through upstream PR branches. ProGPU's pre-preview.70 `openavalon` tip is kept as tag `archive/openavalon-pre-preview70`, its pre-preview.72 tip as `archive/openavalon-pre-preview72`; the pre-preview.73 tips of ProGPU, LibreWinForms and LibreWPF as `archive/openavalon-pre-preview73`.
 - Use `/usr/local/share/dotnet`, never Homebrew dotnet. Commit only through the review flow
   (skill `commit-review-flow`).
 - Never delete the global NuGet cache to "fix" a restore/build mismatch; first verify the local source, package
