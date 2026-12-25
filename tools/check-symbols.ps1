@@ -26,8 +26,8 @@ $withoutSymbols = @{
 }
 # WPF's markup compiler writes #line directives that keep the compiler from embedding its .g.cs files (dotnet/wpf#1718).
 $markupOutput = '/artifacts/wpf/obj/.+\.g\.cs$'
-# Packages that hold native libraries only, and so have no .snupkg.
-$nativeOnly = 'OpenAvalon.iOS', 'OpenAvalon.Android'
+# Packages without assemblies (native libraries or templates only), and so without a .snupkg.
+$nativeOnly = 'OpenAvalon.iOS', 'OpenAvalon.Android', 'OpenAvalon.Templates'
 
 $sourceLinkKind = [guid] 'CC110556-A091-4D38-9FEC-25AB9A351A6A'
 $embeddedSourceKind = [guid] '0E8A571B-6926-466E-B4AD-8AB04611F5FE'
@@ -82,7 +82,7 @@ foreach ($package in $packages) {
     $symbolFile = [IO.Path]::ChangeExtension($package.FullName, '.snupkg')
     $hasSymbols = Test-Path -LiteralPath $symbolFile
     if ($id -in $nativeOnly) {
-        if ($hasSymbols) { $problems.Add("${id}: a .snupkg, but it is listed as native only") }
+        if ($hasSymbols) { $problems.Add("${id}: a .snupkg, but it is listed as without assemblies") }
     } elseif (-not $hasSymbols) { $problems.Add("${id}: no .snupkg") }
 
     $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)

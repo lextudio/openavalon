@@ -1,0 +1,16 @@
+<Project Sdk="OpenAvalon.Sdk/{VERSION}">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace Condition="'$(name)' != '$(name{-VALUE-FORMS-}safe_namespace)'">OpenAvalonApp1</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>false</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Form1.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+</Project>

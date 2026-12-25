@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.Build.Traversal/4.1.0">
-  <!-- Packs (each pack project builds the assemblies it ships first) OpenAvalon.Runtime, OpenAvalon.Wpf, OpenAvalon.WinForms
-       and OpenAvalon.Sdk into artifacts/openavalon-feed. The WPF and Windows Forms assemblies come from previous runs of
+  <!-- Packs (each pack project builds the assemblies it ships first) OpenAvalon.Runtime, OpenAvalon.Wpf, OpenAvalon.WinForms,
+       OpenAvalon.Sdk and OpenAvalon.Templates into artifacts/openavalon-feed. The WPF and Windows Forms assemblies come from previous runs of
        the two compatibility projects (a few minutes each; run them first):
 
          dotnet msbuild src/OpenAvalon.Wpf.Compatibility/OpenAvalon.Wpf.Compatibility.proj -t:Restore
@@ -20,5 +20,6 @@
     <ProjectReference Include="OpenAvalon.Android.Package/OpenAvalon.Android.Package.csproj" />
     <ProjectReference Include="OpenAvalon.Browser.Package/OpenAvalon.Browser.Package.csproj" />
     <ProjectReference Include="OpenAvalon.Sdk/OpenAvalon.Sdk.csproj" />
+    <ProjectReference Include="OpenAvalon.Templates/OpenAvalon.Templates.csproj" />
   </ItemGroup>
 </Project>

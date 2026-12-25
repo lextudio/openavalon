@@ -106,8 +106,9 @@ Only the `OpenAvalon.*` packages, at `12.0.0-preview.<run>`:
 
 - `OpenAvalon.Sdk`, the MSBuild SDK a project names (`Sdk="OpenAvalon.Sdk/<version>"`);
 - `OpenAvalon.Runtime`, `OpenAvalon.Wpf`, `OpenAvalon.WinForms`, `OpenAvalon.WindowsFormsIntegration` and
-  `OpenAvalon.Xaml.SourceGenerator`, which the SDK references; and
-- the head packages `OpenAvalon.iOS`, `OpenAvalon.Android` and `OpenAvalon.Browser`.
+  `OpenAvalon.Xaml.SourceGenerator`, which the SDK references;
+- the head packages `OpenAvalon.iOS`, `OpenAvalon.Android` and `OpenAvalon.Browser`; and
+- `OpenAvalon.Templates`, the project templates for `dotnet new`.
 
 The LibreWPF, LibreWinForms and ProGPU packages are retired: the publish workflow still builds and checks that closure,
 and takes ProGPU's native libraries from it, but no longer publishes it.

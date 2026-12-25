@@ -1160,6 +1160,9 @@ jobs:
           # Restore and build only: hosted runners may have no GPU window session. The run is checked on a workstation.
           dotnet build --packages "${{ runner.temp }}/oa-packages" -v:m
           test -f bin/Debug/net10.0/WpfHello.dll
+      - name: Check that a project of every template builds from the packages
+        shell: bash
+        run: ./tools/check-templates.sh artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }} "${{ runner.temp }}/oa-packages"
       - name: Hand the OpenAvalon packages to the check and publish jobs
         uses: actions/upload-artifact@v4
         with:
@@ -1257,6 +1260,14 @@ jobs:
           if (-not (Select-String -Path $out -Pattern 'WEBVIEW2HELLO done, 0 failed' -Quiet)) { Write-Host '::warning::WebView2Hello did not pass its checks.' }
           exit 0
 
+      # A project of every template must build and keep running. New on this system: until it has proved steady here, a failure
+      # is a warning and does not hold up the packages (pack-openavalon has already built the templates).
+      - name: Run a project of every template
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: ./tools/check-templates.sh --run "${RUNNER_TEMP}/openavalon-feed" 12.0.0-preview.${{ github.run_number }}
+
   # The same on Linux, with Windows Forms too, on Wayland and on X11: X11 needs ProGPU's own wgpu-native build, not the
   # stock one, and a distribution's .NET must find the libraries under runtimes/linux-<arch>.
   check-openavalon-linux:
@@ -1317,6 +1328,16 @@ jobs:
           cp -R tools/startup-race "${work}/startup-race"
           dotnet build "${work}/startup-race/StartupRaceHook.csproj" -v:m
           ./tools/check-samples-linux.sh "${work}/startup-race/bin/Debug/net10.0/StartupRaceHook.dll" "${outputs[@]}"
+
+      # A project of every template must build and keep running. New on this system: until it has proved steady here, a failure
+      # is a warning and does not hold up the packages (pack-openavalon has already built the templates).
+      - name: Run a project of every template
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          Xvfb :98 -screen 0 1280x1024x24 > /dev/null 2>&1 & server=$!
+          trap 'kill "${server}"' EXIT
+          DISPLAY=:98 ./tools/check-templates.sh --run "${RUNNER_TEMP}/openavalon-feed" 12.0.0-preview.${{ github.run_number }}
 
   publish-openavalon:
     name: Publish the OpenAvalon packages

@@ -47,14 +47,16 @@ $ProgressPreference = 'SilentlyContinue'
 
 if ($SkipSign -and $Push) { throw '-SkipSign and -Push exclude each other: only signed packages are pushed.' }
 
-# In push order: a package comes after the ones it depends on, and the SDK, which references them all, comes last.
+# In push order: a package comes after the ones it depends on, then the SDK, which references them all, and last the
+# templates, which name the SDK.
 # Keep in step with tools/publish-openavalon-packages.sh.
 $packageIds = @(
     'OpenAvalon.Runtime', 'OpenAvalon.Wpf', 'OpenAvalon.WinForms', 'OpenAvalon.WindowsFormsIntegration',
-    'OpenAvalon.Xaml.SourceGenerator', 'OpenAvalon.iOS', 'OpenAvalon.Android', 'OpenAvalon.Browser', 'OpenAvalon.Sdk'
+    'OpenAvalon.Xaml.SourceGenerator', 'OpenAvalon.iOS', 'OpenAvalon.Android', 'OpenAvalon.Browser', 'OpenAvalon.Sdk',
+    'OpenAvalon.Templates'
 )
-# Native libraries only: no symbol package.
-$nativeOnly = @('OpenAvalon.iOS', 'OpenAvalon.Android')
+# Native libraries or templates only: no symbol package.
+$nativeOnly = @('OpenAvalon.iOS', 'OpenAvalon.Android', 'OpenAvalon.Templates')
 $files = @(foreach ($id in $packageIds) {
     "$id.$Version.nupkg"
     if ($id -notin $nativeOnly) { "$id.$Version.snupkg" }

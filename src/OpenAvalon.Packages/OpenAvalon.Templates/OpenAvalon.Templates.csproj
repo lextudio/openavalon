@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../OpenAvalon.Packages.props" />
+  <!-- OpenAvalon.Templates: `dotnet new install OpenAvalon.Templates`, then `dotnet new openavalon.wpf` or
+       `dotnet new openavalon.winforms`, each with -lang C#, VB or F#. tools/check-templates.sh creates and builds them all. -->
+  <PropertyGroup>
+    <PackageId>OpenAvalon.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <PackageTags>$(PackageTags);dotnet-new;templates</PackageTags>
+    <Description>Project templates for dotnet new: OpenAvalon WPF and Windows Forms applications in C#, Visual Basic and F#.</Description>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IncludeSymbols>false</IncludeSymbols>
+    <!-- NuGet leaves files and folders whose name begins with a dot (.template.config) out of a package by default. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+
+  <!-- The templates name the SDK of the version they are packed with. -->
+  <Target Name="_OpenAvalonStampTemplates" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_TemplateProject Include="templates/**/*.*proj" />
+      <_TemplateFile Include="templates/**/*" Exclude="@(_TemplateProject)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(_TemplateProject.RecursiveDir)%(Filename)%(Extension)" Overwrite="true"
+                      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(_TemplateProject.FullPath)').Replace('{VERSION}', '$(PackageVersion)').TrimEnd())))" />
+    <ItemGroup>
+      <None Include="@(_TemplateFile)" Pack="true" PackagePath="content/" />
+      <None Include="@(_TemplateProject->'$(IntermediateOutputPath)%(RecursiveDir)%(Filename)%(Extension)')" Pack="true" PackagePath="content/%(_TemplateProject.RecursiveDir)" />
+    </ItemGroup>
+  </Target>
+</Project>
