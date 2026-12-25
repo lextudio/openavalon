@@ -3,8 +3,9 @@
   <!-- OpenAvalon.Android: the native side of an OpenAvalon Android head (OpenAvalon.Sdk references it for a -android
        target framework): ProGPU's C++ engine (libprogpu_native_dawn.so) and the Dawn WebGPU provider (libwebgpu_dawn.so)
        for android-arm64 and android-x64, under runtimes/<rid>/native/, which the Android SDK packs into the app.
-       Taken from the ProGPU.Android and ProGPU.Backend.Dawn.Android packages of the same ProGPU build as the native
-       libraries of OpenAvalon.Runtime (OpenAvalonNativePackageVersion). -->
+       Taken from where ProGPU's eng/build-progpu-native-mobile.sh and eng/build-webgpu-dawn-android.sh leave them:
+       OpenAvalonMobileNativeRoot, the artifacts folder of the ProGPU checkout; without it, from the ProGPU.Android and
+       ProGPU.Backend.Dawn.Android packages (OpenAvalonNativePackageVersion). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <!-- Native libraries only. -->
@@ -17,14 +18,23 @@
     <_Engine>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.android/$(_OpenAvalonNativePackageVersion)/</_Engine>
     <_Dawn>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.backend.dawn.android/$(_OpenAvalonNativePackageVersion)/buildTransitive/dawn-android/</_Dawn>
   </PropertyGroup>
-  <ItemGroup>
+  <PropertyGroup>
+    <_EngineArm64>$(_Engine)runtimes/android-arm64/native/</_EngineArm64>
+    <_EngineX64>$(_Engine)runtimes/android-x64/native/</_EngineX64>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OpenAvalonMobileNativeRoot)' != ''">
+    <_EngineArm64>$([MSBuild]::EnsureTrailingSlash($(OpenAvalonMobileNativeRoot)))progpu-native/mobile/android/lib/arm64-v8a/</_EngineArm64>
+    <_EngineX64>$([MSBuild]::EnsureTrailingSlash($(OpenAvalonMobileNativeRoot)))progpu-native/mobile/android/lib/x86_64/</_EngineX64>
+    <_Dawn>$([MSBuild]::EnsureTrailingSlash($(OpenAvalonMobileNativeRoot)))dawn-android/</_Dawn>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpenAvalonMobileNativeRoot)' == ''">
     <PackageDownload Include="ProGPU.Android" Version="[$(_OpenAvalonNativePackageVersion)]" />
     <PackageDownload Include="ProGPU.Backend.Dawn.Android" Version="[$(_OpenAvalonNativePackageVersion)]" />
   </ItemGroup>
   <Target Name="_OpenAvalonPackAndroidNatives" BeforeTargets="_GetPackageFiles">
     <ItemGroup>
-      <None Include="$(_Engine)runtimes/android-arm64/native/libprogpu_native_dawn.so" Pack="true" PackagePath="runtimes/android-arm64/native/" />
-      <None Include="$(_Engine)runtimes/android-x64/native/libprogpu_native_dawn.so" Pack="true" PackagePath="runtimes/android-x64/native/" />
+      <None Include="$(_EngineArm64)libprogpu_native_dawn.so" Pack="true" PackagePath="runtimes/android-arm64/native/" />
+      <None Include="$(_EngineX64)libprogpu_native_dawn.so" Pack="true" PackagePath="runtimes/android-x64/native/" />
       <None Include="$(_Dawn)lib/arm64-v8a/libwebgpu_dawn.so" Pack="true" PackagePath="runtimes/android-arm64/native/" />
       <None Include="$(_Dawn)lib/x86_64/libwebgpu_dawn.so" Pack="true" PackagePath="runtimes/android-x64/native/" />
       <None Include="$(_Dawn)licenses/*" Pack="true" PackagePath="licenses/dawn/" />

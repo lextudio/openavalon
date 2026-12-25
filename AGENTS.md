@@ -6,14 +6,15 @@ GitHub Actions publishes only the `OpenAvalon.*` packages (`OpenAvalon.Sdk` and 
 Packages, at `12.0.0-preview.<run>` (`publish-librewpf-github-packages.yml`, triggered by a push that touches `LibreWPF`,
 `dist.local.sh`, `.gitmodules`, `src/**` (OpenAvalon), the `tools/` scripts it runs, or the workflow). The
 workflow stages ProGPU's native payloads on every platform and runs LibreWinForms' lifecycle tests; the native
-payloads and ProGPU's mobile packages (`.Android`, `.Backend.Dawn.Android`, `.iOS`) reach `pack-openavalon`
+payloads, those for Android (built on Linux) and iOS included, reach `pack-openavalon`
 as workflow artifacts, it packs `ProGPU.Backend.Native` itself, and every managed `OpenAvalon.*` assembly is compiled there from the pinned sources. `check-openavalon-windows`
 and `check-openavalon-linux` then open sample windows from the new packages (x64 and arm64; Linux also runs Windows Forms, on Wayland and X11), and only after that,
-and after LibreWinForms' tests and the Windows native qualification, `publish-openavalon` pushes them. The old
+and after LibreWinForms' tests, `publish-openavalon` pushes them. ProGPU's native tests and benchmarks on Windows run in
+`qualify-progpu-native.yml` and hold nothing back: look at that run after a publish that changed ProGPU's native sources. The old
 LibreWinForms closure jobs were removed on 2026-12-21: they took about 47 minutes of the critical path for packages
-nothing publishes. Since 2026-12-21 the Linux and mobile native payloads and the WebAssembly engine are cached by the
-pinned ProGPU commit (Windows and macOS already had caches), and the compatibility assemblies and the WebAssembly engine
-build in their own jobs, so a push that leaves ProGPU alone mostly waits for the compatibility build and the packing. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
+nothing publishes. Since 2026-12-25 all native payloads and the WebAssembly engine are cached by the
+hash of the files they are built from (`tools/progpu-native-inputs.sh`; a ProGPU change to C# only reuses them), and the compatibility assemblies and the WebAssembly engine
+build in their own jobs, so a push that leaves those files alone mostly waits for the compatibility build and the packing. Consumers download the OpenAvalon packages; nobody compiles them locally to use them.
 
 - **Use the published packages.** Consumers build with `Sdk="OpenAvalon.Sdk/<version>"`. OpenDevelop's `sync-openavalon-feed.ps1` downloads the versions it
   pins, with the GitHub CLI's credential (`gh auth refresh -h github.com -s read:packages`), into its
@@ -34,7 +35,7 @@ its `artifacts/local-feed` is not how OpenDevelop gets packages any more.
 
 - Do not start publish runs, do not push (only when the user explicitly instructs it), do not bump a pointer to an unpushed commit (the publish preflight
   then fails on a missing commit). A change to `LibreWPF`, `dist.local.sh`, `.gitmodules`, `src/**` or
-  the publish workflow starts a 1.5-2 hour run once pushed.
+  the publish workflow starts a publish run once pushed (15 to 45 minutes).
 - Pointer chain `openavalon -> LibreWPF -> external/ProGPU` and `external/LibreWinForms -> its nested external/ProGPU`:
   the two ProGPU pins must be the same commit. Run `./tools/preflight-publish.sh` before pushing a bump.
 - Every fork (ProGPU, LibreWinForms, LibreWPF, PrintingTools, all under lextudio) syncs and publishes only from its

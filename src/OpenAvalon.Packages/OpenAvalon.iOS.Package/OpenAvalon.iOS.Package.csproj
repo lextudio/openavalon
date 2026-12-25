@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../OpenAvalon.Packages.props" />
   <!-- OpenAvalon.iOS: the native side of an OpenAvalon iOS head (OpenAvalon.Sdk references it for a -ios target framework):
-       ProGPU's C++ engine (progpu_native_dawn.xcframework, from the ProGPU.iOS package of the same ProGPU build as
-       OpenAvalon.Runtime's native libraries) and the Dawn WebGPU provider (webgpu_dawn.xcframework, built by ProGPU's
-       eng/build-webgpu-dawn-ios.sh: OpenAvalonDawnIosRoot, default that script's output in the ProGPU checkout), with the
+       ProGPU's C++ engine (progpu_native_dawn.xcframework, built by ProGPU's eng/build-progpu-native-mobile.sh:
+       OpenAvalonMobileNativeRoot, the artifacts folder of the ProGPU checkout; without it, from a ProGPU.iOS package)
+       and the Dawn WebGPU provider (webgpu_dawn.xcframework, built by ProGPU's eng/build-webgpu-dawn-ios.sh:
+       OpenAvalonDawnIosRoot, default that script's output in the ProGPU checkout), with the
        link settings in buildTransitive/OpenAvalon.iOS.targets. Device (ios-arm64) and Apple-silicon simulator slices. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -15,10 +16,11 @@
     <_OpenAvalonNativePackageVersion>$(OpenAvalonNativePackageVersion)</_OpenAvalonNativePackageVersion>
     <_OpenAvalonNativePackageVersion Condition="'$(_OpenAvalonNativePackageVersion)' == ''">0.1.0-preview.70.181.1</_OpenAvalonNativePackageVersion>
     <_Engine>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))progpu.ios/$(_OpenAvalonNativePackageVersion)/runtimes/ios/native/progpu_native_dawn.xcframework/</_Engine>
+    <_Engine Condition="'$(OpenAvalonMobileNativeRoot)' != ''">$([MSBuild]::EnsureTrailingSlash($(OpenAvalonMobileNativeRoot)))progpu-native/mobile/ios/progpu_native_dawn.xcframework/</_Engine>
     <OpenAvalonDawnIosRoot Condition="'$(OpenAvalonDawnIosRoot)' == ''">$(ProGpuRoot)artifacts/dawn-ios/</OpenAvalonDawnIosRoot>
   </PropertyGroup>
   <ItemGroup>
-    <PackageDownload Include="ProGPU.iOS" Version="[$(_OpenAvalonNativePackageVersion)]" />
+    <PackageDownload Condition="'$(OpenAvalonMobileNativeRoot)' == ''" Include="ProGPU.iOS" Version="[$(_OpenAvalonNativePackageVersion)]" />
     <None Include="buildTransitive/OpenAvalon.iOS.targets" Pack="true" PackagePath="buildTransitive/" />
   </ItemGroup>
   <Target Name="_OpenAvalonPackIosNatives" BeforeTargets="_GetPackageFiles">

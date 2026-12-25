@@ -38,16 +38,17 @@ jobs:
             artifacts/dist-receipts/dx12-${{ matrix.rid }}.receipt
             LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package/${{ matrix.rid }}
-          key: progpu-native-stage-${{ matrix.rid }}-v2-keepalive
+            LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${{ matrix.rid }}
+          key: progpu-native-stage-${{ matrix.rid }}-v4-keepalive
           restore-keys: |
-            progpu-native-stage-${{ matrix.rid }}-v2-
+            progpu-native-stage-${{ matrix.rid }}-v4-
       - name: Touch native compiler objects
         uses: actions/cache/restore@v4
         with:
           path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v2-keepalive
+          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-keepalive
           restore-keys: |
-            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v2-
+            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-
       - name: Touch pinned DX12 downloads
         uses: actions/cache/restore@v4
         with:
@@ -57,3 +58,24 @@ jobs:
           key: progpu-dx12-downloads-${{ matrix.rid }}-keepalive
           restore-keys: |
             progpu-dx12-downloads-${{ matrix.rid }}-
+
+  # Dawn for the phones changes rarely and takes longest to rebuild. A cache saved on macOS restores on Linux.
+  touch-dawn-caches:
+    name: Touch the Dawn caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Touch Dawn for iOS
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-ios
+          key: dawn-ios-keepalive
+          restore-keys: |
+            dawn-ios-
+      - name: Touch Dawn for Android
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          key: dawn-android-keepalive
+          restore-keys: |
+            dawn-android-

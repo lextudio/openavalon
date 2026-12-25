@@ -622,11 +622,14 @@ if [[ "${target_platform}" == "windows" ]]; then
       "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu-native-edit-word-dependency.json"
       "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/sdk/progpu_native_edit_icu.lib"
       "${progpu_root}/artifacts/progpu-native/package/runtimes/${rid}/native/licenses/edit-word-icu/LICENSE")
-    # The renderer is compiled from src/ProGPU.Native; the builder script pins wgpu-native and the
+    # The renderer is compiled from src/ProGPU.Native and embeds the shaders, Unicode data and fonts of its siblings
+    # (tools/progpu-native-inputs.sh checks that list against the CMake files); the builder script pins wgpu-native and the
     # headers itself, and the export list is the managed/native contract.
     # A build-only payload is not qualified, so it must not satisfy a later qualifying run.
     native_fingerprint="$({ echo "${rid} ClangCL build-only=${native_build_only}"
-      repo_fingerprint "${progpu_root}" src/ProGPU.Native eng/build-progpu-native-windows.ps1 \
+      repo_fingerprint "${progpu_root}" src/ProGPU.Native src/ProGPU.Backend/Shaders src/ProGPU.Compute/Shaders \
+        src/ProGPU.Scene/Shaders src/ProGPU.Vector/Shaders src/ProGPU.Text/UnicodeNormalizationData.bin \
+        src/ProGPU.Fonts.Inter/Fonts src/ProGPU.Fonts.Noto/Fonts eng/build-progpu-native-windows.ps1 \
         eng/progpu-prepare-freetype-windows.ps1 eng/progpu-prepare-freetype.py eng/progpu-verify-freetype.py \
         eng/native-freetype.json eng/progpu-native-exports.txt eng/progpu-native-wgpu.version.json \
         eng/native-edit-word-icu.json eng/progpu-edit-word-icu-dependency.py eng/progpu-embed-edit-word-icu-data.py

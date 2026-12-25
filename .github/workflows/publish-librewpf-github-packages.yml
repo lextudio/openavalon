@@ -1,8 +1,8 @@
 name: Publish LibreWPF GitHub Packages
 
-# Stage ProGPU's native payloads for every platform and the ProGPU packages that carry them, run LibreWinForms'
-# lifecycle tests, then pack and publish the OpenAvalon.* packages (12.0.0-preview.<run>) from the pinned sources and
-# this run's ProGPU native packages. Nothing but OpenAvalon.* is published.
+# Stage ProGPU's native payloads for every platform, run LibreWinForms' lifecycle tests, then pack and publish the OpenAvalon.* packages (12.0.0-preview.<run>) from the pinned sources and
+# these payloads. Nothing but OpenAvalon.* is published. ProGPU's native tests and benchmarks on Windows run beside this,
+# in qualify-progpu-native.yml.
 on:
   push:
     branches:
@@ -15,6 +15,7 @@ on:
       - src/**
       - tools/build-progpu-native-wasm.sh
       - tools/build-win32-shim.sh
+      - tools/progpu-native-inputs.sh
       - tools/publish-openavalon-packages.sh
       - tools/check-samples-linux.sh
       - tools/check-package-metadata.sh
@@ -175,6 +176,12 @@ jobs:
           key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native-windows.ps1', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
           restore-keys: |
             progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-
+      # The caches of native payloads are keyed by the files the libraries are built from, so a ProGPU change to C#,
+      # documents or packaging reuses them.
+      - name: Hash the inputs of ProGPU's native libraries
+        id: native
+        shell: bash
+        run: echo "inputs=$(tools/progpu-native-inputs.sh)" >> "${GITHUB_OUTPUT}"
       # dist.local.sh skips a stage whose receipt still matches its input fingerprint and whose
       # outputs exist, but every run starts from an empty checkout, so the ~42-minute ARM64 and
       # ~29-minute x64 native stage (compile, CTest, benchmarks) ran even when ProGPU.Native was
@@ -191,9 +198,9 @@ jobs:
             LibreWPF/external/ProGPU/artifacts/progpu-native/package/runtimes/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package/${{ matrix.rid }}
             LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package/${{ matrix.rid }}
-          key: progpu-native-stage-${{ matrix.rid }}-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/src/ProGPU.Backend/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Compute/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Scene/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Vector/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Browser/BrowserAssets/**', 'LibreWPF/external/ProGPU/eng/**') }}
+          key: progpu-native-stage-${{ matrix.rid }}-v4-${{ steps.native.outputs.inputs }}
           restore-keys: |
-            progpu-native-stage-${{ matrix.rid }}-v3-
+            progpu-native-stage-${{ matrix.rid }}-v4-
       - name: Build the Windows native payload
         shell: bash
         # The ProGPU script resolves dumpbin.exe from this runner's selected
@@ -215,7 +222,7 @@ jobs:
           CCACHE_COMPRESS: 'true'
           CCACHE_COMPRESSLEVEL: '6'
         # Build only: CTest (~13 minutes on ARM64), the export checks and the benchmark/differential
-        # matrix (~11 minutes) run in verify-windows-native, beside the packaging that consumes this.
+        # matrix (~11 minutes) run in qualify-progpu-native.yml.
         run: DIST_LOCAL_TARGET_PLATFORM=windows DIST_LOCAL_STAGE_NATIVE_ONLY=1 DIST_LOCAL_PROGPU_NATIVE_BUILD_ONLY=1 DIST_LOCAL_WINDOWS_RIDS=${{ matrix.rid }} ./dist.local.sh
       # A hit rate that jumps or collapses is the first sign that an input the cache cannot see
       # changed, so keep the counters in the log next to the architecture check.
@@ -235,185 +242,6 @@ jobs:
             LibreWPF/external/ProGPU/artifacts/progpu-native/package
             LibreWPF/external/ProGPU/artifacts/progpu-dx12/package
             LibreWPF/external/ProGPU/artifacts/progpu-wgpu-windows/package
-
-  verify-windows-native:
-    name: Qualify ${{ matrix.rid }} native payloads
-    needs: preflight
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: win-x64
-            runner: windows-2025
-            dotnet_architecture: x64
-          - rid: win-arm64
-            runner: windows-11-arm
-            dotnet_architecture: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      # The marker's key needs only ProGPU's own files, and most runs stop there; the build needs every submodule.
-      - name: Check out ProGPU
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos ("could not read Username");
-          # authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule update --init --depth 1 LibreWPF
-          git -C LibreWPF submodule update --init --depth 1 external/ProGPU
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      # Qualification of an input that already passed is skipped: the marker is cached only when
-      # this job succeeds, under the same inputs that key the staged payload. No restore-keys.
-      # The inputs include the WGSL/browser files ProGPU.Native's CMakeLists embeds from sibling
-      # projects: a shader-only change must requalify and restage.
-      - name: Check for an earlier qualification of these inputs
-        id: qualified
-        uses: actions/cache@v4
-        with:
-          path: artifacts/native-qualified-${{ matrix.rid }}.txt
-          key: progpu-native-qualified-${{ matrix.rid }}-v1-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/src/ProGPU.Backend/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Compute/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Scene/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Vector/Shaders/**', 'LibreWPF/external/ProGPU/src/ProGPU.Browser/BrowserAssets/**', 'LibreWPF/external/ProGPU/eng/**') }}
-      - name: Initialize nested submodules with long paths
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive --depth 1 --jobs 8
-          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
-          git config --global --unset-all http.https://github.com/.extraheader
-      - uses: actions/setup-dotnet@v6
-        if: steps.qualified.outputs.cache-hit != 'true'
-        with:
-          dotnet-version: 11.0.101
-          architecture: ${{ matrix.dotnet_architecture }}
-      - name: Show the pinned .NET 11 SDK
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: bash
-        run: dotnet --info
-      - name: Verify the native runner architecture
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $expected = '${{ matrix.rid }}'.Replace('win-', '')
-          $actual = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant()
-          if ($actual -ne $expected) { throw "Expected $expected PowerShell, found $actual." }
-      # Pinned, hash-verified downloads only (the DX12 scripts verify them on
-      # every run). Caching them removes most of the network exposure of a
-      # 30-minute job; FreeType stays in a fresh workspace by design.
-      - name: Cache pinned DX12 downloads
-        if: steps.qualified.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
-        with:
-          path: |
-            LibreWPF/external/ProGPU/artifacts/progpu-dx12/download/${{ matrix.rid }}
-            LibreWPF/external/ProGPU/artifacts/wgpu-native-windows/${{ matrix.rid }}
-          key: progpu-dx12-downloads-${{ matrix.rid }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/wgpu-dxc/**', 'LibreWPF/external/ProGPU/eng/build-wgpu-native-windows.ps1') }}
-      # The native stage deletes its CMake tree before every rebuild, so an input change compiles
-      # ProGPU.Native from scratch and then runs CTest and the benchmarks: measured at ~29 minutes
-      # on x64 and ~42 on ARM64 for the whole stage. ccache keeps the object files keyed by
-      # preprocessed source, compiler identity and flags, so the second run of an unchanged tree
-      # reuses them while anything that changes the output still misses. The key carries a schema
-      # token because actions/cache never replaces an existing key: an entry created under an
-      # older workspace layout or ccache configuration must not be restored forever.
-      - name: Install pinned ccache
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $arm64 = '${{ matrix.rid }}' -eq 'win-arm64'
-          $asset = if ($arm64) { 'ccache-4.14.2-windows-aarch64.zip' } else { 'ccache-4.14.2-windows-x86_64.zip' }
-          $expected = if ($arm64) { '47ea5a0ed661bea53962d8fb8ee9a1769092d979a6f7c73d3081499b3305b2ab' } else { '6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84' }
-          $archive = Join-Path $env:RUNNER_TEMP $asset
-          curl.exe -sSL -o $archive "https://github.com/ccache/ccache/releases/download/v4.14.2/$asset"
-          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $expected) { throw "ccache archive hash $actual does not match $expected." }
-          $root = Join-Path $env:RUNNER_TEMP 'ccache'
-          Expand-Archive $archive -DestinationPath $root -Force
-          $exe = Get-ChildItem $root -Recurse -Filter ccache.exe | Select-Object -First 1
-          if (-not $exe) { throw 'The ccache archive did not contain ccache.exe.' }
-          $exe.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          & $exe.FullName --version
-      # The VS 18 STL (MSVC 14.52) refuses clang-cl older than 22 (STL1000). windows-11-arm ships LLVM 22.1.8,
-      # but windows-2025 still has 20.1.8 in C:\Program Files\LLVM, and the builder script takes clang-cl from
-      # PATH. Install the same pinned, hash-verified LLVM ahead of it when the runner's is too old, so both RIDs
-      # compile with one compiler version.
-      - name: Ensure clang-cl 22
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $current = Get-Command clang-cl -ErrorAction SilentlyContinue
-          $major = 0
-          if ($current) {
-            $banner = & $current.Source --version | Select-Object -First 1
-            if ($banner -match 'version (\d+)\.') { $major = [int]$Matches[1] }
-            Write-Host "Runner clang-cl: $banner ($($current.Source))"
-          }
-          if ($major -ge 22) { return }
-          if ('${{ matrix.rid }}' -ne 'win-x64') { throw "clang-cl $major is older than 22 and no pinned installer is set up for ${{ matrix.rid }}." }
-          $asset = 'LLVM-22.1.8-win64.exe'
-          $expected = '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
-          $installer = Join-Path $env:RUNNER_TEMP $asset
-          curl.exe -sSfL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/$asset"
-          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $expected) { throw "LLVM installer hash $actual does not match $expected." }
-          $root = Join-Path $env:RUNNER_TEMP 'llvm-22.1.8'
-          Start-Process -FilePath $installer -ArgumentList '/S', "/D=$root" -Wait
-          $clang = Join-Path $root 'bin\clang-cl.exe'
-          if (-not (Test-Path $clang)) { throw "The LLVM installer did not produce $clang." }
-          & $clang --version
-          (Join-Path $root 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Cache native compiler objects
-        if: steps.qualified.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          key: progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native-windows.ps1', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
-          restore-keys: |
-            progpu-ccache-${{ matrix.rid }}-ccache4.14.2-v3-
-      - name: Build and qualify the Windows native payload
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: bash
-        # The ProGPU script resolves dumpbin.exe from this runner's selected
-        # VS installation if the VS 2026 developer shell omits it from PATH.
-        env:
-          # CMake reads both launchers from the environment as cache initializers, so the pinned
-          # builder script stays unaware of ccache. The lane compiles Release clang-cl objects without
-          # /Zi, which ccache cannot cache for MSVC-style compilers.
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
-          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          # Hosted Windows runners have mounted the workspace on both C:\ and D:\. Rewrite absolute
-          # paths under it to relative ones and stop hashing the working directory (the CMake build
-          # tree is under the workspace too), so a cache created on one drive still hits on the
-          # other instead of collapsing to the ~4% same-run hit rate.
-          CCACHE_BASEDIR: ${{ github.workspace }}
-          CCACHE_NOHASHDIR: 'true'
-          CCACHE_MAXSIZE: 1G
-          CCACHE_COMPRESS: 'true'
-          CCACHE_COMPRESSLEVEL: '6'
-        run: DIST_LOCAL_TARGET_PLATFORM=windows DIST_LOCAL_STAGE_NATIVE_ONLY=1 DIST_LOCAL_WINDOWS_RIDS=${{ matrix.rid }} ./dist.local.sh
-      # A hit rate that jumps or collapses is the first sign that an input the cache cannot see
-      # changed, so keep the counters in the log next to the architecture check.
-      - name: Report ccache statistics
-        if: always() && steps.qualified.outputs.cache-hit != 'true'
-        continue-on-error: true
-        shell: pwsh
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
-        run: ccache --show-stats --verbose
-      - name: Record the qualification
-        if: steps.qualified.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          echo "${{ github.sha }}" > "artifacts/native-qualified-${{ matrix.rid }}.txt"
 
   stage-linux-native:
     name: Stage ${{ matrix.rid }} native payloads
@@ -451,18 +279,19 @@ jobs:
             linux-x64:x86_64|linux-arm64:aarch64|linux-arm64:arm64) ;;
             *) echo "Expected ${{ matrix.rid }} runner, got $(uname -m)." >&2; exit 1 ;;
           esac
-      # The cache keys below carry the pinned ProGPU commit, the runner image and its compiler (Xcode on macOS, clang on
-      # Linux): ImageOS is a runner variable, which the env expression context does not see, so it goes through here.
-      - name: Read the pinned ProGPU commit and the toolchain
-        id: progpu
+      # The caches of native payloads are keyed by the files the libraries are built from, so a ProGPU change to C#,
+      # documents or packaging reuses them, and by the runner image and its compiler. ImageOS is a runner variable, which
+      # the env expression context does not see, so it goes through here.
+      - name: Hash the inputs of ProGPU's native libraries
+        id: native
         shell: bash
         run: |
           set -euo pipefail
-          echo "commit=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
-          toolchain="$( (xcodebuild -version 2>/dev/null || clang --version) | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
+          echo "inputs=$(tools/progpu-native-inputs.sh)" >> "${GITHUB_OUTPUT}"
+          toolchain="$(clang --version | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
           echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
       # The native payload and the wgpu runtime come only from ProGPU's sources and pinned inputs (and the ICU
-      # fetch script here), so a push that leaves the ProGPU pin alone reuses the payloads of an earlier run.
+      # fetch script here).
       - name: Restore the Linux native payloads
         id: linux-payload
         uses: actions/cache@v4
@@ -470,7 +299,7 @@ jobs:
           path: |
             LibreWPF/external/ProGPU/artifacts/progpu-native/package
             LibreWPF/external/ProGPU/artifacts/progpu-xlib/package
-          key: progpu-linux-payload-${{ matrix.rid }}-v1-${{ steps.progpu.outputs.image }}-${{ steps.progpu.outputs.commit }}-${{ hashFiles('tools/fetch-progpu-edit-word-icu.py') }}
+          key: progpu-linux-payload-${{ matrix.rid }}-v2-${{ steps.native.outputs.image }}-${{ steps.native.outputs.inputs }}-${{ hashFiles('tools/fetch-progpu-edit-word-icu.py') }}
       - name: Install Linux WebGPU build dependencies
         if: steps.linux-payload.outputs.cache-hit != 'true'
         shell: bash
@@ -543,35 +372,40 @@ jobs:
           path: ${{ runner.temp }}/win32-shim
           if-no-files-found: error
 
-  # These payloads have no dependency on the Windows/Linux artifacts. Build
-  # them from the same preflighted source revision, in parallel with them.
+  # Everything that needs macOS: ProGPU's engine and Dawn for iOS, its engine for macOS and the macOS Win32 shim.
   stage-macos-native:
-    name: Stage macOS, iOS and Android native payloads
+    name: Stage macOS and iOS native payloads
     needs: preflight
     # One job, so that a publish run waits for one macOS machine: GitHub cancels a job that gets none in 15 minutes.
     runs-on: macos-latest
-    # A few minutes with the caches. Without them Dawn is built for iOS and for two Android ABIs, one after the other.
-    timeout-minutes: 300
+    # A few minutes with the caches. Without them Dawn is built for iOS.
+    timeout-minutes: 180
     env:
       # The oldest macOS for the macOS libraries. Without it they would need the version of the runner, and macos-latest
       # moves on. MACOSX_DEPLOYMENT_TARGET is set only where they are built: the iOS builds have their own.
       MACOS_MINIMUM: '15.0'
+      # Ninja, because Xcode's build system does not use ccache. No simulator slice for Intel: OpenAvalon.iOS has no Dawn
+      # for it.
+      PROGPU_NATIVE_IOS_GENERATOR: Ninja
+      PROGPU_NATIVE_IOS_SIMULATOR_ARCHITECTURES: arm64
+      CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPRESS: 'true'
+      CCACHE_COMPRESSLEVEL: '6'
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Initialize nested submodules
+      # Building needs only ProGPU's own files.
+      - name: Check out LibreWPF and ProGPU
         shell: bash
         run: |
-          git config --global core.longpaths true
-          # Hosted macOS runners are sometimes refused anonymous HTTPS clones of public repos
-          # ("could not read Username"); authenticate submodule fetches with the job token.
+          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos ("could not read Username");
+          # authenticate submodule fetches with the job token.
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
-          git submodule sync --recursive
-          git submodule update --init --force --recursive --depth 1 --jobs 8
+          git submodule update --init --depth 1 LibreWPF
+          git -C LibreWPF submodule update --init --depth 1 external/ProGPU
           # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
           git config --global --unset-all http.https://github.com/.extraheader
-      # Dawn for iOS, which no ProGPU package carries, for OpenAvalon.iOS. It is pinned, so it changes only with its build
+      # Dawn for iOS, for OpenAvalon.iOS. It is pinned, so it changes only with its build
       # script and its inputs: a cache hit takes seconds, a miss builds two slices of Dawn.
       - name: Restore the Dawn provider for iOS
         id: dawn-ios
@@ -601,143 +435,93 @@ jobs:
           path: LibreWPF/external/ProGPU/artifacts/dawn-ios
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/setup-dotnet@v6
+      # The caches of native payloads are keyed by the files the libraries are built from, so a ProGPU change to C#,
+      # documents or packaging reuses them, and by the runner image and Xcode. ImageOS is a runner variable, which the env
+      # expression context does not see, so it goes through here.
+      - name: Hash the inputs of ProGPU's native libraries
+        id: native
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "inputs=$(tools/progpu-native-inputs.sh)" >> "${GITHUB_OUTPUT}"
+          toolchain="$(xcodebuild -version | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
+          echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
+      - name: Restore the iOS native payload
+        id: ios-payload
+        uses: actions/cache/restore@v4
         with:
-          # Pack with the same SDK family and targeting packs as the final
-          # closure, but do it while the native mobile build is in flight.
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: progpu-ios-payload-v1-${{ steps.native.outputs.image }}-${{ steps.native.outputs.inputs }}
+      - name: Restore the macOS native payload
+        id: macos-payload
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
+          key: progpu-macos-payload-v1-${{ steps.native.outputs.image }}-${{ env.MACOS_MINIMUM }}-${{ steps.native.outputs.inputs }}-${{ hashFiles('tools/fetch-progpu-edit-word-icu.py') }}
+      # Object files only, of the iOS and the macOS builds.
+      - name: Install ccache
+        if: steps.ios-payload.outputs.cache-hit != 'true' || steps.macos-payload.outputs.cache-hit != 'true'
+        run: brew install ccache
+      - name: Cache native compiler objects
+        if: steps.ios-payload.outputs.cache-hit != 'true' || steps.macos-payload.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
+          key: progpu-ccache-apple-v1-${{ steps.native.outputs.inputs }}
+          restore-keys: |
+            progpu-ccache-apple-v1-
+      - name: Build the ProGPU iOS native payload
+        if: steps.ios-payload.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || brew install ninja
+          LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh ios
+      - name: Check the iOS native payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          ios=LibreWPF/external/ProGPU/artifacts/progpu-native/mobile/ios
+          test -s "${ios}/BUILD-MANIFEST.txt"
+          test -s "${ios}/progpu_native_dawn.xcframework/Info.plist"
+      - name: Keep the iOS native payload
+        if: steps.ios-payload.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: ${{ steps.ios-payload.outputs.cache-primary-key }}
+      - name: Hand the iOS native payload to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: progpu-native-ios
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          if-no-files-found: error
+          retention-days: 7
+      # build-progpu-native.sh restores a managed project.
+      - uses: actions/setup-dotnet@v6
+        if: steps.macos-payload.outputs.cache-hit != 'true'
+        with:
           dotnet-version: |
             11.0.101
             10.0.x
           architecture: arm64
-      # The image carries it; setup-java asks Adoptium's server first, which was offline when 216 was to be published.
-      - name: Select the preinstalled JDK 17
+      - name: Initialize nested submodules
+        if: steps.macos-payload.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          jdk="${JAVA_HOME_17_arm64:-}"
-          if [[ -z "${jdk}" || ! -x "${jdk}/bin/javac" ]]; then
-            echo "The runner image has no JDK 17 (JAVA_HOME_17_arm64)." >&2
-            exit 1
-          fi
-          echo "JAVA_HOME=${jdk}" >> "${GITHUB_ENV}"
-          echo "${jdk}/bin" >> "${GITHUB_PATH}"
-          "${jdk}/bin/java" -version
-      - name: Install Apple and Android workloads
-        shell: bash
-        run: dotnet workload install android ios macos
-      - name: Select the preinstalled Android NDK
-        shell: bash
-        run: |
-          for ndk_root in "${ANDROID_NDK_ROOT:-}" "${ANDROID_NDK_HOME:-}"; do
-            if [[ -n "${ndk_root}" && -f "${ndk_root}/build/cmake/android.toolchain.cmake" ]]; then
-              echo "ANDROID_NDK_ROOT=${ndk_root}" >> "${GITHUB_ENV}"
-              exit 0
-            fi
-          done
-          echo "Neither ANDROID_NDK_ROOT nor ANDROID_NDK_HOME names an Android NDK." >&2
-          exit 1
-      # The cache keys below carry the pinned ProGPU commit, the runner image and its compiler (Xcode on macOS, clang on
-      # Linux): ImageOS is a runner variable, which the env expression context does not see, so it goes through here.
-      - name: Read the pinned ProGPU commit and the toolchain
-        id: progpu
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "commit=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
-          toolchain="$( (xcodebuild -version 2>/dev/null || clang --version) | head -n 2 | tr -c 'A-Za-z0-9.\n' '-' | paste -sd_ -)"
-          echo "image=${ImageOS}-${toolchain}" >> "${GITHUB_OUTPUT}"
-      # The Android and iOS renderer builds depend only on ProGPU's sources and the NDK and Xcode of the image.
-      - name: Restore the Android and iOS native payloads
-        id: mobile-payload
-        uses: actions/cache/restore@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
-          key: progpu-mobile-payload-v1-${{ steps.progpu.outputs.image }}-${{ env.ANDROID_NDK_ROOT }}-${{ steps.progpu.outputs.commit }}
-      - name: Build the ProGPU Android and iOS native payloads
-        if: steps.mobile-payload.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh all
-      - name: Keep the Android and iOS native payloads
-        if: steps.mobile-payload.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
-          key: ${{ steps.mobile-payload.outputs.cache-primary-key }}
-      - name: Check the Android and iOS native payloads
-        shell: bash
-        run: |
-          set -euo pipefail
-          mobile=LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
-          test -s "${mobile}/android/BUILD-MANIFEST.txt"
-          test -s "${mobile}/ios/BUILD-MANIFEST.txt"
-          test -d "${mobile}/ios/progpu_native_dawn.xcframework"
-      # ProGPU.Backend.Dawn.Android packs these libraries. Dawn is pinned, so they only change with
-      # its build script, its patches and the NDK.
-      - name: Restore the Dawn provider for Android
-        id: dawn-android
-        uses: actions/cache/restore@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/dawn-android
-          key: dawn-android-${{ env.ANDROID_NDK_ROOT }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh', 'LibreWPF/external/ProGPU/eng/dawn-android/**') }}
-      - name: Build the Dawn provider for Android
-        if: steps.dawn-android.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v ninja >/dev/null || brew install ninja
-          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh all
-      - name: Keep the Dawn provider for Android
-        if: steps.dawn-android.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/dawn-android
-          key: ${{ steps.dawn-android.outputs.cache-primary-key }}
-      - name: Pack the ProGPU mobile package closure
-        shell: bash
-        env:
-          PROGPU_PACKAGE_OUTPUT: ${{ runner.temp }}/progpu-mobile-feed
-          PROGPU_PACKAGE_GROUP: mobile
-          # progpu-pack verifies every shipping project, including the LibreWPF/LibreWinForms ones it
-          # resolves through these roots. dist.local.sh normally exports them (and its source-first
-          # preparation leaves the links in the work tree), but this job never runs dist.local.sh.
-          LibreWpfSourceRoot: ${{ github.workspace }}/LibreWPF
-          LibreWinFormsSourceRoot: ${{ github.workspace }}/LibreWPF/external/LibreWinForms
-          ProGpuNativeRuntimeRoot: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-native/package
-        run: |
-          set -euo pipefail
-          PROGPU_PACKAGE_VERSION="$(./dist.local.sh --print-progpu-version)" LibreWPF/external/ProGPU/eng/progpu-pack.sh
-      - name: Upload mobile package closure
-        uses: actions/upload-artifact@v4
-        with:
-          name: progpu-mobile-packages
-          path: ${{ runner.temp }}/progpu-mobile-feed
-          if-no-files-found: error
-      # The macOS libraries come last: the mobile packing must not find them in the native runtime root.
-      # The FreeType producer verifies the release signature with gpg.  Cache
-      # object files only; the staged payload is always transferred by artifact
-      # so the packing jobs see the exact output this job verified.
-      - name: Install ccache
-        run: brew install ccache
-      - name: Read the ccache version
-        id: ccache
-        shell: bash
-        run: echo "version=$(ccache --version | awk 'NR==1 {print $3}')" >> "$GITHUB_OUTPUT"
-      - name: Cache native compiler objects
-        uses: actions/cache@v4
-        with:
-          path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          key: progpu-ccache-osx-arm64-ccache${{ steps.ccache.outputs.version }}-${{ hashFiles('LibreWPF/external/ProGPU/src/ProGPU.Native/**', 'LibreWPF/external/ProGPU/eng/build-progpu-native.sh', 'LibreWPF/external/ProGPU/eng/native-freetype.json', 'LibreWPF/external/ProGPU/eng/native-edit-word-icu.json') }}
-          restore-keys: |
-            progpu-ccache-osx-arm64-ccache${{ steps.ccache.outputs.version }}-
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule sync --recursive
+          git submodule update --init --force --recursive --depth 1 --jobs 8
+          git config --global --unset-all http.https://github.com/.extraheader
+      # The FreeType producer verifies the release signature with gpg.
       - name: Build the ProGPU macOS ARM64 native payload
+        if: steps.macos-payload.outputs.cache-hit != 'true'
         shell: bash
         env:
           MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM }}
-          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
-          CCACHE_MAXSIZE: 1G
-          CCACHE_COMPRESS: 'true'
-          CCACHE_COMPRESSLEVEL: '6'
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
@@ -754,11 +538,9 @@ jobs:
             --edit-word-icu-archive "${icu_archive}" \
             --build-only --rid osx-arm64
       - name: Report ccache statistics
-        if: always()
+        if: always() && (steps.ios-payload.outputs.cache-hit != 'true' || steps.macos-payload.outputs.cache-hit != 'true')
         continue-on-error: true
         shell: bash
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
         run: ccache --show-stats --verbose
       # Here, not in the packing job, so that packing needs no macOS machine.
       - name: Build the osx-arm64 OpenAvalon Win32 shim
@@ -776,6 +558,12 @@ jobs:
             echo "$(basename "${library}") runs on macOS ${minimum} or later"
             test "${minimum}" = "${MACOS_MINIMUM}"
           done
+      - name: Keep the macOS native payload
+        if: steps.macos-payload.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/package
+          key: ${{ steps.macos-payload.outputs.cache-primary-key }}
       - name: Upload macOS native payload
         uses: actions/upload-artifact@v4
         with:
@@ -788,6 +576,138 @@ jobs:
           name: openavalon-win32-shim-osx-arm64
           path: ${{ runner.temp }}/win32-shim
           if-no-files-found: error
+
+  # ProGPU's engine and Dawn for Android. On x64: the NDK has no Linux arm64 compilers.
+  stage-android-native:
+    name: Stage Android native payloads
+    needs: preflight
+    runs-on: ubuntu-24.04
+    # A few minutes with the caches. Without them Dawn is built for two ABIs, one after the other.
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/LibreWPF/external/ProGPU/artifacts/progpu-ccache
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPRESS: 'true'
+      CCACHE_COMPRESSLEVEL: '6'
+    steps:
+      - uses: actions/checkout@v4
+      # Building needs only ProGPU's own files.
+      - name: Check out LibreWPF and ProGPU
+        shell: bash
+        run: |
+          # Hosted runners are sometimes refused anonymous HTTPS clones of public repos ("could not read Username");
+          # authenticate submodule fetches with the job token.
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 | tr -d '\n')"
+          git submodule update --init --depth 1 LibreWPF
+          git -C LibreWPF submodule update --init --depth 1 external/ProGPU
+          # actions/checkout already authenticates the superproject; drop ours to avoid a second header.
+          git config --global --unset-all http.https://github.com/.extraheader
+      - name: Select the preinstalled Android NDK
+        id: ndk
+        shell: bash
+        run: |
+          for ndk_root in "${ANDROID_NDK_ROOT:-}" "${ANDROID_NDK_HOME:-}"; do
+            if [[ -n "${ndk_root}" && -f "${ndk_root}/build/cmake/android.toolchain.cmake" ]]; then
+              echo "ANDROID_NDK_ROOT=${ndk_root}" >> "${GITHUB_ENV}"
+              echo "version=$(sed -n 's/^Pkg\.Revision *= *//p' "${ndk_root}/source.properties")" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+          done
+          echo "Neither ANDROID_NDK_ROOT nor ANDROID_NDK_HOME names an Android NDK." >&2
+          exit 1
+      # The caches of native payloads are keyed by the files the libraries are built from, so a ProGPU change to C#,
+      # documents or packaging reuses them.
+      - name: Hash the inputs of ProGPU's native libraries
+        id: native
+        shell: bash
+        run: echo "inputs=$(tools/progpu-native-inputs.sh)" >> "${GITHUB_OUTPUT}"
+      - name: Restore the Android native payload
+        id: android-payload
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: progpu-android-payload-v1-ndk${{ steps.ndk.outputs.version }}-${{ steps.native.outputs.inputs }}
+      - name: Install ccache
+        if: steps.android-payload.outputs.cache-hit != 'true'
+        shell: bash
+        run: LibreWPF/external/ProGPU/eng/progpu-install-linux-packages.sh ccache
+      - name: Cache native compiler objects
+        if: steps.android-payload.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-ccache
+          key: progpu-ccache-android-v1-ndk${{ steps.ndk.outputs.version }}-${{ steps.native.outputs.inputs }}
+          restore-keys: |
+            progpu-ccache-android-v1-ndk${{ steps.ndk.outputs.version }}-
+      - name: Build the ProGPU Android native payload
+        if: steps.android-payload.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          set -euo pipefail
+          LibreWPF/external/ProGPU/eng/build-progpu-native-mobile.sh android
+          ccache --show-stats
+      - name: Check the Android native payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          android=LibreWPF/external/ProGPU/artifacts/progpu-native/mobile/android
+          for file in BUILD-MANIFEST.txt lib/arm64-v8a/libprogpu_native_dawn.so lib/x86_64/libprogpu_native_dawn.so; do
+            test -s "${android}/${file}"
+          done
+      - name: Keep the Android native payload
+        if: steps.android-payload.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          key: ${{ steps.android-payload.outputs.cache-primary-key }}
+      # Dawn is pinned, so it changes only with its build script, its patches and the NDK. The second key is the one the
+      # macOS job used until 12.0.0-preview.220, for the same script and NDK.
+      - name: Restore the Dawn provider for Android
+        id: dawn-android
+        uses: actions/cache/restore@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          key: dawn-android-ndk${{ steps.ndk.outputs.version }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh', 'LibreWPF/external/ProGPU/eng/dawn-android/**') }}
+          restore-keys: |
+            dawn-android-/Users/runner/Library/Android/sdk/ndk/${{ steps.ndk.outputs.version }}-${{ hashFiles('LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh', 'LibreWPF/external/ProGPU/eng/dawn-android/**') }}
+      - name: Build the Dawn provider for Android
+        if: steps.dawn-android.outputs.cache-matched-key == ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja >/dev/null || LibreWPF/external/ProGPU/eng/progpu-install-linux-packages.sh ninja-build
+          LibreWPF/external/ProGPU/eng/build-webgpu-dawn-android.sh all
+      - name: Check the Dawn provider for Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          dawn=LibreWPF/external/ProGPU/artifacts/dawn-android
+          for file in BUILD-MANIFEST.txt licenses/LICENSE lib/arm64-v8a/libwebgpu_dawn.so lib/x86_64/libwebgpu_dawn.so; do
+            test -s "${dawn}/${file}"
+          done
+      - name: Keep the Dawn provider for Android
+        if: steps.dawn-android.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          key: ${{ steps.dawn-android.outputs.cache-primary-key }}
+      - name: Hand the Android native payload to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: progpu-native-android
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+          if-no-files-found: error
+          retention-days: 7
+      - name: Hand Dawn for Android to the OpenAvalon job
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawn-android
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
+          if-no-files-found: error
+          retention-days: 7
 
   # LibreWinForms' own CI runs only on upstream's branch, so nothing else runs its lifecycle suite on
   # the openavalon branch. Run it here, with the native edit tests (RichTextBox, word selection) that
@@ -889,7 +809,7 @@ jobs:
 
   # ProGPU's C++ engine for .NET's WebAssembly (progpu_native.a), which OpenAvalon.Browser packs. It is built with the
   # Emscripten of the wasm-tools workload so it matches the compiler that links a -browser head, and it changes only with
-  # ProGPU, the build script and that Emscripten version.
+  # the inputs of ProGPU's native libraries, the build script and that Emscripten version.
   build-progpu-wasm:
     name: Build ProGPU's engine for .NET WebAssembly
     needs: preflight
@@ -918,13 +838,13 @@ jobs:
           packs="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}/packs"
           emscripten="$(ls -d "${packs}"/Microsoft.NET.Runtime.Emscripten.*.Sdk.linux-arm64 | sort -V | tail -n 1)"
           echo "emscripten=$(basename "${emscripten}")" >> "${GITHUB_OUTPUT}"
-          echo "progpu=$(git -C LibreWPF rev-parse HEAD:external/ProGPU)" >> "${GITHUB_OUTPUT}"
+          echo "inputs=$(tools/progpu-native-inputs.sh)" >> "${GITHUB_OUTPUT}"
       - name: Restore ProGPU's engine for .NET WebAssembly
         id: wasm-cache
         uses: actions/cache@v4
         with:
           path: LibreWPF/external/ProGPU/artifacts/progpu-native/build-dotnet-wasm/progpu_native.a
-          key: progpu-wasm-v1-${{ steps.wasm.outputs.emscripten }}-${{ steps.wasm.outputs.progpu }}-${{ hashFiles('tools/build-progpu-native-wasm.sh') }}
+          key: progpu-wasm-v2-${{ steps.wasm.outputs.emscripten }}-${{ steps.wasm.outputs.inputs }}-${{ hashFiles('tools/build-progpu-native-wasm.sh') }}
       - name: Build ProGPU's engine for .NET WebAssembly
         if: steps.wasm-cache.outputs.cache-hit != 'true'
         shell: bash
@@ -946,19 +866,19 @@ jobs:
         run: tests/SdkRestore/test.sh
 
   # The OpenAvalon packages (OpenAvalon.Sdk and the packages it references), version 12.0.0-preview.<run>, built from
-  # the same pinned sources. OpenAvalon.Runtime, .Android and .iOS carry the native libraries of the ProGPU native
-  # packages of this run: ProGPU.Backend.Native, packed here from the staged payloads, and the mobile ones of
-  # stage-macos-native. They are not published.
+  # the same pinned sources. OpenAvalon.Runtime carries the native libraries of ProGPU.Backend.Native, packed here from the
+  # staged payloads and not published; OpenAvalon.Android and .iOS take theirs from the staged payloads directly.
   # The packages target net10.0.
   pack-openavalon:
     name: OpenAvalon packages
     runs-on: ubuntu-24.04-arm
-    # Only what the packages are made of. The jobs that merely check (LibreWinForms' lifecycle tests, the Windows native
-    # qualification, the samples) gate publish-openavalon.
+    # Only what the packages are made of. The jobs that merely check (LibreWinForms' lifecycle tests, the samples)
+    # gate publish-openavalon.
     needs:
       - stage-windows-native
       - stage-linux-native
       - stage-macos-native
+      - stage-android-native
       - build-openavalon-compat
       - build-progpu-wasm
     timeout-minutes: 60
@@ -1082,7 +1002,18 @@ jobs:
           for rid in win-x64 win-arm64; do
             cp -R "${artifacts}/progpu-wgpu-windows/package/${rid}" artifacts/wgpu-native/
           done
-      # OpenAvalon.iOS packs ProGPU's iOS engine (from this run's ProGPU.iOS) and Dawn for iOS (stage-macos-native).
+      # OpenAvalon.iOS and OpenAvalon.Android pack ProGPU's engine and Dawn from where ProGPU's own scripts leave them.
+      - name: Download ProGPU's engines for iOS and Android
+        uses: actions/download-artifact@v4
+        with:
+          pattern: progpu-native-{ios,android}
+          merge-multiple: true
+          path: LibreWPF/external/ProGPU/artifacts/progpu-native/mobile
+      - name: Download the Dawn provider for Android
+        uses: actions/download-artifact@v4
+        with:
+          name: dawn-android
+          path: LibreWPF/external/ProGPU/artifacts/dawn-android
       - name: Download the Dawn provider for iOS
         uses: actions/download-artifact@v4
         with:
@@ -1104,23 +1035,15 @@ jobs:
           pattern: openavalon-win32-shim-*
           merge-multiple: true
           path: artifacts/win32-shim
-      # OpenAvalon packs ProGPU's native libraries from four packages of this run: ProGPU.Backend.Native, packed above,
-      # and the three mobile ones.
-      - name: Download ProGPU's mobile packages of this run
-        uses: actions/download-artifact@v4
-        with:
-          name: progpu-mobile-packages
-          path: ${{ runner.temp }}/progpu-feed
-      - name: Select ProGPU's native packages
+      # OpenAvalon.Runtime packs ProGPU's native libraries from the ProGPU.Backend.Native packed above.
+      - name: Select ProGPU's native package
         shell: bash
         run: |
           set -euo pipefail
           progpu_version="$(./dist.local.sh --print-progpu-version | cut -d' ' -f1)"
           native_dir="${RUNNER_TEMP}/openavalon-native-packages"
           mkdir -p "${native_dir}"
-          for id in ProGPU.Backend.Native ProGPU.Android ProGPU.Backend.Dawn.Android ProGPU.iOS; do
-            cp "${RUNNER_TEMP}/progpu-feed/${id}.${progpu_version}.nupkg" "${native_dir}/"
-          done
+          cp "${RUNNER_TEMP}/progpu-feed/ProGPU.Backend.Native.${progpu_version}.nupkg" "${native_dir}/"
           # List once: grep -q in a pipe under pipefail can fail on unzip's SIGPIPE.
           listing="$(unzip -Z1 "${native_dir}/ProGPU.Backend.Native.${progpu_version}.nupkg")"
           for rid in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64; do
@@ -1134,6 +1057,7 @@ jobs:
           dotnet nuget add source "${RUNNER_TEMP}/openavalon-native-packages" --name openavalon-native
           dotnet msbuild src/OpenAvalon.Packages/OpenAvalon.Packages.proj -restore -t:Pack -p:Configuration=Release \
             -p:VersionSuffix=preview.${{ github.run_number }} -p:OpenAvalonNativePackageVersion="${progpu_version}" \
+            -p:OpenAvalonMobileNativeRoot="${GITHUB_WORKSPACE}/LibreWPF/external/ProGPU/artifacts/" \
             -nodeReuse:false -v:m
           ls artifacts/openavalon-feed
           ./tools/check-package-metadata.sh artifacts/openavalon-feed 12.0.0-preview.${{ github.run_number }}
@@ -1346,7 +1270,6 @@ jobs:
       - check-openavalon-windows
       - check-openavalon-linux
       - test-librewinforms
-      - verify-windows-native
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
