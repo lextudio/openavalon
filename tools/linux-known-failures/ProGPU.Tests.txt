@@ -1,0 +1,2 @@
+# Only on x64: Mesa's software Vulkan driver gives 16776988 for 16776984 in one of the compared words.
+ProGPU.Tests.RasterCrossingGlyphTests.JoinedCrossingsMatchOriginalGlyphWordsAndUntouchedSlots

@@ -46,8 +46,9 @@ judge() { # suite
     cp "$now" "$known"
     return
   fi
-  [ -f "$known" ] || : > "$results/none"
-  [ -f "$known" ] || known="$results/none"
+  # Lines that begin with # say why a test is in the list.
+  { grep -v '^#' "$known" 2>/dev/null || true; } > "$results/$suite.known"
+  known="$results/$suite.known"
   local new gone
   new="$(LC_ALL=C comm -13 <(LC_ALL=C sort -u "$known") <(LC_ALL=C sort -u "$now"))"
   gone="$(LC_ALL=C comm -23 <(LC_ALL=C sort -u "$known") <(LC_ALL=C sort -u "$now"))"
@@ -96,6 +97,8 @@ run_microsoft() { # suite
   local suite="$1.Tests" log="$results/$1.Tests.log" folder
   folder="$(ls -d "$wpf/artifacts/bin/$1.Tests/Release/net10.0"* | head -1)"
   (cd "$folder" && dotnet exec "$suite.dll" --no-progress) > "$log" 2>&1 || true
+  # On GitHub's runners the output has colours.
+  sed -i.bak $'s/\033\\[[0-9;]*m//g' "$log" && rm "$log.bak"
   grep -qE '^ +total: [1-9]' "$log" || { incomplete "$suite"; return; }
   echo "$suite: $(grep -E '^ +(total|failed|succeeded|skipped):' "$log" | tr -s ' \n' ' ')"
   { grep -E '^failed ' "$log" || true; } | sed -E 's/^failed //; s/ \([0-9hms. ]+\)$//' > "$results/$suite.failed"
