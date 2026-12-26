@@ -1,4 +1,4 @@
-# One clipboard for WPF and Windows Forms
+# One clipboard, and one drag and drop, for WPF and Windows Forms
 
 ## What was wrong
 
@@ -21,7 +21,7 @@ System.Windows.Clipboard            System.Windows.Forms.Clipboard        public
 PortableClipboardService            Clipboard.Portable                    IDataObject <-> neutral values
 IPortableClipboard (Abstractions)   ILibreClipboardService                the same two members in both
                  \                   /
-                  ClipboardHost (LeXtudio.UI.Clipboard)                   one state for the process
+                  ClipboardHost (LeXtudio.UI.DataTransfer)                one state for the process
   NSPasteboard | Windows | X11 selection | iOS | Android | Wayland data device (LibreWPF, or the package on GLFW's connection) | wl-copy | page
 ```
 
@@ -80,15 +80,47 @@ head somebody wrote by hand can do the same, or register plain text through `Lib
 Windows Presentation Foundation keeps OLE and none of this runs there. Windows Forms on the portable backend uses the package, which exchanges text,
 HTML, images and files with other programs.
 
-# LeXtudio.UI.Clipboard: a package of its own
+## Drag and drop
+
+A drag stays inside the program as long as the pointer is over the window in which it began, and WPF or Windows Forms runs it as before. When the pointer
+leaves that window, only the system knows what lies under it, so the system takes over: `DragDropHost.TryStart` of the package. Every window takes drops
+through `DragDropHost.Attach`, also those from another window of the same program, which gets the source's own data object. The formats are those of the clipboard.
+
+```
+DragDrop.DoDragDrop                 Control.DoDragDrop                    public API, unchanged
+PortableDragDropOperation           ProGpuDragDropService                 inside a window: hit testing and events
+                 \                   /
+                  DragDropHost (LeXtudio.UI.DataTransfer)                 outside of it
+        NSDraggingSession | OLE | XDND | Wayland data device (LibreWPF's own, or the package on GLFW's connection)
+```
+
+| System | How | Worth knowing |
+|---|---|---|
+| Windows | `DoDragDrop` and `IDropTarget` | the system keeps the thread until the drop, so the windows of the source program are not painted meanwhile |
+| macOS | a dragging session; the methods of a drop destination are added to GLFW's view | |
+| X11 | XDND from the package's own connection. The messages to a window come only to the connection that made it, so they are taken in Xlib (`XESetWireToEvent`) before GLFW sees them | `XdndProxy` would be the clean way, but GTK (4.22 too) forgets the proxy with the second move |
+| Wayland | a data device; the target asks for file names when a drag enters and for everything else at the drop | GLFW has a data device too, see below |
+
+- **Known limit, Windows Forms on compositors based on wlroots (sway):** GLFW refuses a drag that offers no files, and the compositor then ends it for the source. So
+  text, HTML and images from *other* programs do not reach a window of Windows Forms there; files do, and so does everything from OpenAvalon programs, whose
+  sources go on. WPF has its own Wayland windows and is not concerned. GNOME and KDE tell or ignore the two data devices differently and should not have
+  this; that comes from reading their code, not from a test.
+- **Known limit:** in a program that shows windows of both frameworks on one thread, a drag from Windows Forms onto a window of WPF is not taken, because a loop
+  inside Windows Forms does not run WPF's dispatcher. The other direction works, and so do two programs.
+- Once the system has a drag, the source gets no `GiveFeedback` and `QueryContinueDrag` any more. Escape and the cursors are the system's.
+- Bytes in a format of a program's own arrive as a `MemoryStream` in another program, as on Windows.
+- iOS, Android and browsers have no drags between programs here.
+
+# LeXtudio.UI.DataTransfer: a package of its own
 
 Decided on 2026-12-25: what the two Clipboard classes cannot offer (reading without blocking the window, word of a change, a mark for secrets) goes into a
-repository and package of its own, [lextudio/Clipboard](https://github.com/lextudio/Clipboard) and `LeXtudio.UI.Clipboard`. It depends on no UI framework, so it also
+repository and package of its own, [lextudio/DataTransfer](https://github.com/lextudio/DataTransfer) and `LeXtudio.UI.DataTransfer`. It depends on no UI framework, so it also
 works with Microsoft's WPF. `System.Windows.Clipboard` and `System.Windows.Forms.Clipboard` keep their public API and use it underneath.
 
 The API, what each system can do and the hosting interface are described there.
 
-The namespace is `LeXtudio.UI`, not `LeXtudio.UI.Clipboard`: code in a namespace below that could no longer say `Clipboard` and mean WPF's class.
+The namespace is `LeXtudio.UI`. The package was to be called `LeXtudio.UI.Clipboard` until drag and drop joined it on 2026-12-26, before anything was
+published; UWP's `Windows.ApplicationModel.DataTransfer` has the same two things.
 
 ## An example: Paste in OpenDevelop's WPF designer
 
@@ -135,11 +167,11 @@ await SystemClipboard.SetAsync(content, token);
 
 | Repository | Has |
 |---|---|
-| Clipboard | the state of the process, the formats, the clipboards of Windows, macOS, X11, iOS, Android and the browser, a data device on another's Wayland connection, the tools of Wayland |
+| DataTransfer | the state of the process, the formats, drags from and to other programs, the clipboards of Windows, macOS, X11, iOS, Android and the browser, a data device on another's Wayland connection, the tools of Wayland |
 | LibreWinForms | `Clipboard.Portable.cs`, which turns an `IDataObject` into neutral values; hands over GLFW's Wayland connection |
 | LibreWPF | the conversion between `IDataObject` and neutral values; the Wayland data device, which needs the window's connection, as an `IClipboardBackend` |
 | openavalon | the paste event and the menu's Paste of the browser head; the Copy and Paste menus of the phone heads |
 
 - **OLE stays separate on Windows** (`System.Private.Windows.Core`, `WpfOleServices`): dragging, data rendered on demand, objects of .NET and metafiles depend on
   it, and programs rely on how it behaves. The package reads and writes the same system clipboard beside it.
-- The packages of OpenAvalon depend on `LeXtudio.UI.Clipboard`, so a version of it must be out before they are built from new sources.
+- The packages of OpenAvalon depend on `LeXtudio.UI.DataTransfer`, so a version of it must be out before they are built from new sources.

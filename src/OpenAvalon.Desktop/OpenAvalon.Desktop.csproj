@@ -18,7 +18,7 @@
     <ProjectReference Include="../OpenAvalon.Abstractions/OpenAvalon.Abstractions.csproj" />
     <ProjectReference Include="../OpenAvalon.Rendering/OpenAvalon.Rendering.csproj" />
     <PackageReference Include="NWayland" />
-    <PackageReference Include="LeXtudio.UI.Clipboard" />
+    <PackageReference Include="LeXtudio.UI.DataTransfer" />
     <PackageReference Include="LeXtudio.UI.Text.Core" />
     <PackageReference Include="Silk.NET.GLFW" />
     <PackageReference Include="Silk.NET.Input.Glfw" />

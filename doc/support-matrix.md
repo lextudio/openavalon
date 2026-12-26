@@ -11,6 +11,7 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
 | Windows, layout, controls, themes, data binding | yes | yes | yes (Wayland by default, X11 on request) | yes | yes | yes (Chromium; Safari was run too) |
 | `Window.Left`/`Top`, global positioning | yes | yes | X11 only; a Wayland compositor does not tell | one window per scene | one window per screen | one window fills the page |
 | Popups, `ComboBox` drop-down, `ContextMenu` | yes | yes | yes | yes | yes; the first popup with a shadow was slow on the emulator | yes |
+| Drag and drop with other programs (text, HTML, RTF, images, files, own formats), WPF and Windows Forms | not checked yet | yes, between two OpenAvalon programs | yes: X11 and Wayland (sway), also with a GTK 4 program; on sway text and images of other programs do not reach Windows Forms ([details](clipboard.md#drag-and-drop)) | no | no | no |
 | Text input and input methods | yes | partial: a run with a real input method is still open | yes (IBus on X11 was run for the LibreWinForms editors) | yes | yes | yes; composition was driven by scripts only, and CJK text needs a font of the application |
 | Touch, manipulation, hardware keyboard and mouse | not checked | n/a | not checked | yes | yes | mouse and keyboard yes; touch is forwarded, not checked |
 | App lifecycle, safe area, soft keyboard, dark mode | n/a | n/a | n/a | yes | yes | no |
