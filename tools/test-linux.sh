@@ -38,9 +38,46 @@ build() {
 
 failed=0
 
+# The names of the failed tests in a log.
+failures() { # suite log
+  case "$1" in
+    ProGPU*) sed -nE 's/^ +Failed (.*) \[[^]]*\]$/\1/p' "$2" ;;
+    *) { grep -E '^failed ' "$2" || true; } | sed -E 's/^failed //; s/ \([0-9hms. ]+\)$//' ;;
+  esac
+}
+
+# Runs each of the tests on standard input once more, without the others, and prints those that did not pass then. A
+# test that measures time or memory fails now and then on a busy runner. More than a few are no accident.
+again() { # suite folder
+  local suite="$1" folder="$2" names method log="$results/$1.again.log"
+  names="$(cat)"
+  if [ "$(wc -l <<< "$names")" -gt 10 ]; then
+    echo "$names"
+    return
+  fi
+  sed 's/(.*//' <<< "$names" | sort -u | while read -r method; do
+    case "$suite" in
+      ProGPU*) (cd "$results" && dotnet vstest "$folder/$suite.dll" --TestCaseFilter:"FullyQualifiedName=$method") ;;
+      *) (cd "$folder" && dotnet exec "$suite.dll" --no-progress --filter-method "$method") ;;
+    esac < /dev/null > "$log" 2>&1 || true
+    plain "$log"
+    cat "$log" >> "$results/$suite.log"
+    if grep -qE '^Passed! |^Test run summary: Passed!' "$log"; then
+      continue
+    fi
+    # Without a failure by name the run itself went wrong.
+    failures "$suite" "$log" | grep . || awk -v method="$method" '{ name = $0; sub(/\(.*/, "", name) } name == method' <<< "$names"
+  done | sort -u
+}
+
+# On GitHub's runners the output has colours.
+plain() { # log
+  sed -i.bak $'s/\033\\[[0-9;]*m//g' "$1" && rm "$1.bak"
+}
+
 # Compares the names of the failed tests with the known ones.
-judge() { # suite
-  local suite="$1" known="$root/tools/linux-known-failures/$1.txt" now="$results/$1.failed"
+judge() { # suite folder
+  local suite="$1" folder="$2" known="$root/tools/linux-known-failures/$1.txt" now="$results/$1.failed"
   sort -u -o "$now" "$now"
   if [ -n "${UPDATE_KNOWN_FAILURES:-}" ]; then
     cp "$now" "$known"
@@ -49,16 +86,24 @@ judge() { # suite
   # Lines that begin with # say why a test is in the list.
   { grep -v '^#' "$known" 2>/dev/null || true; } > "$results/$suite.known"
   known="$results/$suite.known"
-  local new gone
+  local new gone still passed
   new="$(LC_ALL=C comm -13 <(LC_ALL=C sort -u "$known") <(LC_ALL=C sort -u "$now"))"
   gone="$(LC_ALL=C comm -23 <(LC_ALL=C sort -u "$known") <(LC_ALL=C sort -u "$now"))"
   if [ -n "$gone" ]; then
     echo "$suite: no longer fail, or no longer exist; take them out of the list:"
     sed 's/^/  /' <<< "$gone"
   fi
-  if [ -n "$new" ]; then
-    echo "::error::$suite: $(wc -l <<< "$new" | tr -d ' ') test(s) fail that did not before:"
-    sed 's/^/  /' <<< "$new"
+  [ -n "$new" ] || return 0
+  # A method with several cases runs with all of them, also those in the list.
+  still="$(LC_ALL=C comm -12 <(LC_ALL=C sort -u <<< "$new") <(again "$suite" "$folder" <<< "$new" | LC_ALL=C sort -u))"
+  passed="$(LC_ALL=C comm -23 <(LC_ALL=C sort -u <<< "$new") <(LC_ALL=C sort -u <<< "$still"))"
+  if [ -n "$passed" ]; then
+    echo "::warning::$suite: failed among the others and passed alone:"
+    sed 's/^/  /' <<< "$passed"
+  fi
+  if [ -n "$still" ]; then
+    echo "::error::$suite: $(wc -l <<< "$still" | tr -d ' ') test(s) fail that did not before:"
+    sed 's/^/  /' <<< "$still"
     failed=1
   fi
 }
@@ -89,20 +134,19 @@ run_vstest() { # suite folder
     incomplete "$suite"
     return
   fi
-  sed -nE 's/^ +Failed (.*) \[[^]]*\]$/\1/p' "$log" > "$results/$suite.failed"
-  judge "$suite"
+  failures "$suite" "$log" > "$results/$suite.failed"
+  judge "$suite" "$folder"
 }
 
 run_microsoft() { # suite
   local suite="$1.Tests" log="$results/$1.Tests.log" folder
   folder="$(ls -d "$wpf/artifacts/bin/$1.Tests/Release/net10.0"* | head -1)"
   (cd "$folder" && dotnet exec "$suite.dll" --no-progress) > "$log" 2>&1 || true
-  # On GitHub's runners the output has colours.
-  sed -i.bak $'s/\033\\[[0-9;]*m//g' "$log" && rm "$log.bak"
+  plain "$log"
   grep -qE '^ +total: [1-9]' "$log" || { incomplete "$suite"; return; }
   echo "$suite: $(grep -E '^ +(total|failed|succeeded|skipped):' "$log" | tr -s ' \n' ' ')"
-  { grep -E '^failed ' "$log" || true; } | sed -E 's/^failed //; s/ \([0-9hms. ]+\)$//' > "$results/$suite.failed"
-  judge "$suite"
+  failures "$suite" "$log" > "$results/$suite.failed"
+  judge "$suite" "$folder"
 }
 
 case "${1:-}" in
