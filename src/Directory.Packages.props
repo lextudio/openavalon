@@ -4,7 +4,7 @@
   <ItemGroup>
     <PackageVersion Include="NWayland" Version="0.12.5" />
     <PackageVersion Include="LeXtudio.UI.DataTransfer" Version="1.0.0" />
-    <PackageVersion Include="LeXtudio.UI.Text.Core" Version="1.4.3" />
+    <PackageVersion Include="LeXtudio.UI.Text.Core" Version="2.0.0" />
     <!-- The Linux file chooser portal of the Windows Forms host, at LibreWinForms' versions. -->
     <PackageVersion Include="Tmds.DBus.Generator" Version="0.95.0" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.0" />
