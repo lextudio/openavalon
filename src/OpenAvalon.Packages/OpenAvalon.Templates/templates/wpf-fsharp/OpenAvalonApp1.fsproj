@@ -7,12 +7,14 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
-  <!-- F# has no partial classes: the XAML source generator writes the MainWindow class from MainWindow.xaml. -->
+  <!-- F# has no partial classes: the XAML source generator writes the MainWindow class from MainWindow.xaml,
+       and MainWindowCode in MainWindow.fs inherits it. -->
   <PropertyGroup>
     <UseOpenAvalonXamlSourceGenerator>true</UseOpenAvalonXamlSourceGenerator>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="MainWindow.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 

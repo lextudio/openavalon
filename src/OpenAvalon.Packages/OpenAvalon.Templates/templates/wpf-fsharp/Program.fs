@@ -6,4 +6,4 @@ open System.Windows
 [<STAThread; EntryPoint>]
 let main _ =
     let app = Application()
-    app.Run(MainWindow())
+    app.Run(MainWindowCode())

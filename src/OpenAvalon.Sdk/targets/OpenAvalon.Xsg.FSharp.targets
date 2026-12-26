@@ -97,4 +97,20 @@
     </ItemGroup>
   </Target>
 
+  <!-- Event methods are found by name when a window is created. After the compiler has run, warn about those that no class has. -->
+  <Target Name="_LibreWpfXsgFSharpCheckHandlers"
+          AfterTargets="CoreCompile"
+          Condition="'$(UseLibreWpfXamlSourceGenerator)' == 'true' And '$(MSBuildProjectExtension)' == '.fsproj' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true' And Exists('@(IntermediateAssembly)')"
+          Inputs="@(IntermediateAssembly);$(LibreWpfXsgFSharpTool)"
+          Outputs="$(IntermediateOutputPath)xsg-fsharp.checked">
+    <ItemGroup>
+      <_LibreWpfXsgCheckedXaml Include="@(Page);@(ApplicationDefinition)" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_LibreWpfXsgCheckedXaml)">
+      <Output TaskParameter="Filtered" ItemName="_LibreWpfXsgUniqueCheckedXaml" />
+    </RemoveDuplicates>
+    <Exec ContinueOnError="WarnAndContinue" Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(LibreWpfXsgFSharpTool)&quot; --check-handlers &quot;@(IntermediateAssembly->'%(FullPath)')&quot; --out &quot;$(_LibreWpfXsgFSharpOut)&quot; --references &quot;$(_LibreWpfXsgFSharpOut)references.txt&quot; @(_LibreWpfXsgUniqueCheckedXaml->'&quot;%(FullPath)&quot;', ' ')" />
+    <Touch Files="$(IntermediateOutputPath)xsg-fsharp.checked" AlwaysCreate="true" />
+  </Target>
+
 </Project>
