@@ -8,7 +8,7 @@ Packages, at `12.0.0-preview.<run>` (`publish-librewpf-github-packages.yml`, tri
 workflow stages ProGPU's native payloads on every platform and runs LibreWinForms' lifecycle tests; the native
 payloads, those for Android (built on Linux) and iOS included, reach `pack-openavalon`
 as workflow artifacts, it packs `ProGPU.Backend.Native` itself, and every managed `OpenAvalon.*` assembly is compiled there from the pinned sources. `check-openavalon-windows`
-and `check-openavalon-linux` then open sample windows from the new packages (x64 and arm64; Linux also runs Windows Forms, on Wayland and X11), and only after that,
+and `check-openavalon-linux` then open sample windows from the new packages (x64 and arm64; Linux also runs Windows Forms, on Wayland and X11), `check-openavalon-android` builds the phone sample for Android in Release, and only after that,
 and after LibreWinForms' tests, `publish-openavalon` pushes them. ProGPU's native tests and benchmarks on Windows run in
 `qualify-progpu-native.yml` and hold nothing back: look at that run after a publish that changed ProGPU's native sources. The unit tests of LibreWPF, dotnet/wpf and ProGPU run in `test-linux.yml` (`tools/test-linux.sh`), also beside the publish; a failing test counts only if `tools/linux-known-failures/` does not name it. The old
 LibreWinForms closure jobs were removed on 2026-12-21: they took about 47 minutes of the critical path for packages
