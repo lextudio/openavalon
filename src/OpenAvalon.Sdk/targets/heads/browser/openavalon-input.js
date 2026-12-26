@@ -130,39 +130,6 @@ export function install(selector, assembly) {
   });
 }
 
-// WPF copied: only allowed while handling a key or a click, which is when WPF copies.
-export function setClipboard(text, html, png) {
-  const clipboard = navigator.clipboard;
-  if (!clipboard) return;
-  if (html === null && png === null || !clipboard.write || !globalThis.ClipboardItem) {
-    if (clipboard.writeText) clipboard.writeText(text ?? '').catch(() => {});
-    return;
-  }
-  const types = {};
-  if (text !== null) types['text/plain'] = new Blob([text], { type: 'text/plain' });
-  if (html !== null) types['text/html'] = new Blob([html], { type: 'text/html' });
-  if (png !== null) types['image/png'] = new Blob([new Uint8Array(png)], { type: 'image/png' });
-  clipboard.write([new ClipboardItem(types)]).catch(() => {});
-}
-// The clipboard without a paste event, for a menu's Paste. The browser may ask the user; null when it refuses.
-export async function readClipboard() {
-  try {
-    const clipboard = navigator.clipboard;
-    const result = { text: '', html: '', png: new Uint8Array() };
-    if (!clipboard.read) {
-      result.text = await clipboard.readText();
-      return result;
-    }
-    for (const item of await clipboard.read()) {
-      const read = async type => item.types.includes(type) ? await item.getType(type) : null;
-      const text = await read('text/plain'), html = await read('text/html'), png = await read('image/png');
-      if (text) result.text ||= await text.text();
-      if (html) result.html ||= await html.text();
-      if (png) result.png = new Uint8Array(await png.arrayBuffer());
-    }
-    return result;
-  } catch { return null; }
-}
 // WPF's cursor, by the name of its Cursors member, as the canvas's CSS cursor.
 const cursors = {
   Arrow: 'default', IBeam: 'text', Hand: 'pointer', Cross: 'crosshair', Wait: 'wait', AppStarting: 'progress',

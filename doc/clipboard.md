@@ -22,7 +22,7 @@ PortableClipboardService            Clipboard.Portable                    IDataO
 IPortableClipboard (Abstractions)   ILibreClipboardService                the same two members in both
                  \                   /
                   ClipboardHost (LeXtudio.UI.Clipboard)                   one state for the process
-  NSPasteboard | Windows | X11 selection | iOS | Android | Wayland data device (LibreWPF) | wl-copy, GLFW | head of the page
+  NSPasteboard | Windows | X11 selection | iOS | Android | Wayland data device (LibreWPF, or the package on GLFW's connection) | wl-copy | page
 ```
 
 - **The system owns the state.** `Get` asks the system every time whether what this process copied is still there. If it is, the
@@ -56,18 +56,24 @@ The compositor takes a copy only from the focused window, and only with a serial
 a word. What it takes it offers back to the focused window, so after each copy one round trip looks for the mark of that copy. When it was
 refused, `wl-copy` gets the text; this process still has everything. When the program ends, `wl-copy` keeps the text if installed.
 
-A thread without windows reads through `wl-paste`, so it gets text only.
+The windows of WPF have a data device of their own. Those of Windows Forms belong to GLFW, which exchanges text only, so `ClipboardHost.UseWaylandDisplay`
+makes the package a second user of GLFW's `wl_display`: with its own registry, seat, data device, event queue and thread. A client is a connection, so the
+compositor tells that data device of the clipboard whenever a window of GLFW has the keyboard, and takes a copy with the serial its own keyboard and pointer
+have seen. GLFW notices nothing.
 
-Windows of Windows Forms belong to GLFW there: without WPF windows in the process, and without WPF's use of `wl-copy`, other programs get text only.
+A program copies or pastes through `wl-copy` and `wl-paste` while none of its windows has the keyboard, so text only.
 
-### Phones and the browser
+### Phones
 
 The heads of iOS and Android call `WpfHostClipboard.UseSystem()`, and the package does the rest. iOS exchanges text, HTML, RTF, CSV, images and formats of a
 program's own. Android exchanges text and HTML and reads images; writing one needs a content provider, so it stays in the app.
 
-The browser head has a clipboard of its own, which it gives to `WpfHostClipboard.Use`: a page may read the clipboard only when the user pastes, and
-WPF asks without waiting. It exchanges text, HTML and PNG images. A head somebody wrote by hand can do the same, or register plain text through
-`LibreWpfSurfaceHost.UsePlatformClipboard`.
+### Browser
+
+The page's part of the package writes at once and reads only with `await`. WPF cannot wait, so the head of the page brings the contents before WPF pastes:
+the `paste` event of Ctrl+V carries them without a question to the user (`ClipboardHost.SetFromPasteEvent`), and for a menu's Paste the page asks the browser
+(`ReadPageAsync`). When the browser or the user refuses, such a Paste does nothing; Ctrl+V still works. It exchanges text, HTML and PNG images. A
+head somebody wrote by hand can do the same, or register plain text through `LibreWpfSurfaceHost.UsePlatformClipboard`.
 
 ### Windows
 
@@ -129,10 +135,10 @@ await SystemClipboard.SetAsync(content, token);
 
 | Repository | Has |
 |---|---|
-| Clipboard | the state of the process, the formats, the clipboards of Windows, macOS, X11, iOS, Android and the browser, the tools of Wayland |
-| LibreWinForms | `Clipboard.Portable.cs`, which turns an `IDataObject` into neutral values; the text of GLFW for its Wayland windows |
+| Clipboard | the state of the process, the formats, the clipboards of Windows, macOS, X11, iOS, Android and the browser, a data device on another's Wayland connection, the tools of Wayland |
+| LibreWinForms | `Clipboard.Portable.cs`, which turns an `IDataObject` into neutral values; hands over GLFW's Wayland connection |
 | LibreWPF | the conversion between `IDataObject` and neutral values; the Wayland data device, which needs the window's connection, as an `IClipboardBackend` |
-| openavalon | the clipboard of the browser head; the Copy and Paste menus of the phone heads |
+| openavalon | the paste event and the menu's Paste of the browser head; the Copy and Paste menus of the phone heads |
 
 - **OLE stays separate on Windows** (`System.Private.Windows.Core`, `WpfOleServices`): dragging, data rendered on demand, objects of .NET and metafiles depend on
   it, and programs rely on how it behaves. The package reads and writes the same system clipboard beside it.
