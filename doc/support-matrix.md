@@ -40,6 +40,8 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
   host, permissions, downloads and new windows come with a later version. What works, and what differs from Microsoft's,
   is in [webview2.md](webview2.md). Windows needs the WebView2 runtime, which Windows 11 has.
   Linux has no backend: creating the web view throws `PlatformNotSupportedException`.
+- **Windows Forms controls that are missing outside Windows.** `DateTimePicker` and `MonthCalendar` are drawn by Windows itself and have no replacement yet: a form
+  with one of them throws an `EntryPointNotFoundException` (`SendMessageW`) when it is shown on macOS or Linux.
 - **Dialogs.** The input method and the file dialogs are one copy of code for WPF and Windows Forms.
 - **`WebBrowser`.** The page lies above everything WPF draws in the window, so a popup cannot cover it. There is
   no `Document`.
