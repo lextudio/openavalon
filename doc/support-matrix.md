@@ -40,8 +40,14 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
   host, permissions, downloads and new windows come with a later version. What works, and what differs from Microsoft's,
   is in [webview2.md](webview2.md). Windows needs the WebView2 runtime, which Windows 11 has.
   Linux has no backend: creating the web view throws `PlatformNotSupportedException`.
-- **Windows Forms controls that are missing outside Windows.** `DateTimePicker` and `MonthCalendar` are drawn by Windows itself and have no replacement yet: a form
-  with one of them throws an `EntryPointNotFoundException` (`SendMessageW`) when it is shown on macOS or Linux.
+- **Calendars and print preview in Windows Forms.** Outside Windows, `MonthCalendar` and `DateTimePicker` are drawn by OpenAvalon and look the same on every system.
+  `PrintPreviewDialog` shows a document without a printer and without the "Generating previews" window. Printing a Windows Forms `PrintDocument` still throws
+  `PlatformNotSupportedException` there, also from the preview's Print button.
+- **Windows Forms controls outside Windows.** `ListBox` (all draw modes, columns, both scroll bars), `CheckedListBox`, `TreeView` (check boxes, lines, state images, label editing),
+  `PropertyGrid` and buttons with `FlatStyle.System` are drawn and driven by OpenAvalon. MDI children can be opened, activated, closed, cascaded, tiled and maximized, but they have no
+  title bar and no border, so the user cannot move or resize them with the mouse.
+- **Windows Forms properties without an effect outside Windows.** `Form.FormScreenCaptureMode` can be set and keeps its value, but a window that asks to be left out of screenshots is
+  not left out.
 - **Dialogs.** The input method and the file dialogs are one copy of code for WPF and Windows Forms.
 - **`WebBrowser`.** The page lies above everything WPF draws in the window, so a popup cannot cover it. There is
   no `Document`.
