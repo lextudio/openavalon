@@ -19,6 +19,11 @@
     <PackageReference Include="OpenAvalon.Wpf" VersionOverride="$(OpenAvalonVersion)" />
     <PackageReference Include="$(_OpenAvalonHeadPackage)" VersionOverride="$(OpenAvalonVersion)" Condition="'$(_OpenAvalonHeadPackage)' != ''" />
   </ItemGroup>
+  <!-- A Release build for Android is trimmed. As for the browser, below: only the framework is, and the SDK's check is about
+       Microsoft's WPF. -->
+  <PropertyGroup Condition="'$(IsLibreWpfAndroid)' == 'true'">
+    <_SuppressWpfTrimError Condition="'$(_SuppressWpfTrimError)' == ''">true</_SuppressWpfTrimError>
+  </PropertyGroup>
   <!-- The Android SDK's implicit usings name types WPF has too (Application, Button, ...): a WPF head goes without them,
        as the Windows Desktop SDK goes without System.IO for WPF. -->
   <ItemGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(UseWPF)' == 'true'">

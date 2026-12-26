@@ -30,6 +30,12 @@
     <EnableWindowsTargeting Condition="'$(EnableWindowsTargeting)' == ''">true</EnableWindowsTargeting>
   </PropertyGroup>
 
+  <!-- An Android app that turns trimming off goes without ahead-of-time compilation as well. The Android SDK would compile the
+       assemblies as the packages have them and ship the ones it has rewritten; such an app aborts at the start with
+       "klass->instance_size == instance_size" (dotnet/android#7389). It has to be known before the SDK sets its defaults. -->
+  <PropertyGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(PublishTrimmed)' != 'true' And ('$(AndroidLinkMode)' == 'None' Or '$(PublishTrimmed)' == 'false')">
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' And '$(AotAssemblies)' == ''">false</RunAOTCompilation>
+  </PropertyGroup>
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' != 'true'" />
   <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.targets" Condition="'$(UseWPF)' == 'true' And '$(IsLibreWpfDesktop)' == 'true'" />

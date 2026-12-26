@@ -35,7 +35,6 @@
   <PropertyGroup Condition="'$(IsOpenAvalonAndroid)' == 'true'">
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
     <SupportedOSPlatformVersion>30</SupportedOSPlatformVersion>
-    <AndroidLinkMode>None</AndroidLinkMode>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
 

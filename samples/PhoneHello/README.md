@@ -11,6 +11,9 @@ The heads restore `OpenAvalon.Wpf` (the same net10.0 assemblies as the desktop) 
 `OpenAvalonAndroidMultiInstance`, `OpenAvalonGenerateEntryPoint=false` for an entry point of your own, and
 `OpenAvalonMobileNativeRoot` to link a local ProGPU build instead of the packaged engine.
 
+A Release build for Android is trimmed (the .NET framework only) and compiled ahead of time. `AndroidLinkMode=None` turns off
+both, because the Android SDK's ahead-of-time code does not fit an app that is not trimmed.
+
 Build one head at a time:
 
 ```bash
