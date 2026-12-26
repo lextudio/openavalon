@@ -416,7 +416,7 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
         s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat) { NativeView = static () => s_application?._view?.Handle ?? 0 };
         LibreWpfFileDialogs.EnsureRegistered();
         LibreWpfPrintService.EnsureRegistered();
-        System.Windows.Media.ProGPU.Platform.WpfHostClipboard.Use(new SystemClipboard());
+        System.Windows.Media.ProGPU.Platform.WpfHostClipboard.UseSystem();
         LibreWpfSurfaceHost.UsePlatformLauncher(static uri =>
             uri.IsAbsoluteUri && LibreWpfAndroidWebViewService.OpenExternally(Android.Net.Uri.Parse(uri.AbsoluteUri)!));
         // Before Run, so an app that starts with ThemeMode.System gets the right colours on its first frame.
@@ -920,69 +920,6 @@ internal abstract unsafe class LibreWpfSurfaceActivity : Activity, ISurfaceHolde
 
     private static Android.Content.ClipboardManager Clipboard =>
         (Android.Content.ClipboardManager)Application.Context.GetSystemService(Android.Content.Context.ClipboardService)!;
-
-    // The system clipboard behind WPF's Clipboard. The clip's timestamp and types, unlike the clip itself, show no "pasted
-    // from your clipboard" notice. The clip is read when WPF pastes. Another app reads a picture only through a content
-    // provider, which this app does not have: one that WPF copies stays in the app.
-    private sealed class SystemClipboard : System.Windows.Media.ProGPU.Platform.IWpfHostClipboard
-    {
-        private const string Text = "text/plain;charset=utf-8", Html = "text/html", Png = "image/png";
-
-        public long Version => Clipboard.PrimaryClipDescription?.Timestamp ?? 0;
-
-        public System.Collections.Generic.IReadOnlyCollection<string> GetTypes()
-        {
-            var types = new System.Collections.Generic.List<string>();
-            if (Clipboard.PrimaryClipDescription is not { } description) return types;
-            if (ClipboardHasText()) types.Add(Text);
-            if (description.HasMimeType(Android.Content.ClipDescription.MimetypeTextHtml)) types.Add(Html);
-            if (description.HasMimeType("image/*")) types.Add(Png);
-            return types;
-        }
-
-        public byte[]? Read(string type)
-        {
-            if (Clipboard.PrimaryClip is not { ItemCount: > 0 } clip || clip.GetItemAt(0) is not { } item) return null;
-            if (type == Png) return ReadPicture(item.Uri);
-            string? text = type switch
-            {
-                Text => item.CoerceToText(Application.Context)?.ToString(),
-                Html => item.HtmlText,
-                _ => null,
-            };
-            return text == null ? null : System.Text.Encoding.UTF8.GetBytes(text);
-        }
-
-        private static byte[]? ReadPicture(Android.Net.Uri? uri)
-        {
-            if (uri == null) return null;
-            try
-            {
-                using var stream = Application.Context.ContentResolver!.OpenInputStream(uri);
-                using var picture = Android.Graphics.BitmapFactory.DecodeStream(stream);
-                if (picture == null) return null;
-                using var png = new System.IO.MemoryStream();
-                picture.Compress(Android.Graphics.Bitmap.CompressFormat.Png!, 100, png);
-                return png.ToArray();
-            }
-            catch (Exception e) when (e is Java.IO.IOException or Java.Lang.SecurityException or System.IO.IOException)
-            {
-                // The app that copied it no longer gives it.
-                return null;
-            }
-        }
-
-        public void Write(System.Collections.Generic.IReadOnlyDictionary<string, byte[]> data)
-        {
-            string? text = Decode(Text), html = Decode(Html);
-            if (html != null) Clipboard.PrimaryClip = Android.Content.ClipData.NewHtmlText("text", text ?? "", html);
-            else if (text != null) Clipboard.PrimaryClip = Android.Content.ClipData.NewPlainText("text", text);
-            else Clipboard.ClearPrimaryClip();
-
-            string? Decode(string type) =>
-                data.TryGetValue(type, out byte[]? bytes) ? System.Text.Encoding.UTF8.GetString(bytes) : null;
-        }
-    }
 
     internal static bool ClipboardHasText() =>
         Clipboard.PrimaryClipDescription is { } description &&

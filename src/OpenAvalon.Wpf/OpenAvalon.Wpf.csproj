@@ -25,6 +25,7 @@
     <Reference Include="$(OpenAvalonWpfStandInArtifactsDir)bin/WindowsBase/$(OpenAvalonWpfCompatibilityConfiguration.ToLowerInvariant())/WindowsBase.dll;$(OpenAvalonWpfStandInArtifactsDir)bin/PresentationCore/$(OpenAvalonWpfCompatibilityConfiguration.ToLowerInvariant())/PresentationCore.dll" Private="false" />
     <Reference Include="$(OpenAvalonWpfArtifactsDir)bin/Microsoft.Win32.SystemEvents/$(OpenAvalonWpfCompatibilityConfiguration)/net10.0/Microsoft.Win32.SystemEvents.dll" Private="false" />
     <PackageReference Include="NWayland" />
+    <PackageReference Include="LeXtudio.UI.Clipboard" />
     <PackageReference Include="LeXtudio.UI.Text.Core" />
     <PackageReference Include="Silk.NET.GLFW" />
     <PackageReference Include="Silk.NET.Input.Glfw" />

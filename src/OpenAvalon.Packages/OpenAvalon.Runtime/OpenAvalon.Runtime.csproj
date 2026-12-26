@@ -130,6 +130,7 @@
   </Target>
 
   <ItemGroup>
+    <PackageReference Include="LeXtudio.UI.Clipboard" />
     <PackageReference Include="LeXtudio.UI.Text.Core" />
     <PackageReference Include="NWayland" />
     <PackageReference Include="OpenFontSharp" />

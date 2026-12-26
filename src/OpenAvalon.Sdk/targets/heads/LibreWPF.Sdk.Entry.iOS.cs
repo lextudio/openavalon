@@ -381,7 +381,7 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
         if (_ownsApplication)
         {
             LibreWpfScenes.ApplicationStarted = true;
-            System.Windows.Media.ProGPU.Platform.WpfHostClipboard.Use(new Pasteboard());
+            System.Windows.Media.ProGPU.Platform.WpfHostClipboard.UseSystem();
             LibreWpfSurfaceHost.UsePlatformLauncher(OpenExternally);
         }
         else
@@ -633,58 +633,6 @@ internal sealed unsafe class LibreWpfViewController : UIViewController
     }
 
     internal void DismissEditMenu(EditMenuRequest menu) => _host?.DismissEditMenu(menu);
-
-    // The system pasteboard behind WPF's Clipboard. Its change count and types, unlike the contents, show no paste prompt.
-    // It is read when WPF pastes.
-    private sealed class Pasteboard : System.Windows.Media.ProGPU.Platform.IWpfHostClipboard
-    {
-        private const string Text = "text/plain;charset=utf-8", Png = "image/png";
-
-        // The other types go under their own names, which only another OpenAvalon program asks for.
-        private static readonly (string Mime, string Uniform)[] s_types =
-        [
-            (Text, "public.utf8-plain-text"), ("text/html", "public.html"), ("text/rtf", "public.rtf"),
-            ("text/csv", "public.comma-separated-values-text"), (Png, "public.png"), ("audio/wav", "com.microsoft.waveform-audio"),
-        ];
-
-        public long Version => UIPasteboard.General.ChangeCount;
-
-        public IReadOnlyCollection<string> GetTypes()
-        {
-            var types = new List<string>();
-            foreach (string uniform in UIPasteboard.General.Types)
-                types.Add(s_types.FirstOrDefault(type => type.Uniform == uniform).Mime ?? uniform);
-            // Text and pictures come in more types than these; the pasteboard turns them into what is asked for.
-            if (UIPasteboard.General.HasStrings && !types.Contains(Text)) types.Add(Text);
-            if (UIPasteboard.General.HasImages && !types.Contains(Png)) types.Add(Png);
-            return types;
-        }
-
-        public byte[]? Read(string type)
-        {
-            string uniform = s_types.FirstOrDefault(known => known.Mime == type).Uniform ?? type;
-            using NSData? data = UIPasteboard.General.DataForPasteboardType(uniform);
-            if (data != null) return data.ToArray();
-            if (type == Text) return UIPasteboard.General.String is { } text ? System.Text.Encoding.UTF8.GetBytes(text) : null;
-            if (type != Png) return null;
-            using UIImage? image = UIPasteboard.General.Image;
-            using NSData? png = image?.AsPNG();
-            return png?.ToArray();
-        }
-
-        public void Write(IReadOnlyDictionary<string, byte[]> data)
-        {
-            var item = new NSMutableDictionary();
-            foreach ((string type, byte[] bytes) in data)
-            {
-                // A file of this app's sandbox means nothing to another app.
-                if (type == "text/uri-list") continue;
-                item[new NSString(s_types.FirstOrDefault(known => known.Mime == type).Uniform ?? type)] = NSData.FromArray(bytes);
-            }
-
-            UIPasteboard.General.Items = item.Count == 0 ? Array.Empty<NSDictionary>() : [item];
-        }
-    }
 
     private static bool OpenExternally(Uri uri)
     {

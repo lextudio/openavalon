@@ -21,8 +21,8 @@ System.Windows.Clipboard            System.Windows.Forms.Clipboard        public
 PortableClipboardService            Clipboard.Portable                    IDataObject <-> neutral values
 IPortableClipboard (Abstractions)   ILibreClipboardService                the same two members in both
                  \                   /
-                  DesktopClipboard (OpenAvalon.Desktop)                   one state for the process
-  NSPasteboard | X11 selection | Wayland data device | wl-copy, GLFW | head of the phone or page
+                  ClipboardHost (LeXtudio.UI.Clipboard)                   one state for the process
+  NSPasteboard | Windows | X11 selection | iOS | Android | Wayland data device (LibreWPF) | wl-copy, GLFW | head of the page
 ```
 
 - **The system owns the state.** `Get` asks the system every time whether what this process copied is still there. If it is, the
@@ -30,7 +30,7 @@ IPortableClipboard (Abstractions)   ILibreClipboardService                the sa
   program offers. No framework remembers anything by itself.
 - **Copying takes a snapshot.** The formats another program can use are turned into bytes when they are copied, on the thread that copies.
   Reading is lazy, one type at a time.
-- **Neutral values** between the frameworks and `DesktopClipboard`: `string`, `string[]` (files) and `byte[]` (PNG for images), under
+- **Neutral values** between the frameworks and `ClipboardHost`: `string`, `string[]` (files) and `byte[]` (PNG for images), under
   the Windows format names both frameworks use. Each framework converts only its own image type and streams.
 - **Between two OpenAvalon programs** custom formats that hold a `string` or bytes travel too. Any other object stays inside its process.
   Nothing is deserialized into objects.
@@ -56,27 +56,31 @@ The compositor takes a copy only from the focused window, and only with a serial
 a word. What it takes it offers back to the focused window, so after each copy one round trip looks for the mark of that copy. When it was
 refused, `wl-copy` gets the text; this process still has everything. When the program ends, `wl-copy` keeps the text if installed.
 
+A thread without windows reads through `wl-paste`, so it gets text only.
+
 Windows of Windows Forms belong to GLFW there: without WPF windows in the process, and without WPF's use of `wl-copy`, other programs get text only.
 
 ### Phones and the browser
 
-The head gives `WpfHostClipboard.Use` four things: a version that changes with each copy, the types, reading and writing one type. Everything
-else is shared. iOS exchanges text, HTML, RTF, CSV, images and formats of a program's own. Android exchanges text and HTML and reads images; writing one
-needs a content provider, so it stays in the app. A page exchanges text, HTML and PNG images; it can read the clipboard only when the user pastes.
-A head of one's own may still register plain text through `LibreWpfSurfaceHost.UsePlatformClipboard`.
+The heads of iOS and Android call `WpfHostClipboard.UseSystem()`, and the package does the rest. iOS exchanges text, HTML, RTF, CSV, images and formats of a
+program's own. Android exchanges text and HTML and reads images; writing one needs a content provider, so it stays in the app.
+
+The browser head has a clipboard of its own, which it gives to `WpfHostClipboard.Use`: a page may read the clipboard only when the user pastes, and
+WPF asks without waiting. It exchanges text, HTML and PNG images. A head somebody wrote by hand can do the same, or register plain text through
+`LibreWpfSurfaceHost.UsePlatformClipboard`.
 
 ### Windows
 
-Windows Presentation Foundation keeps OLE and none of this runs there. Windows Forms on the portable backend exchanges text only with other
-programs: it reads it with `user32` and writes it through GLFW.
+Windows Presentation Foundation keeps OLE and none of this runs there. Windows Forms on the portable backend uses the package, which exchanges text,
+HTML, images and files with other programs.
 
 # LeXtudio.UI.Clipboard: a package of its own
 
 Decided on 2026-12-25: what the two Clipboard classes cannot offer (reading without blocking the window, word of a change, a mark for secrets) goes into a
 repository and package of its own, [lextudio/Clipboard](https://github.com/lextudio/Clipboard) and `LeXtudio.UI.Clipboard`. It depends on no UI framework, so it also
-works with Microsoft's WPF. `System.Windows.Clipboard` and `System.Windows.Forms.Clipboard` keep their public API.
+works with Microsoft's WPF. `System.Windows.Clipboard` and `System.Windows.Forms.Clipboard` keep their public API and use it underneath.
 
-The API, what each system can do and the hosting interface are described there. **OpenAvalon does not use the package yet**; the rest of this page says how it will.
+The API, what each system can do and the hosting interface are described there.
 
 The namespace is `LeXtudio.UI`, not `LeXtudio.UI.Clipboard`: code in a namespace below that could no longer say `Clipboard` and mean WPF's class.
 
@@ -87,8 +91,9 @@ The namespace is `LeXtudio.UI`, not `LeXtudio.UI.Clipboard`: code in a namespace
 ```csharp
 const string SnippetsFormat = "OpenDevelop.DesignerSnippets";
 
-// When the designer opens, and the other way round when it closes:
+// When the designer opens, and the other way round when it closes. The event tells only of later changes, so look once at the start.
 SystemClipboard.Changed += OnClipboardChanged;
+OnClipboardChanged(null, EventArgs.Empty);
 
 void OnClipboardChanged(object? sender, EventArgs e)
 {
@@ -113,28 +118,22 @@ var content = new ClipboardContent { Text = text, Data = { [SnippetsFormat] = Js
 await SystemClipboard.SetAsync(content, token);
 ```
 
+- Where `SystemClipboard.Features` lacks `ClipboardFeatures.ReportsChanges` (a browser, a Wayland program with only the tools), look again when the window
+  is activated.
 - The fields `clipboardText`, `clipboardSnippets` and `systemClipboardStale` go: when the system refuses a copy, `Current` still gives it to this process.
   Several copied elements also stay separate when pasted into another OpenDevelop.
 - **One difference for the user** (decided): Paste is enabled for any text, and says so when that is no XAML. Looking into the text at each change would bring
   the old behaviour back, but reads what the user copies in other programs, about which macOS may ask them.
 
-## Afterwards: one implementation
+## What is where
 
-| Repository | Goes | Stays |
-|---|---|---|
-| LibreWinForms | the sources in `src/Common/src/Desktop/Clipboard` (the package has them now), and the GLFW and `user32` text of `ProGpuClipboardService` | `Clipboard.Portable.cs`, which turns an `IDataObject` into neutral values |
-| LibreWPF | the text-only half of `PortableClipboardService` with its state, `IWpfClipboard`, `ProcessWpfClipboard`, `PortableWinFormsClipboardService` with the old packages it belongs to | the conversion between `IDataObject` and neutral values; the Wayland data device, which needs the window's connection, as an `IClipboardBackend` |
-| openavalon | the public `IWpfHostClipboard`, replaced by `IClipboardBackend`, and `LibreWpfSurfaceHost.UsePlatformClipboard` | the clipboard code in the three heads |
-| ProGPU | nothing | its WinUI clipboard helpers belong to upstream |
+| Repository | Has |
+|---|---|
+| Clipboard | the state of the process, the formats, the clipboards of Windows, macOS, X11, iOS, Android and the browser, the tools of Wayland |
+| LibreWinForms | `Clipboard.Portable.cs`, which turns an `IDataObject` into neutral values; the text of GLFW for its Wayland windows |
+| LibreWPF | the conversion between `IDataObject` and neutral values; the Wayland data device, which needs the window's connection, as an `IClipboardBackend` |
+| openavalon | the clipboard of the browser head; the Copy and Paste menus of the phone heads |
 
 - **OLE stays separate on Windows** (`System.Private.Windows.Core`, `WpfOleServices`): dragging, data rendered on demand, objects of .NET and metafiles depend on
   it, and programs rely on how it behaves. The package reads and writes the same system clipboard beside it.
-- Windows Forms on the portable backend gains images, files and HTML on Windows, because it can use the package's Windows part.
-- `IWpfHostClipboard` and `UsePlatformClipboard` are public. A head somebody wrote by hand must change, so both stay for one version, marked obsolete.
-
-## Order
-
-1. The package with Windows, macOS and Linux, tested on all three, then published.
-2. OpenDevelop's designer uses it, which shows whether the API is right before more depends on it.
-3. LibreWinForms goes over, then LibreWPF, then the heads; what the table names is removed. Only then does the package see Wayland's formats, iOS, Android and
-   the browser. Checked on every system.
+- The packages of OpenAvalon depend on `LeXtudio.UI.Clipboard`, so a version of it must be out before they are built from new sources.
