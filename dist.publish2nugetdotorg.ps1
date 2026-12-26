@@ -200,20 +200,30 @@ if (-not $Push) {
 $userConfig = Join-Path $env:APPDATA 'NuGet/NuGet.Config'
 $hasStoredKey = (Test-Path -LiteralPath $userConfig) -and
     $null -ne ([xml](Get-Content -LiteralPath $userConfig -Raw)).SelectSingleNode("/configuration/apikeys/add[@key='https://www.nuget.org']")
+$oldSymbolKey = $env:NUGET_SYMBOL_API_KEY
 $askedForKey = [string]::IsNullOrWhiteSpace($env:NUGET_API_KEY) -and -not $hasStoredKey
 try {
     if ($askedForKey) {
         $env:NUGET_API_KEY = Read-Host 'nuget.org API key' -MaskInput
         if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) { throw 'No nuget.org API key.' }
     }
+    # A symbol package is pushed with a variable of its own, else with the stored key, never with NUGET_API_KEY.
+    if ($env:NUGET_API_KEY) { $env:NUGET_SYMBOL_API_KEY = $env:NUGET_API_KEY }
     foreach ($file in $files) {
         Write-Host "Pushing $file"
         # --no-symbols: the symbol package is pushed by its own turn, so a failure names the file that failed.
         $noSymbols = $file.EndsWith('.nupkg') ? @('--no-symbols') : @()
-        & dotnet nuget push (Join-Path $signedDir $file) --source $nugetOrg --skip-duplicate --timeout 1800 @noSymbols | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "Pushing $file failed. Run the same command again to continue: packages already pushed are skipped." }
+        # Not --skip-duplicate: it takes every 409 for a package that is already there, also a refused reserved ID.
+        & dotnet nuget push (Join-Path $signedDir $file) --source $nugetOrg --timeout 1800 @noSymbols 2>&1 | Tee-Object -Variable output | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            if ("$output" -notmatch '\b409\b' -or "$output" -match 'reserved') {
+                throw "Pushing $file failed. Run the same command again to continue: packages already pushed are skipped."
+            }
+            Write-Host "Skipped ${file}: nuget.org already has it."
+        }
     }
 } finally {
     if ($askedForKey) { Remove-Item Env:NUGET_API_KEY -ErrorAction Ignore }
+    $env:NUGET_SYMBOL_API_KEY = $oldSymbolKey
 }
 Write-Host "Pushed $($files.Count) packages at $Version. nuget.org validates them before they are listed."
