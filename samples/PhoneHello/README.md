@@ -13,6 +13,7 @@ The heads restore `OpenAvalon.Wpf` (the same net10.0 assemblies as the desktop) 
 
 A Release build for Android is trimmed (the .NET framework only) and compiled ahead of time. `AndroidLinkMode=None` turns off
 both, because the Android SDK's ahead-of-time code does not fit an app that is not trimmed.
+With OpenAvalon.Sdk up to 12.0.0-preview.223, set both `AndroidLinkMode=None` and `RunAOTCompilation=false`.
 
 Build one head at a time:
 
