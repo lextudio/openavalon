@@ -107,6 +107,8 @@ PortableDragDropOperation           ProGpuDragDropService                 inside
   this; that comes from reading their code, not from a test.
 - **Known limit:** in a program that shows windows of both frameworks on one thread, a drag from Windows Forms onto a window of WPF is not taken, because a loop
   inside Windows Forms does not run WPF's dispatcher. The other direction works, and so do two programs.
+- **Known limits on Windows:** a picture dragged from Windows Forms on OpenAvalon does not reach Microsoft's Windows Forms (WPF takes it). Values in a program's own
+  format do not pass between Windows Forms on OpenAvalon and Microsoft's Windows Forms or WPF as what they were: each side gets nothing or a stream.
 - Once the system has a drag, the source gets no `GiveFeedback` and `QueryContinueDrag` any more. Escape and the cursors are the system's.
 - Bytes in a format of a program's own arrive as a `MemoryStream` in another program, as on Windows.
 - iOS, Android and browsers have no drags between programs here.
