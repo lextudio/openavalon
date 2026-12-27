@@ -68,7 +68,10 @@ public static partial class LibreWpfBrowserEntry
             // Before the host, which uses the loop for Dispatcher.PushFrame too.
             string whyNoDialogs = WhyNoDialogs();
             if (whyNoDialogs.Length == 0)
+            {
                 LibreWpfSurfaceHost.NestedLoop = keepRunning => RunNestedLoop(context, keepRunning);
+                WgpuContext.YieldToPage = YieldToPage;
+            }
             // The host takes the application's windows, as on a phone, and comes before the application, which reads what
             // the host sets up. The page owns the event loop: Run shows the main window and returns.
             s_host = new LibreWpfSurfaceHost(context, context.SwapChainFormat);
@@ -164,6 +167,15 @@ public static partial class LibreWpfBrowserEntry
             if (!s_loopDraws) RenderFrame(context);
         }
         while (keepRunning());
+    }
+
+    // Reading pixels back (RenderTargetBitmap.CopyPixels, System.Drawing's Bitmap.GetPixel): the GPU answers only a page that goes on.
+    // No frame is drawn meanwhile, since the caller may be drawing one.
+    private static void YieldToPage()
+    {
+        if (CannotWait() != 0)
+            throw new InvalidOperationException("Pixels cannot be read back from the GPU in a call from a JavaScript function that .NET called, or from a System.Threading.Timer. Use Dispatcher.BeginInvoke.");
+        WaitForFrame();
     }
 
     [DllImport("openavalon_wait", EntryPoint = "openavalon_wait_for_frame")] // heads/browser/openavalon_wait.c
