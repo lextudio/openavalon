@@ -667,7 +667,9 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
 
     // Grid (the dimmed window below, full surface)
     //   Border card (the window's Background, centred, the requested size within the safe area)
-    //     AdornerDecorator > ContentPresenter (the window's Content)
+    //     DockPanel
+    //       TextBlock (the window's Title, in place of a title bar)
+    //       AdornerDecorator > ContentPresenter (the window's Content)
     private void LayOutFloatingWindow(Window window, FloatingWindow floating, SizeLimits limits)
     {
         int index = _windows.IndexOf(window);
@@ -737,12 +739,42 @@ internal sealed unsafe partial class LibreWpfSurfaceHost : IDisposable
             card.SetValue(FrameworkElement.HeightProperty, Math.Min(floating.Height, maxHeight));
         var adorner = new FrameworkElementFactory(typeof(System.Windows.Documents.AdornerDecorator));
         adorner.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-        card.AppendChild(adorner);
+        var panel = new FrameworkElementFactory(typeof(DockPanel));
+        // A window that draws its own title bar has its title in its content.
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(window) == null)
+            panel.AppendChild(CreateCardTitle());
+        panel.AppendChild(adorner);
+        card.AppendChild(panel);
         root.AppendChild(card);
         var template = new ControlTemplate(typeof(Window)) { VisualTree = root };
         _floatingTemplates[window] = (template, _floatingTemplates.TryGetValue(window, out existing) ? existing.Own : window.Template);
         window.Template = template;
         window.ApplyTemplate();
+    }
+
+    // Not higher than the title bar that a message box leaves room for (32).
+    private static FrameworkElementFactory CreateCardTitle()
+    {
+        var style = new Style(typeof(TextBlock));
+        foreach ((string path, object value) in new (string, object)[] { (nameof(Window.Title), ""), (nameof(Window.WindowStyle), WindowStyle.None) })
+        {
+            var trigger = new DataTrigger
+            {
+                Binding = new System.Windows.Data.Binding(path) { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent }, Value = value,
+            };
+            trigger.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
+            style.Triggers.Add(trigger);
+        }
+
+        var title = new FrameworkElementFactory(typeof(TextBlock));
+        title.SetValue(FrameworkElement.StyleProperty, style);
+        title.SetValue(TextBlock.TextProperty, new TemplateBindingExtension(Window.TitleProperty));
+        title.SetValue(TextBlock.FontSizeProperty, 14.0);
+        title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        title.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 10, 12, 2));
+        title.SetValue(DockPanel.DockProperty, Dock.Top);
+        return title;
     }
 
     /// <summary>The entry point's own nested event loop: runs until the argument gives false. It can ask after each pump.</summary>

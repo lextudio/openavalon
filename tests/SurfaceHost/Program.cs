@@ -124,6 +124,20 @@ internal static class Program
         host.SetCompositionBeforeCaret(0);
         CheckEditor("\u4f60\u597db:1 \u4f60\u597db:0", "a composition ends once when the focus leaves");
 
+        // A dialog is a card without a title bar, so the card shows the title.
+        var content = new Border { Width = 200, Height = 60, Background = Brushes.Orange };
+        var dialog = new Window { Owner = Application.Current.MainWindow, Title = "Save?", Content = content, SizeToContent = SizeToContent.WidthAndHeight };
+        dialog.Show();
+        Render();
+        TextBlock? title = Descendants(dialog).OfType<TextBlock>().FirstOrDefault(text => text.Text == "Save?");
+        Check(title is { IsVisible: true, ActualHeight: > 10 }, "the card of a dialog shows its title");
+        double top = content.TranslatePoint(default, title ?? (UIElement)dialog).Y;
+        Check(top >= title?.ActualHeight && top + title.Margin.Top <= 32, $"above its content, not higher than 32 (content at {top})");
+        dialog.Title = "";
+        Render();
+        Check(title is { IsVisible: false }, "a dialog without a title has no room for one");
+        dialog.Close();
+
         ScaledSurface();
 
         Console.WriteLine(failures == 0 ? "SURFACEHOST ALL PASSED" : $"SURFACEHOST {failures} FAILED");
@@ -255,6 +269,10 @@ internal static class Program
             Check(editor.Seen == expected, $"{what} (got {editor.Seen})");
             editor.Seen = "";
         }
+
+        static IEnumerable<DependencyObject> Descendants(DependencyObject parent) =>
+            Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).Select(i => VisualTreeHelper.GetChild(parent, i))
+                .SelectMany(child => Descendants(child).Prepend(child));
 
         unsafe void Render()
         {

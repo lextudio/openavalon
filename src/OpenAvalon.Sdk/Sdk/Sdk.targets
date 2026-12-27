@@ -44,6 +44,10 @@
   <!-- Phone and browser heads: WPF hosted on one surface (targets/heads/), with the platform's native engine. -->
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Heads.targets" Condition="'$(IsLibreWpfDesktop)' != 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/heads/LibreWPF.Sdk.SingleProject.targets" />
+  <!-- The symbol font is a content file of the package. It still goes to the output, but the project tree does not show it. -->
+  <ItemGroup>
+    <None Update="@(None->WithMetadataValue('NuGetPackageId', 'OpenAvalon.Wpf'))" Visible="false" />
+  </ItemGroup>
   <!-- Both startup files in one C# executable: the WPF one registers the Forms host first and enables WindowsFormsHost
        interop; the Forms one is then not a module initializer of its own. -->
   <PropertyGroup Condition="'$(_OpenAvalonWpfBootstrap)' == 'true' And '$(_OpenAvalonWinFormsBootstrap)' == 'true' And '$(MSBuildProjectExtension)' == '.csproj'">
