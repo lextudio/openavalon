@@ -28,30 +28,43 @@
            Text="OpenAvalon.Sdk has no version: reference it as Sdk=&quot;OpenAvalon.Sdk/&lt;version&gt;&quot;, or set OpenAvalonVersion." />
   </Target>
 
-  <!-- ApplicationConfiguration.Initialize(), which the Windows Forms templates call; C# only, as in Microsoft's SDK. -->
-  <Target Name="_OpenAvalonGenerateApplicationConfiguration" BeforeTargets="CoreCompile"
-          Condition="'$(OpenAvalonGenerateApplicationConfiguration)' != 'false' And '$(MSBuildProjectExtension)' == '.csproj'">
+  <!-- ApplicationConfiguration.Initialize(), which the Windows Forms templates call; C# only, as in Microsoft's SDK. A file of the
+       project's evaluation and not of its build, so that an editor knows it as well. It follows the same properties as Microsoft's:
+       ApplicationVisualStyles (true), ApplicationUseCompatibleTextRendering (false), ApplicationHighDpiMode (SystemAware) and
+       ApplicationDefaultFont (none; for example "Arial, 9pt, style=Bold"). -->
+  <PropertyGroup Condition="'$(OpenAvalonGenerateApplicationConfiguration)' != 'false' And '$(MSBuildProjectExtension)' == '.csproj'">
+    <_OpenAvalonApplicationConfiguration>true</_OpenAvalonApplicationConfiguration>
+    <DefineConstants Condition="'$(ApplicationVisualStyles)' == 'false'">$(DefineConstants);OPENAVALON_FORMS_WITHOUT_VISUAL_STYLES</DefineConstants>
+    <DefineConstants Condition="'$(ApplicationUseCompatibleTextRendering)' == 'true'">$(DefineConstants);OPENAVALON_FORMS_COMPATIBLE_TEXT</DefineConstants>
+    <DefineConstants Condition="'$(ApplicationHighDpiMode)' == 'DpiUnaware'">$(DefineConstants);OPENAVALON_FORMS_DPI_UNAWARE</DefineConstants>
+    <DefineConstants Condition="'$(ApplicationHighDpiMode)' == 'DpiUnawareGdiScaled'">$(DefineConstants);OPENAVALON_FORMS_DPI_UNAWAREGDISCALED</DefineConstants>
+    <DefineConstants Condition="'$(ApplicationHighDpiMode)' == 'PerMonitor'">$(DefineConstants);OPENAVALON_FORMS_DPI_PERMONITOR</DefineConstants>
+    <DefineConstants Condition="'$(ApplicationHighDpiMode)' == 'PerMonitorV2'">$(DefineConstants);OPENAVALON_FORMS_DPI_PERMONITORV2</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_OpenAvalonApplicationConfiguration)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)OpenAvalon.WinForms.ApplicationConfiguration.cs" Link="OpenAvalon.WinForms.ApplicationConfiguration.cs" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="_OpenAvalonCheckApplicationHighDpiMode" BeforeTargets="CoreCompile" Condition="'$(_OpenAvalonApplicationConfiguration)' == 'true' And '$(ApplicationHighDpiMode)' != ''">
+    <Error Condition="'$(ApplicationHighDpiMode)' != 'SystemAware' And '$(ApplicationHighDpiMode)' != 'DpiUnaware' And '$(ApplicationHighDpiMode)' != 'DpiUnawareGdiScaled' And '$(ApplicationHighDpiMode)' != 'PerMonitor' And '$(ApplicationHighDpiMode)' != 'PerMonitorV2'"
+           Text="ApplicationHighDpiMode is '$(ApplicationHighDpiMode)'; it can be DpiUnaware, SystemAware, PerMonitor, PerMonitorV2 or DpiUnawareGdiScaled." />
+  </Target>
+
+  <!-- The font is text of the project, so this part of the class is written in the build; an editor does without it. -->
+  <Target Name="_OpenAvalonGenerateApplicationDefaultFont" BeforeTargets="CoreCompile" Condition="'$(_OpenAvalonApplicationConfiguration)' == 'true' And '$(ApplicationDefaultFont)' != ''">
     <PropertyGroup>
-      <_OpenAvalonApplicationConfigurationFile>$(IntermediateOutputPath)OpenAvalon.ApplicationConfiguration.g.cs</_OpenAvalonApplicationConfigurationFile>
+      <_OpenAvalonDefaultFontFile>$(IntermediateOutputPath)OpenAvalon.ApplicationDefaultFont.g.cs</_OpenAvalonDefaultFontFile>
+      <_OpenAvalonDefaultFontText>// &lt;auto-generated/&gt;
+internal static partial class ApplicationConfiguration
+{
+    static partial void ConfigureDefaultFont()
+        => global::System.Windows.Forms.Application.SetDefaultFont((global::System.Drawing.Font)new global::System.Drawing.FontConverter().ConvertFromInvariantString(@"$(ApplicationDefaultFont.Replace('&quot;', '&quot;&quot;'))"))%3B
+}</_OpenAvalonDefaultFontText>
     </PropertyGroup>
+    <WriteLinesToFile File="$(_OpenAvalonDefaultFontFile)" Lines="$(_OpenAvalonDefaultFontText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
-      <_OpenAvalonApplicationConfigurationLine Include="internal static partial class ApplicationConfiguration" />
-      <_OpenAvalonApplicationConfigurationLine Include="{" />
-      <_OpenAvalonApplicationConfigurationLine Include="    internal static void Initialize()" />
-      <_OpenAvalonApplicationConfigurationLine Include="    {" />
-      <_OpenAvalonApplicationConfigurationLine Include="        global::System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false)%3B" />
-      <_OpenAvalonApplicationConfigurationLine Include="        ConfigureHighDpiMode()%3B" />
-      <_OpenAvalonApplicationConfigurationLine Include="        ConfigureDefaultFont()%3B" />
-      <_OpenAvalonApplicationConfigurationLine Include="    }" />
-      <_OpenAvalonApplicationConfigurationLine Include="    static partial void ConfigureHighDpiMode()%3B" />
-      <_OpenAvalonApplicationConfigurationLine Include="    static partial void ConfigureDefaultFont()%3B" />
-      <_OpenAvalonApplicationConfigurationLine Include="}" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(_OpenAvalonApplicationConfigurationFile)" Lines="@(_OpenAvalonApplicationConfigurationLine)"
-                      Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <Compile Include="$(_OpenAvalonApplicationConfigurationFile)" AutoGen="true" DesignTime="true" Visible="false" />
-      <FileWrites Include="$(_OpenAvalonApplicationConfigurationFile)" />
+      <Compile Include="$(_OpenAvalonDefaultFontFile)" AutoGen="true" DesignTime="true" Visible="false" />
+      <FileWrites Include="$(_OpenAvalonDefaultFontFile)" />
     </ItemGroup>
   </Target>
 </Project>
