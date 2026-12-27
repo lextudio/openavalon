@@ -35,6 +35,18 @@
     <None Include="$(LibreWpfRoot)src/Microsoft.DotNet.Wpf/src/PresentationCore/Fonts/LibreWPF.FluentSymbols/LibreWPF.FluentSymbols.ttf" Pack="true" PackagePath="contentFiles/any/any/LibreWPF/Fonts/" PackageCopyToOutput="true" PackageFlatten="false" />
   </ItemGroup>
 
+  <!-- WindowsBase loads the extension assemblies by name: a missing one is no error at run time, it only makes data
+       binding slow. Every project in LibreWPF's Extensions folder must therefore be in the list above. -->
+  <Target Name="_OpenAvalonCheckWpfExtensions" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_WpfExtension Include="$(LibreWpfRoot)src/Microsoft.DotNet.Wpf/src/Extensions/*/*.csproj" />
+      <_WpfExtensionName Include="@(_WpfExtension->'%(Filename)')" />
+      <_WpfExtensionNotPacked Include="@(_WpfExtensionName)" Exclude="@(_WpfImpl)" />
+    </ItemGroup>
+    <Error Condition="'@(_WpfExtensionName)' == ''" Text="OpenAvalon.Wpf: no projects of extension assemblies found under $(LibreWpfRoot)." />
+    <Error Condition="'@(_WpfExtensionNotPacked)' != ''" Text="OpenAvalon.Wpf: not in the package: @(_WpfExtensionNotPacked)." />
+  </Target>
+
   <!-- Satellite resources, by culture folder (batching and wildcards need a target). -->
   <Target Name="_OpenAvalonPackWpfSatellites" BeforeTargets="_GetPackageFiles">
     <ItemGroup>
