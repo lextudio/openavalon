@@ -9,6 +9,8 @@
     <!-- The platform services of the old ProGPU.Wpf host (its Platform folder) and the window enums they use. -->
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/Platform/**/*.cs" />
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/ProGpuWpfWindowState.cs" />
+    <!-- Message boxes and task dialogs, drawn the same way for both frameworks. -->
+    <Compile Include="$(ProGpuSrc)ProGPU.Dialogs/**/*.cs" Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**" />
     <!-- What Windows Forms uses too: the input method, the macOS file panels and the Linux file chooser portal. -->
     <Compile Include="$(LibreWinFormsRoot)src/Common/src/Desktop/**/*.cs" />
     <AdditionalFiles Include="$(LibreWinFormsRoot)src/Common/src/Desktop/Portal/org.freedesktop.portal.FileChooser.xml"
