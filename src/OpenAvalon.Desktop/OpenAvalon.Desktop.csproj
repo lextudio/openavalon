@@ -3,13 +3,16 @@
     <AssemblyName>OpenAvalon.Desktop</AssemblyName>
     <RootNamespace>System.Windows.Media.ProGPU.Platform</RootNamespace>
     <IsAotCompatible>false</IsAotCompatible>
+    <!-- For the editor: OpenAvalon.Dialogs is for programs. The rest is not documented throughout. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1570;CS1572;CS1573;CS1574;CS1587;CS1591</NoWarn>
     <OpenAvalonFriendAssemblies>OpenAvalon.Wpf;OpenAvalon.WinForms;OpenAvalon.Tests</OpenAvalonFriendAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <!-- The platform services of the old ProGPU.Wpf host (its Platform folder) and the window enums they use. -->
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/Platform/**/*.cs" />
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/ProGpuWpfWindowState.cs" />
-    <!-- Message boxes and task dialogs, drawn the same way for both frameworks. -->
+    <!-- Message boxes, task dialogs and the dialogs of a program (OpenAvalon.Dialogs), the same for both frameworks. -->
     <Compile Include="$(ProGpuSrc)ProGPU.Dialogs/**/*.cs" Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**" />
     <!-- What Windows Forms uses too: the input method, the macOS file panels and the Linux file chooser portal. -->
     <Compile Include="$(LibreWinFormsRoot)src/Common/src/Desktop/**/*.cs" />

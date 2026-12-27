@@ -21,7 +21,8 @@
          the compiler). -->
     <None Include="@(_OpenAvalonRuntimeAssembly->'$(OpenAvalonRoot)src/%(Identity)/bin/$(OpenAvalonConfiguration)/net10.0/%(Identity).dll')" Pack="true" PackagePath="ref/net10.0/" />
 
-    <!-- The WebView2 API is documented for the editor. -->
+    <!-- The WebView2 API and OpenAvalon.Dialogs are documented for the editor. -->
+    <None Include="$(OpenAvalonRoot)src/OpenAvalon.Desktop/bin/$(OpenAvalonConfiguration)/net10.0/OpenAvalon.Desktop.xml" Pack="true" PackagePath="ref/net10.0/" />
     <None Include="$(OpenAvalonRoot)src/OpenAvalon.Web.WebView2.Core/bin/$(OpenAvalonConfiguration)/net10.0/OpenAvalon.Web.WebView2.Core.xml" Pack="true" PackagePath="ref/net10.0/" />
 
     <!-- Shared by WPF and Windows Forms, built from LibreWinForms' sources by OpenAvalon.WinForms.Compatibility.proj (run it

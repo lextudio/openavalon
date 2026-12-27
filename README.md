@@ -149,6 +149,28 @@ pwsh ./sync-openavalon-feed.ps1
 See OpenDevelop's `AGENTS.md` for consumer pinning, authentication, and local
 feed rules.
 
+## Dialogs of a program
+
+`MessageBox` and, in Windows Forms, `TaskDialog` work as usual. For anything more, `OpenAvalon.Dialogs` describes a dialog
+once and shows it in WPF and in Windows Forms, on every platform and in the light or dark theme of the program. It comes with
+the SDK and needs no other package.
+
+```csharp
+using OpenAvalon.Dialogs;
+
+// The owner is a WPF Window, or a control or form of Windows Forms; without one it is the active window.
+var answer = DialogPage.Message("Save the changes?", "Editor", DialogCommand.Yes, DialogCommand.No, DialogCommand.Cancel).Show(this);
+if (answer.Command == DialogCommand.Yes) Save();
+
+// Without holding up the caller. The page can change, show another page, or be closed by the program.
+var page = new DialogPage { Heading = "Copying", ProgressBar = new DialogProgressBar(), Buttons = { new DialogButton(DialogCommand.Cancel) } };
+Task<DialogButton> closed = page.ShowAsync(this);
+page.ProgressBar.Value = 60;
+page.Close(new DialogButton("Done"));
+```
+
+A page can also have command links, radio buttons, a check box, details to open, a footnote and links.
+
 ## Repository layout
 
 | Path | Purpose |
