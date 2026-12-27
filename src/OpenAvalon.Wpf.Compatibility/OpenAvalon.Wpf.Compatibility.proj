@@ -32,7 +32,12 @@
     <CompatibilityProject Include="$(_WpfSrc)ReachFramework/ReachFramework.csproj" />
     <CompatibilityProject Include="$(_WpfSrc)PresentationFramework/PresentationFramework.csproj" />
     <CompatibilityProject Include="$(_WpfSrc)PresentationUI/PresentationUI.csproj" />
+    <!-- WindowsBase loads these by name (AssemblyHelper) once the program uses the assembly each is named after. -->
     <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemCore/PresentationFramework-SystemCore.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemData/PresentationFramework-SystemData.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemDrawing/PresentationFramework-SystemDrawing.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemXml/PresentationFramework-SystemXml.csproj" />
+    <CompatibilityProject Include="$(_WpfSrc)Extensions/PresentationFramework-SystemXmlLinq/PresentationFramework-SystemXmlLinq.csproj" />
     <!-- Not in the WPF solution: the managed System.Printing over PrintingTools (LibreWPF builds it for its package). -->
     <CompatibilityProject Include="$(_WpfSrc)System.Printing/managed/System.Printing.Managed.csproj" />
 

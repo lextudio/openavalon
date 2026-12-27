@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <!-- Project folder name under artifacts/wpf/bin and the assembly it builds. -->
-    <_WpfImpl Include="WindowsBase;System.Xaml;System.Windows.Primitives;Microsoft.Win32.SystemEvents;UIAutomationTypes;UIAutomationProvider;System.Windows.Input.Manipulations;System.Windows.Presentation;PresentationCore;ReachFramework;PresentationFramework;PresentationUI;PresentationFramework-SystemCore;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;System.Windows.Controls.Ribbon" Assembly="%(Identity)" />
+    <_WpfImpl Include="WindowsBase;System.Xaml;System.Windows.Primitives;Microsoft.Win32.SystemEvents;UIAutomationTypes;UIAutomationProvider;System.Windows.Input.Manipulations;System.Windows.Presentation;PresentationCore;ReachFramework;PresentationFramework;PresentationUI;PresentationFramework-SystemCore;PresentationFramework-SystemData;PresentationFramework-SystemDrawing;PresentationFramework-SystemXml;PresentationFramework-SystemXmlLinq;PresentationFramework.Aero;PresentationFramework.Aero2;PresentationFramework.AeroLite;PresentationFramework.Classic;PresentationFramework.Fluent;PresentationFramework.Luna;PresentationFramework.Royale;System.Windows.Controls.Ribbon" Assembly="%(Identity)" />
     <_WpfImpl Include="System.Printing.Managed" Assembly="System.Printing" />
     <None Include="@(_WpfImpl->'$(_Wpf)%(Identity)/$(_WpfC)%(Assembly).dll')" Pack="true" PackagePath="lib/net10.0/" />
     <None Include="@(_WpfImpl->'$(_Wpf)%(Identity)/$(_WpfC)%(Assembly).pdb')" Pack="true" PackagePath="lib/net10.0/" />
