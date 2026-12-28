@@ -12,7 +12,7 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
 | `Window.Left`/`Top`, global positioning | yes | yes | X11 only; a Wayland compositor does not tell | one window per scene | one window per screen | one window fills the page |
 | Popups, `ComboBox` drop-down, `ContextMenu` | yes | yes | yes | yes | yes; the first popup with a shadow was slow on the emulator | yes |
 | Drag and drop with other programs (text, HTML, RTF, images, files, own formats), WPF and Windows Forms | yes: two OpenAvalon programs, programs on Microsoft's WPF and Windows Forms, Explorer, Edge | yes, between two OpenAvalon programs | yes: X11 and Wayland (sway), also with a GTK 4 program; on sway text and images of other programs do not reach Windows Forms ([details](clipboard.md#drag-and-drop)) | no | no | no |
-| Text input and input methods | yes | partial: a run with a real input method is still open | yes (IBus on X11 was run for the LibreWinForms editors) | yes | yes | yes; composition was driven by scripts only, and CJK text needs a font of the application |
+| Text input and input methods | yes | partial: a run with a real input method is still open | yes, with the input method platforms named [below](#input-methods-on-linux) | yes | yes | yes; composition was driven by scripts only, and CJK text needs a font of the application |
 | Touch, manipulation, hardware keyboard and mouse | not checked | n/a | not checked | yes | yes | mouse and keyboard yes; touch is forwarded, not checked |
 | App lifecycle, safe area, soft keyboard, dark mode | n/a | n/a | n/a | yes | yes | no |
 | `WebBrowser` | the ActiveX control, as in WPF | yes (WKWebView) | no | yes (WKWebView) | yes (Android WebView) | no |
@@ -53,5 +53,23 @@ Status words: **yes** = implemented and run on that platform; **partial** = work
   no `Document`.
 - **Linux.** [LibreWPF's README](../LibreWPF/README.md#linux-windowing-behavior) explains the Wayland and X11
   choice and how a library asks which one is active.
+- **Shortcuts and keyboard layouts.** On the desktop, letters and punctuation in shortcuts follow the keyboard layout, as on Microsoft's WPF: Ctrl+Z is the key
+  that types "z". Digits and layouts without Latin letters go by the place of the key.
 - **Accessibility, printing and NativeAOT.** No platform has been qualified with a real screen reader. The limits and the delivery gates are in
   [LibreWPF/docs/nativeaot-accessibility-printing.md](../LibreWPF/docs/nativeaot-accessibility-printing.md).
+
+## Input methods on Linux
+
+OpenAvalon requires one of these. It chooses by itself; nothing has to be set.
+
+| Session | Required | Supported |
+|---|---|---|
+| Wayland (the default of GNOME and KDE) | a compositor with `text-input-v3`, and an input method connected to it | yes |
+| X11 | IBus, or an input method that offers IBus's D-Bus interface, such as Fcitx 5 with its IBus frontend | yes |
+| X11 | an input method that offers XIM only | **no** |
+
+- On X11, IBus is found by the environment variable `IBUS_ADDRESS` or by the address file it writes for the display, `~/.config/ibus/bus/*-unix-<display number>`.
+  A Wayland session writes that file for its Wayland display, so a program that is forced to X11 there does not find it.
+- XIM is the old input method protocol of X11 and is out of the supported range. Without IBus a program still starts and takes keys over XIM, but text can
+  arrive after keys that were typed later: fast typing can lose or reorder letters, and Enter can act before the text. Defects of that way are not repaired.
+- X11 without any input method is supported for keyboards that need none.
