@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
@@ -1226,11 +1227,12 @@ internal sealed unsafe partial class AppleWebViewBackend : IWebViewBackend
         nint alert = Send(Send(Class("NSAlert"), Sel("alloc")), Sel("init"));
         try
         {
+            (string ok, string cancelText) = ScriptDialogTexts.ForCulture(CultureInfo.CurrentUICulture);
             Send(alert, Sel("setMessageText:"), NSString(message));
-            Send(alert, Sel("addButtonWithTitle:"), NSString("OK"));
+            Send(alert, Sel("addButtonWithTitle:"), NSString(ok));
             if (cancel)
             {
-                Send(alert, Sel("addButtonWithTitle:"), NSString("Cancel"));
+                Send(alert, Sel("addButtonWithTitle:"), NSString(cancelText));
             }
 
             nint field = 0;
