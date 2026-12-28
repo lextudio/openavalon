@@ -30,6 +30,7 @@
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="/" Visible="false" />
     <!-- The licenses of the sources the packages are built from: MIT asks for them in every copy. -->
+    <None Include="$(OpenAvalonRoot)LICENSE;$(OpenAvalonRoot)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="notices/" Visible="false" />
     <None Include="$(OpenAvalonRoot)LibreWPF/LICENSE.TXT;$(OpenAvalonRoot)LibreWPF/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="notices/LibreWPF/" Visible="false" />
     <None Include="$(OpenAvalonRoot)LibreWPF/external/LibreWinForms/LICENSE.TXT;$(OpenAvalonRoot)LibreWPF/external/LibreWinForms/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="notices/LibreWinForms/" Visible="false" />
     <None Include="$(ProGpuRoot)LICENSE" Pack="true" PackagePath="notices/ProGPU/" Visible="false" />

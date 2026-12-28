@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails unless every package in a folder has the metadata nuget.org asks for: a README with a real version in its example, a
 # 128x128 icon, tags, a copyright, release notes, a description, a license expression, a project URL and a repository
-# commit, and the licenses of the sources it is built from. A published version cannot be corrected afterwards.
+# commit, and our license, the third-party notices and the licenses of the sources it is built from. A published version
+# cannot be corrected afterwards.
 # Usage: check-package-metadata.sh <feed folder> <version>
 set -euo pipefail
 python3 - "$1" "$2" <<'PY'
@@ -34,7 +35,7 @@ for path in packages:
             icon = package.read(text("icon")) if text("icon") in names else b""
             if icon[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", icon[16:24]) != (128, 128):
                 problems.append("the icon is not a 128x128 PNG")
-        for notice in ("LibreWPF/LICENSE.TXT", "LibreWinForms/LICENSE.TXT", "ProGPU/LICENSE", "PrintingTools/LICENSE"):
+        for notice in ("LICENSE", "THIRD-PARTY-NOTICES.md", "LibreWPF/LICENSE.TXT", "LibreWinForms/LICENSE.TXT", "ProGPU/LICENSE", "PrintingTools/LICENSE"):
             if f"notices/{notice}" not in names:
                 problems.append(f"no notices/{notice}")
     print(f"{os.path.basename(path)}: {', '.join(problems) or 'ok'}")

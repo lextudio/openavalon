@@ -225,5 +225,8 @@ must not advance independently of its matching publication.
 
 ## License and security
 
-License and security information for the framework source is maintained in the
-[`LibreWPF` submodule](LibreWPF/).
+OpenAvalon's own code is under the [MIT License](LICENSE). The projects it is built from keep their own copyright and
+license: see the [third-party notices](THIRD-PARTY-NOTICES.md). OpenAvalon is not affiliated with or endorsed by
+Microsoft.
+
+Security information for the framework source is maintained in the [`LibreWPF` submodule](LibreWPF/).
