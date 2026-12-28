@@ -1,0 +1,136 @@
+<Project>
+  <!-- dotnet publish -r win-x64 -p:PackageFormat=msix makes a Windows package from the publish output, on Windows.
+       doc/publishing.md describes the properties and files a project can set. Sdk.targets imports this for a desktop
+       program with PackageFormat=msix only. The signing properties have the names Microsoft's own packaging targets use. -->
+  <PropertyGroup>
+    <!-- 3 to 50 letters, digits, dots and hyphens. -->
+    <_OpenAvalonMsixName>$(ApplicationId)</_OpenAvalonMsixName>
+    <_OpenAvalonMsixName Condition="'$(_OpenAvalonMsixName)' == ''">$(AssemblyName)</_OpenAvalonMsixName>
+    <MsixPackageName Condition="'$(MsixPackageName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(_OpenAvalonMsixName)', '[^A-Za-z0-9.-]', '-'))</MsixPackageName>
+    <MsixPublisher Condition="'$(MsixPublisher)' == ''">CN=$(AssemblyName)</MsixPublisher>
+    <MsixPublisherDisplayName Condition="'$(MsixPublisherDisplayName)' == ''">$(Company)</MsixPublisherDisplayName>
+    <MsixDisplayName Condition="'$(MsixDisplayName)' == ''">$(ApplicationTitle)</MsixDisplayName>
+    <MsixDisplayName Condition="'$(MsixDisplayName)' == ''">$(AssemblyName)</MsixDisplayName>
+    <MsixDescription Condition="'$(MsixDescription)' == ''">$(Description)</MsixDescription>
+    <MsixDescription Condition="'$(MsixDescription)' == ''">$(MsixDisplayName)</MsixDescription>
+    <!-- Four numbers, the last one 0 for the Store: 1.2.3-beta.1 becomes 1.2.3.0. -->
+    <_OpenAvalonMsixVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^[0-9]+(\.[0-9]+){0,2}').Value).0.0.0</_OpenAvalonMsixVersion>
+    <MsixVersion Condition="'$(MsixVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match('$(_OpenAvalonMsixVersion)', '^[0-9]+(\.[0-9]+){3}').Value)</MsixVersion>
+    <MsixArchitecture Condition="'$(MsixArchitecture)' == ''">$(RuntimeIdentifier.Replace('win-', ''))</MsixArchitecture>
+    <MsixMinimumWindowsVersion Condition="'$(MsixMinimumWindowsVersion)' == ''">10.0.17763.0</MsixMinimumWindowsVersion>
+    <MsixLanguage Condition="'$(MsixLanguage)' == ''">$(NeutralLanguage)</MsixLanguage>
+    <MsixLanguage Condition="'$(MsixLanguage)' == ''">en-US</MsixLanguage>
+    <MsixManifest Condition="'$(MsixManifest)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Windows/AppxManifest.xml')">Platforms/Windows/AppxManifest.xml</MsixManifest>
+    <MsixManifest Condition="'$(MsixManifest)' == ''">$(MSBuildThisFileDirectory)OpenAvalon.Msix.AppxManifest.xml</MsixManifest>
+    <MsixLogo Condition="'$(MsixLogo)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Windows/AppIcon.png')">Platforms/Windows/AppIcon.png</MsixLogo>
+    <MsixLogo Condition="'$(MsixLogo)' == ''">$(MSBuildThisFileDirectory)OpenAvalon.Msix.AppIcon.png</MsixLogo>
+    <!-- The folder with the package's content before it is packed. -->
+    <MsixRootPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'msix'))</MsixRootPath>
+    <MsixPackagePath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(AssemblyName).msix'))</MsixPackagePath>
+    <!-- The same name for every format, for an IDE or a script. -->
+    <PublishedPackagePath>$(MsixPackagePath)</PublishedPackagePath>
+    <!-- makeappx and signtool. -->
+    <WindowsSdkBuildToolsVersion Condition="'$(WindowsSdkBuildToolsVersion)' == ''">10.0.28000.3231</WindowsSdkBuildToolsVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.Windows.SDK.BuildTools" Version="[$(WindowsSdkBuildToolsVersion)]" />
+  </ItemGroup>
+
+  <Target Name="_OpenAvalonCheckMsixPackage">
+    <Error Code="OPENAVALON0003" Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+           Text="PackageFormat=msix needs Windows: Microsoft's makeappx makes the package." />
+    <Error Code="OPENAVALON0004" Condition="'$(RuntimeIdentifier)' != 'win-x64' And '$(RuntimeIdentifier)' != 'win-arm64'"
+           Text="PackageFormat=msix needs a Windows runtime identifier: dotnet publish -r win-x64 -p:PackageFormat=msix (or win-arm64)." />
+    <Error Code="OPENAVALON0005" Condition="'$(SelfContained)' != 'true' And '$(MsixAllowFrameworkDependent)' != 'true'"
+           Text="PackageFormat=msix needs SelfContained=true: a package cannot install .NET. For users who have it, set MsixAllowFrameworkDependent=true." />
+    <Error Code="OPENAVALON0006" Condition="!Exists('$(MsixManifest)')" Text="MsixManifest: '$(MsixManifest)' does not exist." />
+    <Error Code="OPENAVALON0006" Condition="!Exists('$(MsixLogo)')" Text="MsixLogo: '$(MsixLogo)' does not exist." />
+    <Error Code="OPENAVALON0006" Condition="'$(PackageCertificateKeyFile)' != '' And !Exists('$(PackageCertificateKeyFile)')" Text="PackageCertificateKeyFile: '$(PackageCertificateKeyFile)' does not exist." />
+    <Error Code="OPENAVALON0007" Condition="'@(MsixFile)' != '' And '%(MsixFile.PackagePath)' == ''"
+           Text="MsixFile '%(MsixFile.Identity)' needs PackagePath, its path in the package, such as Assets\name.png." />
+  </Target>
+  <Target Name="_OpenAvalonCheckMsixPackageBeforeBuild" BeforeTargets="PrepareForBuild" Condition="'$(_IsPublishing)' == 'true'"
+          DependsOnTargets="_OpenAvalonCheckMsixPackage" />
+
+  <Target Name="_OpenAvalonAssembleMsixPackage">
+    <RemoveDir Directories="$(MsixRootPath)" />
+    <ItemGroup>
+      <_OpenAvalonMsixPayload Include="$(PublishDir)**/*" Exclude="$(PublishDir)**/*.pdb;$(PublishDir)*.msix" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_OpenAvalonMsixPayload)" DestinationFiles="@(_OpenAvalonMsixPayload->'$(MsixRootPath)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="$(MsixLogo)" DestinationFiles="$(MsixRootPath)Assets\AppIcon.png" />
+    <Copy Condition="'@(MsixFile)' != ''" SourceFiles="@(MsixFile)" DestinationFiles="@(MsixFile->'$(MsixRootPath)%(PackagePath)')" />
+    <!-- A manifest of the project's own can use the same $names$. -->
+    <ItemGroup>
+      <_OpenAvalonMsixValue Include="name" Value="$(MsixPackageName)" />
+      <_OpenAvalonMsixValue Include="publisher" Value="$(MsixPublisher)" />
+      <_OpenAvalonMsixValue Include="publisherDisplayName" Value="$(MsixPublisherDisplayName)" />
+      <_OpenAvalonMsixValue Include="displayName" Value="$(MsixDisplayName)" />
+      <_OpenAvalonMsixValue Include="description" Value="$(MsixDescription)" />
+      <_OpenAvalonMsixValue Include="version" Value="$(MsixVersion)" />
+      <_OpenAvalonMsixValue Include="architecture" Value="$(MsixArchitecture)" />
+      <_OpenAvalonMsixValue Include="minimumVersion" Value="$(MsixMinimumWindowsVersion)" />
+      <_OpenAvalonMsixValue Include="language" Value="$(MsixLanguage)" />
+      <_OpenAvalonMsixValue Include="executable" Value="$(AssemblyName).exe" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_OpenAvalonMsixManifestText>$([System.IO.File]::ReadAllText('$([System.IO.Path]::GetFullPath('$(MsixManifest)', '$(MSBuildProjectDirectory)'))'))</_OpenAvalonMsixManifestText>
+    </PropertyGroup>
+    <_OpenAvalonFillTemplate Template="$(_OpenAvalonMsixManifestText)" Values="@(_OpenAvalonMsixValue)" OutputFile="$(MsixRootPath)AppxManifest.xml" />
+  </Target>
+
+  <!-- The content is complete and not packed yet. A project adds to it in a target of its own with AfterTargets="AfterMsixAssemble". -->
+  <Target Name="AfterMsixAssemble" />
+
+  <Target Name="_OpenAvalonPackMsixPackage">
+    <PropertyGroup>
+      <_OpenAvalonWindowsTools>$(NuGetPackageRoot)</_OpenAvalonWindowsTools>
+      <_OpenAvalonWindowsTools Condition="!HasTrailingSlash('$(_OpenAvalonWindowsTools)')">$(_OpenAvalonWindowsTools)\</_OpenAvalonWindowsTools>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- The x64 programs run on Windows on Arm as well. -->
+      <_OpenAvalonMakeAppx Include="$(_OpenAvalonWindowsTools)microsoft.windows.sdk.buildtools\$(WindowsSdkBuildToolsVersion)\bin\*\x64\makeappx.exe" />
+      <_OpenAvalonSignTool Include="$(_OpenAvalonWindowsTools)microsoft.windows.sdk.buildtools\$(WindowsSdkBuildToolsVersion)\bin\*\x64\signtool.exe" />
+    </ItemGroup>
+    <Error Code="OPENAVALON0010" Condition="'@(_OpenAvalonMakeAppx)' == '' Or '@(_OpenAvalonSignTool)' == ''"
+           Text="makeappx.exe and signtool.exe are not in Microsoft.Windows.SDK.BuildTools $(WindowsSdkBuildToolsVersion). Publish without --no-restore." />
+    <Exec Command="&quot;@(_OpenAvalonMakeAppx)&quot; pack /o /h SHA256 /d &quot;$(MsixRootPath.TrimEnd('\'))&quot; /p &quot;$(MsixPackagePath)&quot;" StandardOutputImportance="low" />
+
+    <PropertyGroup>
+      <_OpenAvalonMsixSign Condition="'$(PackageCertificateThumbprint)' != ''">/sha1 $(PackageCertificateThumbprint)</_OpenAvalonMsixSign>
+      <_OpenAvalonMsixSign Condition="'$(PackageCertificateKeyFile)' != ''">/f &quot;$([System.IO.Path]::GetFullPath('$(PackageCertificateKeyFile)', '$(MSBuildProjectDirectory)'))&quot;</_OpenAvalonMsixSign>
+      <_OpenAvalonMsixSign Condition="'$(PackageCertificateKeyFile)' != '' And '$(PackageCertificatePassword)' != ''">$(_OpenAvalonMsixSign) /p &quot;%OA_CERTIFICATE_PASSWORD%&quot;</_OpenAvalonMsixSign>
+      <_OpenAvalonMsixTimestamp Condition="'$(AppxPackageSigningTimestampServerUrl)' != ''">/tr &quot;$(AppxPackageSigningTimestampServerUrl)&quot; /td SHA256</_OpenAvalonMsixTimestamp>
+    </PropertyGroup>
+    <Exec Condition="'$(_OpenAvalonMsixSign)' != ''" StandardOutputImportance="low"
+          Command="&quot;@(_OpenAvalonSignTool)&quot; sign /fd SHA256 $(_OpenAvalonMsixSign) $(_OpenAvalonMsixTimestamp) &quot;$(MsixPackagePath)&quot;"
+          EnvironmentVariables="OA_CERTIFICATE_PASSWORD=$([MSBuild]::Escape('$(PackageCertificatePassword)'))" />
+    <Message Condition="'$(_OpenAvalonMsixSign)' == ''" Importance="high"
+             Text="The package is not signed. The Microsoft Store signs it itself; to install it otherwise, set PackageCertificateThumbprint or PackageCertificateKeyFile." />
+  </Target>
+
+  <Target Name="_OpenAvalonCreateMsixPackage" AfterTargets="Publish"
+          DependsOnTargets="_OpenAvalonCheckMsixPackage;_OpenAvalonAssembleMsixPackage;AfterMsixAssemble;_OpenAvalonPackMsixPackage">
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $(MsixPackagePath)" />
+  </Target>
+
+  <!-- Writes a text file from a template with $names$, the values escaped for XML. -->
+  <UsingTask TaskName="_OpenAvalonFillTemplate" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Template ParameterType="System.String" Required="true" />
+      <Values ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string text = Template;
+        foreach (ITaskItem value in Values)
+        {
+            text = text.Replace("$" + value.ItemSpec + "$", System.Security.SecurityElement.Escape(value.GetMetadata("Value")));
+        }
+
+        System.IO.File.WriteAllText(OutputFile, text);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+</Project>

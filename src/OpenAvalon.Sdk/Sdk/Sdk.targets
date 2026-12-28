@@ -37,12 +37,14 @@
   <PropertyGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(PublishTrimmed)' != 'true' And ('$(AndroidLinkMode)' == 'None' Or '$(PublishTrimmed)' == 'false')">
     <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' And '$(AotAssemblies)' == '' And ('$(UseMonoRuntime)' == 'true' Or ('$(UseMonoRuntime)' == '' And $([MSBuild]::VersionLessThan($([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)')), '11.0'))))">false</RunAOTCompilation>
   </PropertyGroup>
-  <!-- dotnet publish -r osx-arm64 -p:PackageFormat=app makes a macOS application bundle. The base SDK has to know that it is
-       self-contained. SupportsMacOSAppBundle tells an IDE that this version can do it. -->
+  <!-- dotnet publish with PackageFormat makes an installable package of a desktop program: app (macOS), deb (Linux) or msix
+       (Windows). The base SDK has to know that it is self-contained. The Supports... properties tell an IDE what this version can do. -->
   <PropertyGroup Condition="'$(IsLibreWpfDesktop)' == 'true'">
     <SupportsMacOSAppBundle>true</SupportsMacOSAppBundle>
-    <_OpenAvalonMacOSAppBundle Condition="'$(PackageFormat)' == 'app' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</_OpenAvalonMacOSAppBundle>
-    <SelfContained Condition="'$(_OpenAvalonMacOSAppBundle)' == 'true' And '$(SelfContained)' == '' And $(RuntimeIdentifier.StartsWith('osx-'))">true</SelfContained>
+    <SupportsDebPackage>true</SupportsDebPackage>
+    <SupportsMsixPackage>true</SupportsMsixPackage>
+    <_OpenAvalonPackageFormat Condition="'$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe'">$(PackageFormat)</_OpenAvalonPackageFormat>
+    <SelfContained Condition="'$(SelfContained)' == '' And (('$(_OpenAvalonPackageFormat)' == 'app' And $(RuntimeIdentifier.StartsWith('osx-'))) Or ('$(_OpenAvalonPackageFormat)' == 'deb' And $(RuntimeIdentifier.StartsWith('linux-'))) Or ('$(_OpenAvalonPackageFormat)' == 'msix' And $(RuntimeIdentifier.StartsWith('win-'))))">true</SelfContained>
   </PropertyGroup>
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' != 'true'" />
   <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
@@ -51,7 +53,13 @@
   <!-- Phone and browser heads: WPF hosted on one surface (targets/heads/), with the platform's native engine. -->
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Heads.targets" Condition="'$(IsLibreWpfDesktop)' != 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/heads/LibreWPF.Sdk.SingleProject.targets" />
-  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.MacOS.AppBundle.targets" Condition="'$(_OpenAvalonMacOSAppBundle)' == 'true'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.MacOS.AppBundle.targets" Condition="'$(_OpenAvalonPackageFormat)' == 'app'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Deb.targets" Condition="'$(_OpenAvalonPackageFormat)' == 'deb'" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Msix.targets" Condition="'$(_OpenAvalonPackageFormat)' == 'msix'" />
+  <Target Name="_OpenAvalonCheckPackageFormat" BeforeTargets="PrepareForBuild"
+          Condition="'$(_IsPublishing)' == 'true' And '$(_OpenAvalonPackageFormat)' != '' And '$(_OpenAvalonPackageFormat)' != 'app' And '$(_OpenAvalonPackageFormat)' != 'deb' And '$(_OpenAvalonPackageFormat)' != 'msix'">
+    <Error Code="OPENAVALON0009" Text="PackageFormat '$(PackageFormat)' is not known: app (macOS), deb (Linux) or msix (Windows)." />
+  </Target>
   <!-- The symbol font is a content file of the package. It still goes to the output, but the project tree does not show it. -->
   <ItemGroup>
     <None Update="@(None->WithMetadataValue('NuGetPackageId', 'OpenAvalon.Wpf'))" Visible="false" />

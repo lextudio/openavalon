@@ -1,9 +1,11 @@
 <Project>
   <!-- dotnet publish -r osx-arm64 -p:PackageFormat=app makes $(PublishDir)$(AssemblyName).app, signed, from the publish output.
-       doc/macos-app-bundle.md describes the properties and files a project can set. Sdk.targets imports this for a desktop
+       doc/publishing.md describes the properties and files a project can set. Sdk.targets imports this for a desktop
        program with PackageFormat=app only. -->
   <PropertyGroup>
     <AppBundlePath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(AssemblyName).app'))</AppBundlePath>
+    <!-- The same name for every format, for an IDE or a script. -->
+    <PublishedPackagePath>$(AppBundlePath)</PublishedPackagePath>
     <MacOSMinimumSystemVersion Condition="'$(MacOSMinimumSystemVersion)' == ''">14.0</MacOSMinimumSystemVersion>
     <MacOSInfoPlist Condition="'$(MacOSInfoPlist)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/macOS/Info.plist')">Platforms/macOS/Info.plist</MacOSInfoPlist>
     <MacOSEntitlements Condition="'$(MacOSEntitlements)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/macOS/Entitlements.plist')">Platforms/macOS/Entitlements.plist</MacOSEntitlements>

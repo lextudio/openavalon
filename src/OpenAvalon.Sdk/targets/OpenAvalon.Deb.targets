@@ -1,0 +1,75 @@
+<Project>
+  <!-- dotnet publish -r linux-x64 -p:PackageFormat=deb makes a Debian package from the publish output, on Linux or macOS.
+       doc/publishing.md describes the properties and files a project can set. Sdk.targets imports this for a desktop
+       program with PackageFormat=deb only. -->
+  <PropertyGroup>
+    <!-- Debian allows lower case letters, digits, plus, minus and dots in a name. -->
+    <DebPackageName Condition="'$(DebPackageName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName.ToLowerInvariant())', '[^a-z0-9.+-]+', '-').Trim('-.+'))</DebPackageName>
+    <_OpenAvalonDebTitle>$(ApplicationTitle)</_OpenAvalonDebTitle>
+    <_OpenAvalonDebTitle Condition="'$(_OpenAvalonDebTitle)' == ''">$(AssemblyName)</_OpenAvalonDebTitle>
+    <_OpenAvalonDebId>$(ApplicationId)</_OpenAvalonDebId>
+    <_OpenAvalonDebId Condition="'$(_OpenAvalonDebId)' == ''">$(DebPackageName)</_OpenAvalonDebId>
+    <!-- 1.2.3-beta.1 is written 1.2.3~beta.1, which Debian sorts before 1.2.3. -->
+    <DebVersion Condition="'$(DebVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(Version)', '\+.*$', '').Replace('-', '~'))</DebVersion>
+    <DebArchitecture Condition="'$(DebArchitecture)' == '' And $(RuntimeIdentifier.EndsWith('-x64'))">amd64</DebArchitecture>
+    <DebArchitecture Condition="'$(DebArchitecture)' == '' And $(RuntimeIdentifier.EndsWith('-arm64'))">arm64</DebArchitecture>
+    <DebMaintainer Condition="'$(DebMaintainer)' == ''">$(Authors)</DebMaintainer>
+    <DebSection Condition="'$(DebSection)' == ''">misc</DebSection>
+    <DebCategories Condition="'$(DebCategories)' == ''">Utility;</DebCategories>
+    <!-- What .NET and OpenAvalon load at run time; ICU's package has its version in the name. -->
+    <DebDepends Condition="'$(DebDepends)' == ''">libc6, libgcc-s1, libstdc++6, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74 | libicu72 | libicu70, libfontconfig1, libx11-6, libx11-xcb1, libxkbcommon0, libgl1, libvulkan1, mesa-vulkan-drivers</DebDepends>
+    <DebIcon Condition="'$(DebIcon)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Linux/AppIcon.png')">Platforms/Linux/AppIcon.png</DebIcon>
+    <DebIcon Condition="'$(DebIcon)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Linux/AppIcon.svg')">Platforms/Linux/AppIcon.svg</DebIcon>
+    <DebDesktopFile Condition="'$(DebDesktopFile)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Linux/App.desktop')">Platforms/Linux/App.desktop</DebDesktopFile>
+    <!-- The folder with the package's content before it is packed. -->
+    <DebRootPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'deb'))root/</DebRootPath>
+    <DebPackagePath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(DebPackageName)_$(DebVersion)_$(DebArchitecture).deb'))</DebPackagePath>
+    <!-- The same name for every format, for an IDE or a script. -->
+    <PublishedPackagePath>$(DebPackagePath)</PublishedPackagePath>
+  </PropertyGroup>
+
+  <Target Name="_OpenAvalonCheckDebPackage">
+    <Error Code="OPENAVALON0003" Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+           Text="PackageFormat=deb needs Linux or macOS: Windows cannot keep the files' permissions. WSL works." />
+    <Error Code="OPENAVALON0004" Condition="'$(RuntimeIdentifier)' != 'linux-x64' And '$(RuntimeIdentifier)' != 'linux-arm64'"
+           Text="PackageFormat=deb needs a Linux runtime identifier: dotnet publish -r linux-x64 -p:PackageFormat=deb (or linux-arm64)." />
+    <Error Code="OPENAVALON0005" Condition="'$(SelfContained)' != 'true' And '$(DebAllowFrameworkDependent)' != 'true'"
+           Text="PackageFormat=deb needs SelfContained=true. For a program that uses an installed .NET, set DebAllowFrameworkDependent=true and name the .NET package in DebDepends." />
+    <Error Code="OPENAVALON0006" Condition="'$(DebIcon)' != '' And !Exists('$(DebIcon)')" Text="DebIcon: '$(DebIcon)' does not exist." />
+    <Error Code="OPENAVALON0006" Condition="'$(DebDesktopFile)' != '' And !Exists('$(DebDesktopFile)')" Text="DebDesktopFile: '$(DebDesktopFile)' does not exist." />
+    <Error Code="OPENAVALON0007" Condition="'@(DebFile)' != '' And '%(DebFile.PackagePath)' == ''"
+           Text="DebFile '%(DebFile.Identity)' needs PackagePath, its place on the user's system, such as usr/share/doc/name/README." />
+    <Warning Code="OPENAVALON0008" Condition="!$(DebMaintainer.Contains('@'))"
+             Text="A Debian package names its maintainer with an address: set DebMaintainer to 'Name &lt;address&gt;'." />
+  </Target>
+  <Target Name="_OpenAvalonCheckDebPackageBeforeBuild" BeforeTargets="PrepareForBuild" Condition="'$(_IsPublishing)' == 'true'"
+          DependsOnTargets="_OpenAvalonCheckDebPackage" />
+
+  <Target Name="_OpenAvalonAssembleDebPackage">
+    <RemoveDir Directories="$(DebRootPath)" />
+    <ItemGroup>
+      <_OpenAvalonDebFile Include="$(PublishDir)**/*" Exclude="$(PublishDir)**/*.pdb;$(PublishDir)**/*.dbg;$(PublishDir)*.deb;$(PublishDir)**/.DS_Store" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_OpenAvalonDebFile)" DestinationFiles="@(_OpenAvalonDebFile->'$(DebRootPath)usr/lib/$(DebPackageName)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy Condition="'@(DebFile)' != ''" SourceFiles="@(DebFile)" DestinationFiles="@(DebFile->'$(DebRootPath)%(PackagePath)')" />
+    <PropertyGroup>
+      <_OpenAvalonDebIcon Condition="'$(DebIcon)' != ''">$([System.IO.Path]::GetFullPath('$(DebIcon)', '$(MSBuildProjectDirectory)'))</_OpenAvalonDebIcon>
+      <_OpenAvalonDebDesktopFile Condition="'$(DebDesktopFile)' != ''">$([System.IO.Path]::GetFullPath('$(DebDesktopFile)', '$(MSBuildProjectDirectory)'))</_OpenAvalonDebDesktopFile>
+    </PropertyGroup>
+    <Exec Command="/bin/bash &quot;$OA_SCRIPT&quot; assemble"
+          EnvironmentVariables="OA_SCRIPT=$([MSBuild]::Escape('$(MSBuildThisFileDirectory)OpenAvalon.Deb.sh'));OA_ROOT=$([MSBuild]::Escape('$(DebRootPath)'));OA_NAME=$(DebPackageName);OA_EXECUTABLE=$([MSBuild]::Escape('$(AssemblyName)'));OA_ID=$([MSBuild]::Escape('$(_OpenAvalonDebId)'));OA_TITLE=$([MSBuild]::Escape('$(_OpenAvalonDebTitle)'));OA_CATEGORIES=$([MSBuild]::Escape('$(DebCategories)'));OA_ICON=$([MSBuild]::Escape('$(_OpenAvalonDebIcon)'));OA_DESKTOP=$([MSBuild]::Escape('$(_OpenAvalonDebDesktopFile)'))" />
+  </Target>
+
+  <!-- The content is complete and not packed yet. A project adds to it in a target of its own with AfterTargets="AfterDebAssemble". -->
+  <Target Name="AfterDebAssemble" />
+
+  <Target Name="_OpenAvalonPackDebPackage">
+    <Exec Command="/bin/bash &quot;$OA_SCRIPT&quot; pack"
+          EnvironmentVariables="OA_SCRIPT=$([MSBuild]::Escape('$(MSBuildThisFileDirectory)OpenAvalon.Deb.sh'));OA_ROOT=$([MSBuild]::Escape('$(DebRootPath)'));OA_NAME=$(DebPackageName);OA_VERSION=$([MSBuild]::Escape('$(DebVersion)'));OA_ARCHITECTURE=$(DebArchitecture);OA_MAINTAINER=$([MSBuild]::Escape('$(DebMaintainer)'));OA_SECTION=$([MSBuild]::Escape('$(DebSection)'));OA_DEPENDS=$([MSBuild]::Escape('$(DebDepends)'));OA_HOMEPAGE=$([MSBuild]::Escape('$(PackageProjectUrl)'));OA_TITLE=$([MSBuild]::Escape('$(_OpenAvalonDebTitle)'));OA_DESCRIPTION=$([MSBuild]::Escape('$(Description)'));OA_OUTPUT=$([MSBuild]::Escape('$(DebPackagePath)'))" />
+  </Target>
+
+  <Target Name="_OpenAvalonCreateDebPackage" AfterTargets="Publish"
+          DependsOnTargets="_OpenAvalonCheckDebPackage;_OpenAvalonAssembleDebPackage;AfterDebAssemble;_OpenAvalonPackDebPackage">
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $(DebPackagePath)" />
+  </Target>
+</Project>
