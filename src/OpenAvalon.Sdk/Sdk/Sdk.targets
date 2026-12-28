@@ -37,6 +37,13 @@
   <PropertyGroup Condition="'$(IsLibreWpfAndroid)' == 'true' And '$(PublishTrimmed)' != 'true' And ('$(AndroidLinkMode)' == 'None' Or '$(PublishTrimmed)' == 'false')">
     <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' And '$(AotAssemblies)' == '' And ('$(UseMonoRuntime)' == 'true' Or ('$(UseMonoRuntime)' == '' And $([MSBuild]::VersionLessThan($([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)')), '11.0'))))">false</RunAOTCompilation>
   </PropertyGroup>
+  <!-- dotnet publish -r osx-arm64 -p:PackageFormat=app makes a macOS application bundle. The base SDK has to know that it is
+       self-contained. SupportsMacOSAppBundle tells an IDE that this version can do it. -->
+  <PropertyGroup Condition="'$(IsLibreWpfDesktop)' == 'true'">
+    <SupportsMacOSAppBundle>true</SupportsMacOSAppBundle>
+    <_OpenAvalonMacOSAppBundle Condition="'$(PackageFormat)' == 'app' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</_OpenAvalonMacOSAppBundle>
+    <SelfContained Condition="'$(_OpenAvalonMacOSAppBundle)' == 'true' And '$(SelfContained)' == '' And $(RuntimeIdentifier.StartsWith('osx-'))">true</SelfContained>
+  </PropertyGroup>
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' != 'true'" />
   <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(IsLibreWpfBrowser)' == 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Wpf.targets" Condition="'$(UseWPF)' == 'true' And '$(IsLibreWpfDesktop)' == 'true'" />
@@ -44,6 +51,7 @@
   <!-- Phone and browser heads: WPF hosted on one surface (targets/heads/), with the platform's native engine. -->
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.Heads.targets" Condition="'$(IsLibreWpfDesktop)' != 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)../targets/heads/LibreWPF.Sdk.SingleProject.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenAvalon.MacOS.AppBundle.targets" Condition="'$(_OpenAvalonMacOSAppBundle)' == 'true'" />
   <!-- The symbol font is a content file of the package. It still goes to the output, but the project tree does not show it. -->
   <ItemGroup>
     <None Update="@(None->WithMetadataValue('NuGetPackageId', 'OpenAvalon.Wpf'))" Visible="false" />

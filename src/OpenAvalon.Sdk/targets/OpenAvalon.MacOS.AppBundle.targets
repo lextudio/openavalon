@@ -1,0 +1,76 @@
+<Project>
+  <!-- dotnet publish -r osx-arm64 -p:PackageFormat=app makes $(PublishDir)$(AssemblyName).app, signed, from the publish output.
+       doc/macos-app-bundle.md describes the properties and files a project can set. Sdk.targets imports this for a desktop
+       program with PackageFormat=app only. -->
+  <PropertyGroup>
+    <AppBundlePath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(AssemblyName).app'))</AppBundlePath>
+    <MacOSMinimumSystemVersion Condition="'$(MacOSMinimumSystemVersion)' == ''">14.0</MacOSMinimumSystemVersion>
+    <MacOSInfoPlist Condition="'$(MacOSInfoPlist)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/macOS/Info.plist')">Platforms/macOS/Info.plist</MacOSInfoPlist>
+    <MacOSEntitlements Condition="'$(MacOSEntitlements)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/macOS/Entitlements.plist')">Platforms/macOS/Entitlements.plist</MacOSEntitlements>
+    <MacOSEntitlements Condition="'$(MacOSEntitlements)' == ''">$(MSBuildThisFileDirectory)OpenAvalon.MacOS.Entitlements.plist</MacOSEntitlements>
+    <MacOSAppIcon Condition="'$(MacOSAppIcon)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/macOS/AppIcon.icns')">Platforms/macOS/AppIcon.icns</MacOSAppIcon>
+
+    <_OpenAvalonBundleId>$(ApplicationId)</_OpenAvalonBundleId>
+    <!-- An identifier has letters, digits, hyphens and dots only. -->
+    <_OpenAvalonBundleId Condition="'$(_OpenAvalonBundleId)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName)', '[^A-Za-z0-9.-]', '-'))</_OpenAvalonBundleId>
+    <_OpenAvalonBundleTitle>$(ApplicationTitle)</_OpenAvalonBundleTitle>
+    <_OpenAvalonBundleTitle Condition="'$(_OpenAvalonBundleTitle)' == ''">$(AssemblyName)</_OpenAvalonBundleTitle>
+    <!-- macOS knows no prerelease labels: 1.2.3-beta.1 becomes 1.2.3. -->
+    <_OpenAvalonBundleShortVersion>$(ApplicationDisplayVersion)</_OpenAvalonBundleShortVersion>
+    <_OpenAvalonBundleShortVersion Condition="'$(_OpenAvalonBundleShortVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^[0-9]+(\.[0-9]+){0,2}').Value)</_OpenAvalonBundleShortVersion>
+    <_OpenAvalonBundleShortVersion Condition="'$(_OpenAvalonBundleShortVersion)' == ''">1.0.0</_OpenAvalonBundleShortVersion>
+    <_OpenAvalonBundleVersion>$(ApplicationVersion)</_OpenAvalonBundleVersion>
+    <_OpenAvalonBundleVersion Condition="'$(_OpenAvalonBundleVersion)' == ''">$(_OpenAvalonBundleShortVersion)</_OpenAvalonBundleVersion>
+  </PropertyGroup>
+
+  <!-- Before the long part of a publish. A build alone needs no runtime identifier, also when the project itself sets PackageFormat. -->
+  <Target Name="_OpenAvalonCheckMacOSAppBundle">
+    <Error Code="OPENAVALON0003" Condition="!$([MSBuild]::IsOSPlatform('OSX'))"
+           Text="PackageFormat=app needs macOS: the application bundle is signed with Apple's codesign." />
+    <Error Code="OPENAVALON0004" Condition="!$(RuntimeIdentifier.StartsWith('osx-'))"
+           Text="PackageFormat=app needs a macOS runtime identifier: dotnet publish -r osx-arm64 -p:PackageFormat=app (osx-x64 for Intel)." />
+    <Error Code="OPENAVALON0005" Condition="'$(SelfContained)' != 'true'"
+           Text="PackageFormat=app needs SelfContained=true: an application bundle carries the .NET runtime itself." />
+    <Error Code="OPENAVALON0006" Condition="'$(MacOSInfoPlist)' != '' And !Exists('$(MacOSInfoPlist)')" Text="MacOSInfoPlist: '$(MacOSInfoPlist)' does not exist." />
+    <Error Code="OPENAVALON0006" Condition="!Exists('$(MacOSEntitlements)')" Text="MacOSEntitlements: '$(MacOSEntitlements)' does not exist." />
+    <Error Code="OPENAVALON0006" Condition="'$(MacOSAppIcon)' != '' And !Exists('$(MacOSAppIcon)')" Text="MacOSAppIcon: '$(MacOSAppIcon)' does not exist." />
+    <Error Code="OPENAVALON0007" Condition="'@(MacOSBundleFile)' != '' And '%(MacOSBundleFile.BundlePath)' == ''"
+           Text="MacOSBundleFile '%(MacOSBundleFile.Identity)' needs BundlePath, its path in the bundle, such as Contents/Resources/name." />
+  </Target>
+  <Target Name="_OpenAvalonCheckMacOSAppBundleBeforeBuild" BeforeTargets="PrepareForBuild" Condition="'$(_IsPublishing)' == 'true'"
+          DependsOnTargets="_OpenAvalonCheckMacOSAppBundle" />
+
+  <Target Name="_OpenAvalonAssembleMacOSAppBundle">
+    <RemoveDir Directories="$(AppBundlePath)" />
+    <!-- Other bundles and disk images are what earlier runs or the IDE put there. -->
+    <ItemGroup>
+      <_OpenAvalonBundleFile Include="$(PublishDir)**/*"
+                             Exclude="$(PublishDir)**/*.pdb;$(PublishDir)**/*.dSYM/**;$(PublishDir)*.app/**;$(PublishDir)*.dmg;$(PublishDir)*.pkg;$(PublishDir)$(AssemblyName)*.zip;$(PublishDir)**/.DS_Store" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_OpenAvalonBundleFile)" DestinationFiles="@(_OpenAvalonBundleFile->'$(AppBundlePath)/Contents/MacOS/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy Condition="'$(MacOSAppIcon)' != ''" SourceFiles="$(MacOSAppIcon)" DestinationFolder="$(AppBundlePath)/Contents/Resources" />
+    <Copy Condition="'@(MacOSBundleFile)' != ''" SourceFiles="@(MacOSBundleFile)" DestinationFiles="@(MacOSBundleFile->'$(AppBundlePath)/%(BundlePath)')" />
+    <PropertyGroup>
+      <_OpenAvalonBundleInfoPlist Condition="'$(MacOSInfoPlist)' != ''">$([System.IO.Path]::GetFullPath('$(MacOSInfoPlist)', '$(MSBuildProjectDirectory)'))</_OpenAvalonBundleInfoPlist>
+      <_OpenAvalonBundleIconName Condition="'$(MacOSAppIcon)' != ''">$([System.IO.Path]::GetFileName('$(MacOSAppIcon)'))</_OpenAvalonBundleIconName>
+    </PropertyGroup>
+    <Exec Command="/bin/bash &quot;$OA_SCRIPT&quot; info" StandardOutputImportance="low"
+          EnvironmentVariables="OA_SCRIPT=$([MSBuild]::Escape('$(MSBuildThisFileDirectory)OpenAvalon.MacOS.AppBundle.sh'));OA_APP=$([MSBuild]::Escape('$(AppBundlePath)'));OA_EXECUTABLE=$([MSBuild]::Escape('$(AssemblyName)'));OA_INFO_PLIST=$([MSBuild]::Escape('$(_OpenAvalonBundleInfoPlist)'));OA_ID=$([MSBuild]::Escape('$(_OpenAvalonBundleId)'));OA_TITLE=$([MSBuild]::Escape('$(_OpenAvalonBundleTitle)'));OA_SHORT_VERSION=$([MSBuild]::Escape('$(_OpenAvalonBundleShortVersion)'));OA_VERSION=$([MSBuild]::Escape('$(_OpenAvalonBundleVersion)'));OA_MINIMUM_SYSTEM=$([MSBuild]::Escape('$(MacOSMinimumSystemVersion)'));OA_ICON=$([MSBuild]::Escape('$(_OpenAvalonBundleIconName)'))" />
+  </Target>
+
+  <!-- The bundle is complete and not signed yet. A project adds to it in a target of its own with AfterTargets="AfterMacOSAppBundle". -->
+  <Target Name="AfterMacOSAppBundle" />
+
+  <Target Name="_OpenAvalonSignMacOSAppBundle">
+    <PropertyGroup>
+      <_OpenAvalonBundleEntitlements>$([System.IO.Path]::GetFullPath('$(MacOSEntitlements)', '$(MSBuildProjectDirectory)'))</_OpenAvalonBundleEntitlements>
+    </PropertyGroup>
+    <Exec Command="/bin/bash &quot;$OA_SCRIPT&quot; sign" StandardErrorImportance="low" StandardOutputImportance="low" IgnoreStandardErrorWarningFormat="true"
+          EnvironmentVariables="OA_SCRIPT=$([MSBuild]::Escape('$(MSBuildThisFileDirectory)OpenAvalon.MacOS.AppBundle.sh'));OA_APP=$([MSBuild]::Escape('$(AppBundlePath)'));OA_ENTITLEMENTS=$([MSBuild]::Escape('$(_OpenAvalonBundleEntitlements)'));OA_CODESIGN_KEY=$([MSBuild]::Escape('$(CodesignKey)'))" />
+  </Target>
+
+  <Target Name="_OpenAvalonCreateMacOSAppBundle" AfterTargets="Publish"
+          DependsOnTargets="_OpenAvalonCheckMacOSAppBundle;_OpenAvalonAssembleMacOSAppBundle;AfterMacOSAppBundle;_OpenAvalonSignMacOSAppBundle">
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $(AppBundlePath)" />
+  </Target>
+</Project>
