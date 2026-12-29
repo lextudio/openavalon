@@ -8,6 +8,7 @@ type Form1() as this =
 
     do
         this.SuspendLayout()
+        this.AutoScaleDimensions <- SizeF(7.0f, 15.0f)
         this.AutoScaleMode <- AutoScaleMode.Font
         this.ClientSize <- Size(800, 450)
         this.Text <- "Form1"
