@@ -3,6 +3,24 @@
 # It needs only bash, tar and gzip, so it also runs on macOS. The values come in the environment.
 set -euo pipefail
 
+# The largest PNG picture of the .ico file $1 becomes the file $2; fails if there is none (small icons hold bitmaps only).
+png_of_ico() {
+  local -a b
+  local count i size offset best=0 at=0
+  b=($(od -An -v -tu1 -N 6 "$1"))
+  count=$((b[4] + b[5] * 256))
+  for ((i = 0; i < count; i++)); do
+    b=($(od -An -v -tu1 -j $((6 + i * 16)) -N 16 "$1"))
+    size=$((b[8] + b[9] * 256 + b[10] * 65536 + b[11] * 16777216))
+    offset=$((b[12] + b[13] * 256 + b[14] * 65536 + b[15] * 16777216))
+    if ((size > best)) && [[ "$(od -An -v -tx1 -j "${offset}" -N 4 "$1" | tr -d ' \n')" == 89504e47 ]]; then
+      best="${size}" at="${offset}"
+    fi
+  done
+  ((best > 0)) || return 1
+  dd if="$1" of="$2" bs=1 skip="${at}" count="${best}" 2>/dev/null
+}
+
 assemble() {
   local target="${OA_ROOT}usr/lib/${OA_NAME}/${OA_EXECUTABLE}" icon="${OA_NAME}" folder
   mkdir -p "${OA_ROOT}usr/bin" "${OA_ROOT}usr/share/applications"
@@ -12,7 +30,10 @@ assemble() {
   fi
   ln -sf "../lib/${OA_NAME}/${OA_EXECUTABLE}" "${OA_ROOT}usr/bin/${OA_NAME}"
 
-  if [[ -n "${OA_ICON}" ]]; then
+  if [[ "${OA_ICON}" == *.[iI][cC][oO] ]]; then
+    mkdir -p "${OA_ROOT}usr/share/pixmaps"
+    png_of_ico "${OA_ICON}" "${OA_ROOT}usr/share/pixmaps/${OA_NAME}.png" || icon=application-x-executable
+  elif [[ -n "${OA_ICON}" ]]; then
     case "${OA_ICON}" in
       *.svg) folder=usr/share/icons/hicolor/scalable/apps ;;
       # Of any size: the desktops look here too.

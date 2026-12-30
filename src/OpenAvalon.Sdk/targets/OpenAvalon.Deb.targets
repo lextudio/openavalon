@@ -17,9 +17,11 @@
     <DebSection Condition="'$(DebSection)' == ''">misc</DebSection>
     <DebCategories Condition="'$(DebCategories)' == ''">Utility;</DebCategories>
     <!-- What .NET and OpenAvalon load at run time; ICU's package has its version in the name. -->
-    <DebDepends Condition="'$(DebDepends)' == ''">libc6, libgcc-s1, libstdc++6, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74 | libicu72 | libicu70, libfontconfig1, libx11-6, libx11-xcb1, libxkbcommon0, libgl1, libvulkan1, mesa-vulkan-drivers</DebDepends>
+    <DebDepends Condition="'$(DebDepends)' == ''">libc6, libgcc-s1, libstdc++6, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74 | libicu72 | libicu70, libfontconfig1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libgl1, libvulkan1, mesa-vulkan-drivers</DebDepends>
     <DebIcon Condition="'$(DebIcon)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Linux/AppIcon.png')">Platforms/Linux/AppIcon.png</DebIcon>
     <DebIcon Condition="'$(DebIcon)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Linux/AppIcon.svg')">Platforms/Linux/AppIcon.svg</DebIcon>
+    <!-- The program's own icon: the script takes the largest picture out of it. -->
+    <DebIcon Condition="'$(DebIcon)' == '' And $(ApplicationIcon.EndsWith('.ico', StringComparison.OrdinalIgnoreCase))">$(ApplicationIcon)</DebIcon>
     <DebDesktopFile Condition="'$(DebDesktopFile)' == '' And Exists('$(MSBuildProjectDirectory)/Platforms/Linux/App.desktop')">Platforms/Linux/App.desktop</DebDesktopFile>
     <!-- The folder with the package's content before it is packed. -->
     <DebRootPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'deb'))root/</DebRootPath>

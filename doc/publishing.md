@@ -105,7 +105,7 @@ The result is `<name>_<version>_<architecture>.deb` in the publish folder. Use `
 | `DebVersion` | version | `Version`, with `~` before the prerelease label, as Debian sorts it |
 | `DebDepends` | packages the program needs; replaces the list | what .NET and OpenAvalon need on Debian 12, Ubuntu 22.04 and later |
 | `DebSection`, `DebCategories` | section of the package, categories in the menu | `misc`, `Utility;` |
-| `DebIcon` | icon, `.png` or `.svg` | `Platforms/Linux/AppIcon.png` or `.svg`, if it exists |
+| `DebIcon` | icon, `.png` or `.svg` | `Platforms/Linux/AppIcon.png` or `.svg`, if it exists, else the largest PNG picture of `ApplicationIcon` |
 | `DebDesktopFile` | your own menu entry | `Platforms/Linux/App.desktop`, if it exists |
 
 `DebFile` adds a file at its `PackagePath`, such as `usr/share/doc/name/README`. A target with
