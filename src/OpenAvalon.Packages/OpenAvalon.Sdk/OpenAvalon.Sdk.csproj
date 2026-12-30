@@ -8,6 +8,8 @@
     <Description>The OpenAvalon project SDK: build WPF applications for Windows, macOS and Linux with UseWPF.</Description>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <_Pbt>$(OpenAvalonWpfArtifactsDir)bin/PresentationBuildTasks/$(OpenAvalonConfiguration)/net10.0/</_Pbt>
+    <!-- The same compiler for the MSBuild.exe of Visual Studio. -->
+    <_PbtFramework>$(OpenAvalonWpfArtifactsDir)bin/PresentationBuildTasks/$(OpenAvalonConfiguration)/net472/</_PbtFramework>
     <_XsgFSharpTool>$(OpenAvalonRoot)src/OpenAvalon.Xaml.FSharp.Tool/bin/$(OpenAvalonConfiguration)/net10.0/</_XsgFSharpTool>
   </PropertyGroup>
 
@@ -19,6 +21,8 @@
     <None Include="$(OpenAvalonRoot)src/OpenAvalon.Sdk/targets/heads/**/*" Pack="true" PackagePath="targets/heads/" />
     <None Include="$(_Pbt)PresentationBuildTasks.dll;$(_Pbt)PresentationBuildTasks.pdb;$(_Pbt)PresentationBuildTasks.deps.json;$(_Pbt)PresentationBuildTasks.dll.config"
           Pack="true" PackagePath="tools/net10.0/" />
+    <None Include="$(_PbtFramework)PresentationBuildTasks.dll;$(_PbtFramework)PresentationBuildTasks.pdb;$(_PbtFramework)PresentationBuildTasks.dll.config"
+          Pack="true" PackagePath="tools/net472/" />
   </ItemGroup>
 
   <!-- The SDK knows its own version, so a project names it once, in Sdk="OpenAvalon.Sdk/<version>". -->
@@ -32,6 +36,8 @@
       <None Include="$(_SdkVersionProps)" Pack="true" PackagePath="Sdk/" />
       <_PbtSatellite Include="$(_Pbt)**/PresentationBuildTasks.resources.dll" />
       <None Include="@(_PbtSatellite)" Pack="true" PackagePath="tools/net10.0/" />
+      <_PbtFrameworkSatellite Include="$(_PbtFramework)**/PresentationBuildTasks.resources.dll" />
+      <None Include="@(_PbtFrameworkSatellite)" Pack="true" PackagePath="tools/net472/" />
       <!-- The XSG tool for F# projects (targets/OpenAvalon.Xsg.FSharp.targets runs it), with its Roslyn assemblies. -->
       <_XsgFSharpToolFile Include="$(_XsgFSharpTool)**/*" />
       <None Include="@(_XsgFSharpToolFile)" Pack="true" PackagePath="tools/xsg-fsharp/" />

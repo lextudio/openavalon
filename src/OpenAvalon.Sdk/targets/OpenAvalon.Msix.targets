@@ -74,7 +74,7 @@
       <_OpenAvalonMsixValue Include="executable" Value="$(AssemblyName).exe" />
     </ItemGroup>
     <PropertyGroup>
-      <_OpenAvalonMsixManifestText>$([System.IO.File]::ReadAllText('$([System.IO.Path]::GetFullPath('$(MsixManifest)', '$(MSBuildProjectDirectory)'))'))</_OpenAvalonMsixManifestText>
+      <_OpenAvalonMsixManifestText>$([System.IO.File]::ReadAllText('$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(MsixManifest)'))'))</_OpenAvalonMsixManifestText>
     </PropertyGroup>
     <_OpenAvalonFillTemplate Template="$(_OpenAvalonMsixManifestText)" Values="@(_OpenAvalonMsixValue)" OutputFile="$(MsixRootPath)AppxManifest.xml" />
   </Target>
@@ -98,7 +98,7 @@
 
     <PropertyGroup>
       <_OpenAvalonMsixSign Condition="'$(PackageCertificateThumbprint)' != ''">/sha1 $(PackageCertificateThumbprint)</_OpenAvalonMsixSign>
-      <_OpenAvalonMsixSign Condition="'$(PackageCertificateKeyFile)' != ''">/f &quot;$([System.IO.Path]::GetFullPath('$(PackageCertificateKeyFile)', '$(MSBuildProjectDirectory)'))&quot;</_OpenAvalonMsixSign>
+      <_OpenAvalonMsixSign Condition="'$(PackageCertificateKeyFile)' != ''">/f &quot;$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PackageCertificateKeyFile)'))&quot;</_OpenAvalonMsixSign>
       <_OpenAvalonMsixSign Condition="'$(PackageCertificateKeyFile)' != '' And '$(PackageCertificatePassword)' != ''">$(_OpenAvalonMsixSign) /p &quot;%OA_CERTIFICATE_PASSWORD%&quot;</_OpenAvalonMsixSign>
       <_OpenAvalonMsixTimestamp Condition="'$(AppxPackageSigningTimestampServerUrl)' != ''">/tr &quot;$(AppxPackageSigningTimestampServerUrl)&quot; /td SHA256</_OpenAvalonMsixTimestamp>
     </PropertyGroup>
