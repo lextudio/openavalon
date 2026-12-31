@@ -25,6 +25,17 @@ An IDE can ask what the SDK supports: `dotnet msbuild -getProperty:SupportsMacOS
 `SupportsDebPackage`). With the arguments of the publish, `-getProperty:PublishedPackagePath` gives the path of the result,
 for `app`, `msix` and `deb` alike.
 
+## A faster start on the desktop: `PublishReadyToRun`
+
+```bash
+dotnet publish -c Release -r win-x64 -p:PublishReadyToRun=true
+```
+
+OpenAvalon's assemblies hold no precompiled code, so .NET compiles thousands of their methods at each start. This property of the
+.NET SDK precompiles them, and those of your program, when you publish. It can stand in the project file: only a publish uses it.
+On a small WPF program on Windows the time to the first content went from about 2.0 to 1.1 seconds. OpenAvalon's assemblies grow
+from about 35 to 85 MB. It needs `-r`, works for Windows, macOS and Linux, and goes together with `PackageFormat`.
+
 ## macOS: `PackageFormat=app`
 
 ```bash
