@@ -14,6 +14,8 @@
     <Compile Include="$(LibreWpfRoot)src/ProGPU.Wpf/ProGpuWpfWindowState.cs" />
     <!-- Message boxes, task dialogs and the dialogs of a program (OpenAvalon.Dialogs), the same for both frameworks. -->
     <Compile Include="$(ProGpuSrc)ProGPU.Dialogs/**/*.cs" Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**" />
+    <!-- The windows of a Wayland compositor, their input, clipboard and drag and drop. -->
+    <Compile Include="$(ProGpuSrc)ProGPU.Wayland/**/*.cs" Exclude="$(ProGpuSrc)*/obj/**;$(ProGpuSrc)*/bin/**" />
     <!-- What Windows Forms uses too: the input method, the macOS file panels and the Linux file chooser portal. -->
     <Compile Include="$(LibreWinFormsRoot)src/Common/src/Desktop/**/*.cs" />
     <AdditionalFiles Include="$(LibreWinFormsRoot)src/Common/src/Desktop/Portal/org.freedesktop.portal.FileChooser.xml"
