@@ -1,0 +1,11 @@
+<Project Sdk="OpenAvalon.Sdk/12.0.0-preview.0">
+  <!-- WPF content in a Windows Forms window: an ElementHost in a form. WpfWinFormsHello is the reverse. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
